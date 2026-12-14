@@ -39,10 +39,6 @@ use crate::{
 };
 use super::PhotonContact;
 
-/// Creates a [`SessionContext`] from a contact's encrypted session key.
-///
-/// Mirrors the Java `PhotonMessagingClient.sessionContextFactory` and is owned
-/// by [`RpcServer`](crate::internal::transport::RpcServer).
 pub(crate) struct SessionContextFactory {
     user_identity: Arc<CryptoIdentity>,
     self_context: Rc<RefCell<CryptoContext>>,
@@ -148,34 +144,6 @@ impl SessionContext {
         Self::new(userid, user_identity, session_identity, ContextKind::Channel(HashMap::new()))
     }
 
-    pub(crate) fn session_id(&self) -> &Id {
-        self.session_identity.id()
-    }
-
-    pub(crate) fn private_key(&self) -> &[u8] {
-        self.session_identity.signature_key().private_key().as_ref()
-    }
-
-    pub(crate) fn create_crypto_context(&self, id: &Id) -> Result<CryptoContext> {
-        self.session_identity.create_crypto_context(id)
-    }
-
-    pub(crate) fn sign_into(&self, data: &[u8]) -> Result<Vec<u8>> {
-        self.session_identity.sign_into(data)
-    }
-
-    pub(crate) fn verify(&self, data: &[u8], signature: &[u8]) -> Result<bool> {
-        self.session_identity.verify(data, signature)
-    }
-
-    pub(crate) fn encrypt_into(&self, recipient: &Id, data: &[u8]) -> Result<Vec<u8>> {
-        self.session_identity.encrypt_into(recipient, data)
-    }
-
-    pub(crate) fn decrypt_into(&self, sender: &Id, data: &[u8]) -> Result<Vec<u8>> {
-        self.session_identity.decrypt_into(sender, data)
-    }
-
     /// Uses the user's private key and the session's public key, as in the wire protocol.
     pub(crate) fn tx_crypto_context(&mut self) -> Result<&mut CryptoContext> {
         if self.tx_crypto_context.is_none() {
@@ -198,7 +166,6 @@ impl SessionContext {
         Ok(self.rx_crypto_context.as_mut().unwrap())
     }
 
-    /// Returns the receive context for `sender`, caching per member for channels.
     pub(crate) fn rx_crypto_context_for(&mut self, sender: &Id) -> Result<&mut CryptoContext> {
         if sender == &self.contact_id {
             return self.rx_crypto_context();
@@ -216,6 +183,82 @@ impl SessionContext {
                 }
             },
         }
+    }
+}
+
+impl Identity for SessionContext {
+    fn id(&self) -> &Id {
+        self.session_identity.id()
+    }
+
+    fn sign(&self, data: &[u8], sig: &mut [u8]) -> Result<usize> {
+        self.session_identity.sign(data, sig)
+    }
+
+    fn verify(&self, data: &[u8], sig: &[u8]) -> Result<bool> {
+        self.session_identity.verify(data, sig)
+    }
+
+    fn sign_into(&self, data: &[u8]) -> Result<Vec<u8>> {
+        self.session_identity.sign_into(data)
+    }
+
+    fn encrypt(&self, recipient: &Id, plain: &[u8], cipher: &mut [u8]) -> Result<usize> {
+        self.session_identity.encrypt(recipient, plain, cipher)
+    }
+
+    fn decrypt(&self, sender: &Id, cipher: &[u8], plain: &mut [u8]) -> Result<usize> {
+        self.session_identity.decrypt(sender, cipher, plain)
+    }
+
+    fn encrypt_into(&self, rec: &Id, plain: &[u8]) -> Result<Vec<u8>> {
+        self.session_identity.encrypt_into(rec, plain)
+    }
+
+    fn decrypt_into(&self, sender: &Id, cipher: &[u8]) -> Result<Vec<u8>> {
+        self.session_identity.decrypt_into(sender, cipher)
+    }
+
+    fn encrypt_with_nonce(
+        &self,
+        recipient: &Id,
+        nonce: &[u8],
+        plain: &[u8],
+        cipher: &mut [u8],
+    ) -> Result<usize> {
+        self.session_identity.encrypt_with_nonce(recipient, nonce, plain, cipher)
+    }
+
+    fn decrypt_with_nonce(
+        &self,
+        sender: &Id,
+        nonce: &[u8],
+        cipher: &[u8],
+        plain: &mut [u8],
+    ) -> Result<usize> {
+        self.session_identity.decrypt_with_nonce(sender, nonce, cipher, plain)
+    }
+
+    fn encrypt_with_nonce_into(
+        &self,
+        rec: &Id,
+        nonce: &[u8],
+        plain: &[u8],
+    ) -> Result<Vec<u8>> {
+        self.session_identity.encrypt_with_nonce_into(rec, nonce, plain)
+    }
+
+    fn decrypt_with_nonce_into(
+        &self,
+        sender: &Id,
+        nonce: &[u8],
+        cipher: &[u8],
+    ) -> Result<Vec<u8>> {
+        self.session_identity.decrypt_with_nonce_into(sender, nonce, cipher)
+    }
+
+    fn create_crypto_context(&self, id: &Id) -> Result<CryptoContext> {
+        self.session_identity.create_crypto_context(id)
     }
 }
 

@@ -20,12 +20,20 @@
 
 use std::{
     collections::{HashMap, HashSet},
+    future::Future,
+    pin::Pin,
+    rc::Rc,
     time::{SystemTime},
     slice,
 };
+use futures::{
+    stream::FuturesUnordered,
+    FutureExt,
+};
 use serde::Deserialize;
 use serde_cbor::Value;
-use log::{error, info, warn, trace};
+use log::{debug, error, info, warn, trace};
+use rumqttc::Publish;
 
 use boson_api::{
     Result,
@@ -66,7 +74,10 @@ use crate::internal::{
     rpc::request::RPCRequest,
     rpc::response,
 };
-use super::RpcServer;
+use super::ClientEngine;
+use super::mqtt::MAX_INCOMING_PACKET_SIZE;
+
+const MESSAGE_VERSION: u8 = 2;
 
 #[derive(Deserialize)]
 pub(super) struct ChannelContactInfo {
@@ -89,9 +100,86 @@ pub(super) struct ContactState {
     pub(super) contacts: HashMap<Id, PhotonContact>,
     pub(super) channels: HashMap<Id, PhotonChannel>,
     pub(super) revision: i32,
+    pub(super) cleared: bool,
 }
 
-impl RpcServer {
+impl ClientEngine {
+    /// Decodes a raw MQTT publish into a `(Topic, PhotonMessage)` pair and
+    /// schedules it for [`dispatch`](Self::dispatch).
+    pub(super) fn on_publish(
+        self: &Rc<Self>,
+        publish: Publish,
+        pending: &mut FuturesUnordered<Pin<Box<dyn Future<Output = ()>>>>,
+    ) {
+        debug!(
+            "Received publish message on topic '{}', QoS: {:?}, payload size: {} bytes",
+            publish.topic,
+            publish.qos,
+            publish.payload.len()
+        );
+
+        let (topic, message) = match self.try_on_publish(publish) {
+            Ok(v) => v,
+            Err(e) => {
+                warn!("Failed to decode publish: {}", e);
+                return;
+            }
+        };
+
+        let cloned_server = self.clone();
+        pending.push(
+            async move {
+                cloned_server.dispatch(topic, message).await;
+            }.boxed_local()
+        );
+    }
+
+    fn try_on_publish(
+        self: &Rc<Self>,
+        publish: Publish,
+    ) -> Result<(Topic, PhotonMessage)> {
+        if publish.payload.len() > MAX_INCOMING_PACKET_SIZE {
+            error!("Ignored MQTT message on '{}': payload {} exceeds incoming packet size limit {}",
+                 publish.topic, publish.payload.len(), MAX_INCOMING_PACKET_SIZE);
+            return Err(EncodingError::new(
+                &format!("Ignored MQTT message on '{}': payload exceeds incoming packet size limit",
+                 publish.topic
+            )));
+        }
+        let topic = publish
+            .topic
+            .parse::<Topic>()
+            .map_err(|_| {
+                EncodingError::new(
+                    &format!("Ignored MQTT message on '{}': unexpected topic", publish.topic)
+                )
+            })?;
+
+        let payload = self
+            .service_context
+            .borrow()
+            .decrypt_into(&publish.payload)
+            .map_err(|_| {
+                EncodingError::new(
+                    &format!("Ignored MQTT message on '{}': decryption failed", publish.topic)
+                )
+            })?;
+
+        let message: PhotonMessage = serde_cbor::from_slice(&payload)
+            .map_err(|_| EncodingError::new(
+                &format!("Ignored MQTT message on '{}': deserialization of Photon message failed",
+                publish.topic
+            )))?;
+
+        if message.version() != MESSAGE_VERSION as i32 {
+            return Err(EncodingError::new(
+                &format!("Ignored MQTT message on '{}': unsupported message version", publish.topic)
+            ));
+        }
+
+        Ok((topic, message))
+    }
+
     pub(super) async fn dispatch(
         &self,
         topic: Topic,
@@ -906,6 +994,7 @@ impl RpcServer {
             contacts: previous.clone(),
             channels,
             revision,
+            cleared: false,
         };
         match sync.kind() {
             SyncType::Snapshot => self.apply_snapshot(sync, &mut state)?,
@@ -1024,6 +1113,7 @@ impl RpcServer {
                 None | Some(MutationData::Clear) => {
                     state.contacts.clear();
                     state.channels.clear();
+                    state.cleared = true;
                 }
             }
             state.revision = next;
@@ -1079,7 +1169,22 @@ impl RpcServer {
                     channel.notice().map(ToString::to_string),
                     channel.is_announced(),
                 );
-                stored_channel.set_channel_members(channel.photon_members())?;
+                // Contact-sync channel documents carry channel metadata but may not
+                // carry the member list. Preserve the locally known members instead
+                // of replacing them with an empty list.
+                let members = if channel.photon_members().is_empty() {
+                    self.repository
+                        .borrow_mut()
+                        .photon_channel_members(id)
+                        .unwrap_or_default()
+                } else {
+                    channel.photon_members()
+                };
+                if !members.iter().any(|member| member.id() == channel.owner()) {
+                    warn!("Skipping channel {id}: owner is not present in its member list");
+                    continue;
+                }
+                stored_channel.set_channel_members(members)?;
                 self.repository
                     .borrow_mut()
                     .put_channel(state.revision, &stored_channel)?;
@@ -1098,7 +1203,7 @@ impl RpcServer {
             )?;
         }
 
-        *self.blocked_contacts.lock().unwrap() = state
+        *self.blocked_contacts.borrow_mut() = state
             .contacts
             .values()
             .filter(|contact| contact.is_blocked())
@@ -1106,23 +1211,23 @@ impl RpcServer {
             .collect();
         self.contacts_revision.set(state.revision);
 
-        for id in removed.iter().copied()
-            .chain(added.iter().map(|contact| *contact.id()))
-            .chain(updated.iter().map(|contact| *contact.id()))
-        {
-            self.repository.borrow_mut().remove_conversation_cache(&id);
+        for id in &removed {
+            self.repository.borrow_mut().remove_conversation_cache(id);
+        }
+        for id in added.iter().chain(updated.iter()).map(|contact| contact.id()) {
+            self.repository.borrow_mut().refresh_conversation(id);
         }
 
-        if !removed.is_empty() {
-            self.listeners.on_contacts_removed(removed.clone());
+        if state.cleared {
+            self.listeners.on_contacts_cleared();
+        } else if !removed.is_empty() {
+            self.listeners.on_contacts_removed(removed);
         }
         for contact in added {
-            self.listeners.on_contact_added(contact.clone());
+            self.listeners.on_contact_added(contact);
         }
         if !updated.is_empty() {
-            self.listeners.on_contacts_updated(
-                updated.iter().map(|contact| contact.clone()).collect(),
-            );
+            self.listeners.on_contacts_updated(updated);
         }
         Ok(())
     }
@@ -1132,7 +1237,7 @@ impl RpcServer {
             return false;
         };
         old.revision() != new.revision()
-            || old.updated() != new.updated()
+            || old.updated_i64() != new.updated_i64()
             || old.is_blocked() != new.is_blocked()
             || old.is_muted() != new.is_muted()
             || old.name() != new.name()
@@ -1275,7 +1380,6 @@ impl RpcServer {
                     warn!("Failed to sync new friend {from} cross devices: {error}");
                     self.contact_sync_needed.set(true);
                 } else {
-                    self.invalidate_conversation_context(from);
                     trace!("Synced new friend {from} cross devices");
                 }
 
@@ -1459,12 +1563,11 @@ impl RpcServer {
         self.listeners.on_sent(message);
     }
 
-
-
     /// Asks the service for everything that changed since our revision.
     pub(super) async fn sync_contacts(&self) -> Result<()> {
         // 1. Validate: nothing to check, the sync starts from our revision.
         let revision = self.contacts_revision.get();
+        debug!("Starting contact sync from revision {}", revision);
 
         // 2. Build the request. A fresh device asks for a snapshot rather than
         // replaying the full contact history.
@@ -1474,10 +1577,14 @@ impl RpcServer {
         // 3. Send it to the home peer and 4. decode the delta it reports.
         let result = self.send_rpccall(self.peer_id(), request).await?;
         let response::Value::ContactSync(sync) = result else {
-            return Err(EncodingError::new("RPC result is not a contact sync").into());
+            let error = EncodingError::new("Unexpected response type for contact sync request");
+            error!("{error}");
+            return Err(error.into());
         };
 
         // 5. Apply the delta to the local state.
-        self.apply_contact_sync(&sync).await
+        self.apply_contact_sync(&sync).await?;
+        debug!("Contact sync completed successfully");
+        Ok(())
     }
 }

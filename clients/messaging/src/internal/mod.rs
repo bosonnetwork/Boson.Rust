@@ -35,7 +35,7 @@ pub(crate) mod channel_member;
 
 pub(crate) mod messaging_repository;
 pub(crate) mod verticle;
-pub(crate) mod transport;
+pub(crate) mod engine;
 
 pub(crate) mod photon_message;
 pub(crate) mod photon_channel;

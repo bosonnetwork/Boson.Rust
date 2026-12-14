@@ -281,11 +281,11 @@ impl ContactHandler for PhotonChannel {
         self.contact.is_blocked()
     }
 
-    fn created(&self) -> i64 {
+    fn created(&self) -> SystemTime {
         self.contact.created()
     }
 
-    fn updated(&self) -> i64 {
+    fn updated(&self) -> SystemTime {
         self.contact.updated()
     }
 

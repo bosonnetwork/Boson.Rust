@@ -22,6 +22,7 @@ use std::{
     any::Any,
     time::SystemTime
 };
+use base64::Engine as _;
 use serde::{Serialize, Deserialize};
 
 use boson_api::{
@@ -154,11 +155,12 @@ impl PhotonContact {
         self.id == other.id
     }
 
-    pub(crate) fn created_at(&self) -> i64 {
+    #[allow(unused)]
+    pub(crate) fn created_i64(&self) -> i64 {
         self.created_at
     }
 
-    pub(crate) fn updated_at(&self) -> i64 {
+    pub(crate) fn updated_i64(&self) -> i64 {
         self.updated_at
     }
 
@@ -219,12 +221,12 @@ impl ContactHandler for PhotonContact {
         self.blocked
     }
 
-    fn created(&self) -> i64 {
-        self.created_at
+    fn created(&self) -> SystemTime {
+        boson_api::from_ms!(self.created_at as u64)
     }
 
-    fn updated(&self) -> i64 {
-        self.updated_at
+    fn updated(&self) -> SystemTime {
+        boson_api::from_ms!(self.updated_at as u64)
     }
 
     fn revision(&self) -> i32 {
@@ -308,10 +310,9 @@ impl PhotonContactEditor {
         self
     }
 
-    #[cfg(test)]
-    pub(crate) fn set_name(&mut self, name: Option<String>) -> &mut Self {
-        if self.name != name {
-            self.name = name;
+    pub(crate) fn set_name(&mut self, name: String) -> &mut Self {
+        if self.name.as_deref() != Some(name.as_str()) {
+            self.name = Some(name);
             self.modified = true;
             self.updated_at = boson_api::as_ms!(SystemTime::now()) as i64;
         }
@@ -334,8 +335,67 @@ impl PhotonContactEditor {
         self
     }
 
-    pub(crate) fn patch(&mut self) -> &mut Self {
-        // TODO:
+    #[allow(unused)]
+    pub(crate) fn patch(&mut self, changes: &serde_json::Value) -> &mut Self {
+        let Some(fields) = changes.as_object() else {
+            return self;
+        };
+        for (field, value) in fields {
+            match field.as_str() {
+                "t" | "id" => {}
+                "sk" => {
+                    let bytes = match value {
+                        serde_json::Value::Array(items) => items
+                            .iter()
+                            .map(|item| item.as_u64().and_then(|v| u8::try_from(v).ok()))
+                            .collect::<Option<Vec<_>>>(),
+                        serde_json::Value::String(text) => {
+                            base64::engine::general_purpose::STANDARD.decode(text).ok()
+                        }
+                        _ => None,
+                    };
+                    if let Some(bytes) = bytes {
+                        self.set_session_key(Some(bytes));
+                    }
+                }
+                "n" => {
+                    if let Some(name) = value.as_str() {
+                        self.set_name(name.to_string());
+                    }
+                }
+                "r" => {
+                    if let Some(remark) = value.as_str() {
+                        self.set_remark(remark.to_string());
+                    }
+                }
+                "ts" => {
+                    if let Some(tags) = value.as_str() {
+                        self.set_tags(tags.to_string());
+                    }
+                }
+                "m" => {
+                    if let Some(muted) = value.as_bool() {
+                        self.set_muted(muted);
+                    }
+                }
+                "b" => {
+                    if let Some(blocked) = value.as_bool() {
+                        self.set_blocked(blocked);
+                    }
+                }
+                "u" => {
+                    if let Some(updated_at) = value.as_i64() {
+                        self.set_updated_at(updated_at);
+                    }
+                }
+                "v" => {
+                    if let Some(revision) = value.as_i64() {
+                        self.set_revision(revision as i32);
+                    }
+                }
+                _ => {}
+            }
+        }
         self
     }
 

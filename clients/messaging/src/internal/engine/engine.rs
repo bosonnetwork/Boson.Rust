@@ -21,9 +21,15 @@
 use std::{
     cell::{Cell, RefCell},
     collections::HashSet,
+    future::Future,
+    pin::Pin,
     rc::Rc,
-    sync::{Arc, Mutex},
+    sync::Arc,
     sync::atomic::AtomicI64,
+};
+use futures::{
+    stream::FuturesUnordered,
+    FutureExt,
 };
 use log::{debug, info, warn};
 use tokio::sync;
@@ -49,8 +55,7 @@ use crate::internal::{
 use crate::internal::rpc::call::Calls;
 use super::mqtt::ClientHandle;
 
-
-pub(crate) struct RpcServer {
+pub(crate) struct ClientEngine {
     pub(super) options: Arc<Options>,
     pub(super) mqtt_client: ClientHandle,
     pub(super) mqtt_eventloop: tokio::sync::Mutex<Option<rumqttc::EventLoop>>,
@@ -71,18 +76,18 @@ pub(crate) struct RpcServer {
 
     pub(super) user_identity:   Arc<CryptoIdentity>,
     pub(super) device_identity: CryptoIdentity,
-    pub(crate) service_context: Rc<RefCell<CryptoContext>>,
+    pub(super) service_context: RefCell<CryptoContext>,
     pub(crate) self_context:    Rc<RefCell<CryptoContext>>,
 
     pub(super) session_context_factory: Rc<SessionContextFactory>,
-    pub(super) blocked_contacts: Arc<Mutex<HashSet<Id>>>,
+    pub(super) blocked_contacts: RefCell<HashSet<Id>>,
 
     pub(super) repository: RefCell<MessagingRepository>,
 
     pub(super) listeners: Arc<ClientListeners>,
 }
 
-impl RpcServer {
+impl ClientEngine {
     pub(crate) fn new(options: VerticleOptions) -> Result<Rc<Self>> {
         let user_key = options.options.user_key().clone();
         let device_key = options.options.device_key().clone();
@@ -90,13 +95,12 @@ impl RpcServer {
         let user_identity = CryptoIdentity::from(user_key);
         let device_identity = CryptoIdentity::from(device_key);
 
-        let peer_id = options.options.peer_id();
         let self_context = Rc::new(RefCell::new(
             user_identity.create_crypto_context(user_identity.id())?
         ));
-        let service_context = Rc::new(RefCell::new(
-            device_identity.create_crypto_context(peer_id)?
-        ));
+        let service_context = RefCell::new(
+            device_identity.create_crypto_context(options.options.peer_id())?
+        );
 
         let user_identity = Arc::new(user_identity);
         let session_context_factory = Rc::new(SessionContextFactory::new(
@@ -107,7 +111,7 @@ impl RpcServer {
 
         Ok(Rc::new(Self {
             options: options.options,
-            mqtt_client: Arc::new(Mutex::new(None)),
+            mqtt_client: RefCell::new(None),
             mqtt_eventloop: tokio::sync::Mutex::new(None),
             running: Cell::new(false),
             connected: Cell::new(false),
@@ -125,11 +129,11 @@ impl RpcServer {
 
             user_identity,
             device_identity,
-            self_context,
             service_context,
+            self_context,
 
             session_context_factory,
-            blocked_contacts: Arc::new(Mutex::new(HashSet::new())),
+            blocked_contacts: RefCell::new(HashSet::new()),
 
             repository,
 
@@ -185,6 +189,44 @@ impl RpcServer {
         self.ready.get()
     }
 
+    /// Queues a contact resync if one is due and none is already running.
+    pub(crate) fn schedule_contact_sync(
+        self: &Rc<Self>,
+        pending: &mut FuturesUnordered<Pin<Box<dyn Future<Output = ()>>>>,
+    ) {
+        if self.is_running()
+            && self.is_ready()
+            && !self.sync_running.get()
+            && self.contact_sync_needed.replace(false)
+        {
+            self.sync_running.set(true);
+            let session = self.clone();
+            pending.push(
+                async move {
+                    if let Err(error) = session.sync_contacts().await {
+                        warn!("Contact resynchronization failed: {error}");
+                    }
+                    session.sync_running.set(false);
+                }
+                .boxed_local(),
+            );
+        }
+    }
+
+    /// Tears down the MQTT transport and resets connection state, without
+    /// touching the local repository. Used both for a clean `stop()` and to
+    /// recover from an unrecoverable MQTT-level error.
+    pub(super) fn close_transport(&self) {
+        self.running.set(false);
+        self.pending_calls.clear("TODO");
+        self.close();
+        self.reconnect_at.set(None);
+        self.ready.set(false);
+        if self.connected.replace(false) {
+            self.listeners.on_disconnected();
+        }
+    }
+
     async fn stop_transport(&self) -> Result<()> {
         info!("Stopping messaging session...");
         if !self.is_open() {
@@ -215,7 +257,7 @@ impl RpcServer {
                 blocked.insert(stored.id);
             }
         }
-        *self.blocked_contacts.lock().unwrap() = blocked;
+        *self.blocked_contacts.borrow_mut() = blocked;
         self.contacts_revision.set(revision);
         Ok(())
     }

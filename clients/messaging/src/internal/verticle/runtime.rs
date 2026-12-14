@@ -32,7 +32,7 @@ use tokio::{
 
 use boson_api::errors::Result;
 
-use crate::internal::transport::RpcServer;
+use crate::internal::engine::ClientEngine;
 
 use super::{
     commands,
@@ -43,7 +43,7 @@ use super::{
 const MAINTENANCE_INTERVAL: Duration = Duration::from_secs(30);
 
 pub(super) struct Verticle {
-    rpc_server: Rc<RpcServer>,
+    engine: Rc<ClientEngine>,
     event_rx: mpsc::UnboundedReceiver<Event>,
 }
 
@@ -53,7 +53,7 @@ impl Verticle {
         event_rx: mpsc::UnboundedReceiver<Event>,
     ) -> Result<Self> {
         Ok(Self {
-            rpc_server      : RpcServer::new(options)?,
+            engine      : ClientEngine::new(options)?,
             event_rx,
         })
     }
@@ -70,8 +70,8 @@ impl Verticle {
         // is mid-read can lose an inbound packet or its acknowledgement. Keep one
         // poll future pinned across select iterations and only replace it after it
         // completes.
-        let poll_rpc = self.rpc_server.clone();
-        let mut poll_event = Box::pin(poll_rpc.poll_event());
+        let poll_engine = self.engine.clone();
+        let mut poll_event = Box::pin(poll_engine.poll_event());
 
         loop {
             // Stop only after every command already accepted has settled.
@@ -80,10 +80,10 @@ impl Verticle {
             }
 
             if !quit {
-                self.rpc_server.schedule_contact_sync(&mut pending);
+                self.engine.schedule_contact_sync(&mut pending);
             }
 
-            let rpc = self.rpc_server.clone();
+            let rpc = self.engine.clone();
             let event_rx = &mut self.event_rx;
 
             tokio::select! {
@@ -104,7 +104,7 @@ impl Verticle {
                         Ok(event) => rpc.dispatch_event(event, &mut pending),
                         Err(error) => rpc.poll_event_error(&error.to_string()),
                     }
-                    poll_event = Box::pin(poll_rpc.poll_event());
+                    poll_event = Box::pin(poll_engine.poll_event());
                 }
                 Some(()) = pending.next(), if !pending.is_empty() => {
                 }
@@ -117,7 +117,7 @@ impl Verticle {
             }
         }
 
-        if let Err(error) = self.rpc_server.stop().await {
+        if let Err(error) = self.engine.stop().await {
             error!("Stopping messaging session failed: {error}");
         }
     }

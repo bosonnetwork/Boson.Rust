@@ -165,11 +165,6 @@ impl PhotonMessage {
         self.content = None;
     }
 
-    pub(crate) fn set_payload_value(&mut self, payload: Value) {
-        self.payload = payload;
-        self.content = None;
-    }
-
     pub(crate) fn set_conversation_id(&mut self, conversation_id: Id) {
         self.conversation_id = Some(conversation_id);
     }
@@ -184,10 +179,6 @@ impl PhotonMessage {
 
     pub(crate) fn set_sent(&mut self, sent_at: i64) {
         self.sent_at = Some(sent_at);
-    }
-
-    pub(crate) fn set_received_at(&mut self, received_at: i64) {
-        self.received_at = Some(received_at);
     }
 
     pub(crate) fn set_received(&mut self) {

@@ -249,26 +249,7 @@ async fn clear_contacts(first: &Client, second: &Client) {
     assert!(second_clear.is_ok());
 }
 
-async fn cleanup_channels(client: &Client) {
-    let channels = client
-        .contacts()
-        .await
-        .unwrap_or_default()
-        .into_iter()
-        .filter(|contact| contact.contact_type() == ContactType::Channel)
-        .map(|contact| *contact.id())
-        .collect::<Vec<_>>();
-    for channel_id in channels {
-        // Owned channels are deleted; joined channels are left. Ignore the
-        // operation that does not apply to the current role.
-        let _ = client.remove_channel(&channel_id).await;
-        let _ = client.leave_channel(&channel_id).await;
-    }
-}
-
 async fn reset_clients(first: &Client, second: &Client) {
-    cleanup_channels(first).await;
-    cleanup_channels(second).await;
     clear_conversations(first).await;
     clear_conversations(second).await;
     clear_friend_requests(first, second).await;
@@ -283,7 +264,6 @@ async fn clear_conversations(client: &Client) {
 }
 
 async fn reset_client(client: &Client) {
-    cleanup_channels(client).await;
     clear_conversations(client).await;
     assert!(client.clear_friend_requests().await.is_ok());
     assert!(client.clear_contacts().await.is_ok());
@@ -741,7 +721,7 @@ mod contacts {
             .expect("The friend contact should exist");
         assert_eq!(contact.contact_type(), ContactType::Friend);
         assert!(contact.revision() > 0);
-        assert!(contact.created() > 0);
+        assert!(contact.created() > SystemTime::UNIX_EPOCH);
         assert!(contact.updated() >= contact.created());
 
         let mut editor = contact.edit();

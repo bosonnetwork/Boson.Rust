@@ -37,7 +37,7 @@ use crate::{
     ChannelHandler,
     channel::{Permission, Role},
     contact::{Contact, ContactType, ContactHandler},
-    errors::{AuthenticationError, EncodingError},
+    errors::EncodingError,
     message::MessageType,
     session_info::SessionInfo,
     FriendRequestHandler,
@@ -64,15 +64,11 @@ use crate::internal::{
 };
 use crate::internal::rpc::{
     response,
-    error::RPCError,
     request::RPCRequest,
 };
-use super::{
-    RpcServer,
-    RPC_TIMEOUT
-};
+use super::ClientEngine;
 
-impl RpcServer {
+impl ClientEngine {
     pub(crate) async fn get_conversation(
         &self,
         id: &Id,
@@ -331,7 +327,6 @@ impl RpcServer {
             self.contact_sync_needed.set(true);
         }
 
-        self.invalidate_conversation_context(&user_id);
         Ok(())
     }
 
@@ -374,14 +369,18 @@ impl RpcServer {
                 "Cannot add yourself as a friend").into());
         }
 
+        debug!("Adding friend: {} with remark: {:?}", user_id, remark);
+
         let key = session_key.as_slice();
         let encrypted_sk = self.self_context
             .borrow_mut()
             .encrypt_into(key)
-            .unwrap();
+            .map_err(|error| {
+                error!("Failed to encrypt session key for friend {}: {error}", user_id);
+                EncodingError::new(format!("Session key encryption failed: {error}"))
+            })?;
 
         let _ = session_key;
-        self.invalidate_conversation_context(&user_id);
         self.add_friend_internal(user_id, encrypted_sk, remark)
             .await
     }
@@ -410,7 +409,7 @@ impl RpcServer {
                 if let Some(remark) = remark {
                     editor.set_remark(remark);
                 }
-                editor.set_updated_at(now.max(existing.updated()));
+                editor.set_updated_at(now.max(existing.updated_i64()));
                 editor.set_revision(revision);
                 let friend = PhotonFriend::from(editor.build());
 
@@ -456,6 +455,8 @@ impl RpcServer {
             return Err(ArgumentError::new("Cannot block yourself").into());
         }
 
+        debug!("Blocking user: {}", user_id);
+
         let revision = self.contacts_revision.get();
         let now = boson_api::as_ms!(SystemTime::now()) as i64;
         let contact = self.repository
@@ -476,7 +477,7 @@ impl RpcServer {
 
             let mut editor = existing.edit_contact();
             editor.set_blocked(true);
-            editor.set_updated_at(now.max(existing.updated()));
+            editor.set_updated_at(now.max(existing.updated_i64()));
             editor.set_revision(revision);
 
             let contact = editor.build();
@@ -515,7 +516,7 @@ impl RpcServer {
             }
         }
 
-        self.blocked_contacts.lock().unwrap().insert(*user_id);
+        self.blocked_contacts.borrow_mut().insert(*user_id);
         Ok(contact)
     }
 
@@ -540,7 +541,7 @@ impl RpcServer {
             warn!("Failed to clear contacts from repository: {error}");
             self.contact_sync_needed.set(true);
         }
-        self.blocked_contacts.lock().unwrap().clear();
+        self.blocked_contacts.borrow_mut().clear();
         self.repository.borrow_mut().clear_conversation_cache();
     }
 
@@ -559,7 +560,7 @@ impl RpcServer {
         let response::Value::ChannelCreate(ci) = result else {
             let error = EncodingError::new(
                 "The response was not a channel create response.");
-            warn!("{error}");
+            error!("{error}");
             return Err(error.into());
         };
 
@@ -567,12 +568,13 @@ impl RpcServer {
         if ci.session_key().is_none() {
             let error = EncodingError::new(
                 "Channel create response does not contain a session key");
-            warn!("{error}");
+            error!("{error}");
             return Err(error.into());
         };
 
         let mut channel = PhotonChannel::from(&ci);
         self.register_channel_contact(&mut channel).await;
+        debug!("Channel created successfully: {}", channel.id());
         Ok(channel)
     }
 
@@ -1201,9 +1203,9 @@ impl RpcServer {
 
         updated.set_revision(revision.max(origin.revision().saturating_add(1)));
         if updated.is_blocked() {
-            self.blocked_contacts.lock().unwrap().insert(*updated.id());
+            self.blocked_contacts.borrow_mut().insert(*updated.id());
         } else {
-            self.blocked_contacts.lock().unwrap().remove(updated.id());
+            self.blocked_contacts.borrow_mut().remove(updated.id());
         }
         if let Err(error) = self.put_contact(&updated).await {
             warn!("Failed to cache updated contact: {error}");
@@ -1245,7 +1247,7 @@ impl RpcServer {
                 self.contact_sync_needed.set(true);
             }
             self.repository.borrow_mut().remove_conversation_cache(contact_id);
-            self.blocked_contacts.lock().unwrap().remove(contact_id);
+            self.blocked_contacts.borrow_mut().remove(contact_id);
         }
     }
 
@@ -1299,7 +1301,7 @@ impl RpcServer {
 
     async fn deliver_content_message(&self, mut message: PhotonMessage) -> Result<Message> {
         let recipient = *message.recipient();
-        if self.blocked_contacts.lock().unwrap().contains(&recipient) {
+        if self.blocked_contacts.borrow().contains(&recipient) {
             return Err(StateError::new(
                 "Cannot send a message to a blocked contact").into());
         }
@@ -1316,10 +1318,10 @@ impl RpcServer {
             session.tx_crypto_context()?.encrypt_into(content_bytes)?
         };
 
-        let (_, payload) = super::transport::seal_for(
+        let (_, payload) = super::publish::seal_for(
             &self.user_identity,
-            &self.device_identity,
-            self.peer_id(),
+            self.device_id(),
+            &self.service_context,
             &recipient,
             MessageType::Content as i32,
             message.created_ms(),
@@ -1329,11 +1331,10 @@ impl RpcServer {
         )?;
         let mqtt: mqtt::Client = self
             .mqtt_client
-            .lock()
-            .unwrap()
+            .borrow()
             .clone()
             .ok_or_else(|| StateError::new("Messaging client is not running"))?;
-        super::transport::publish_outbox(&mqtt, payload, "message").await?;
+        super::publish::publish_outbox(&mqtt, payload, "message").await?;
 
         message.set_sent(boson_api::as_ms!(SystemTime::now()) as i64);
         if let Err(error) = self.repository.borrow_mut().update_message_sent_time(&message) {
@@ -1370,106 +1371,4 @@ fn headers_to_cbor(headers: &HashMap<String, serde_json::Value>) -> Result<HashM
                 })
         })
         .collect()
-}
-
-
-impl RpcServer {
-    async fn send_message_internal(&self, mut message: PhotonMessage) -> Result<()> {
-        use crate::MessageHandler;
-
-        let payload = message.payload_as_bytes();
-        let encrypted = if payload.is_empty() {
-            Vec::new()
-        } else {
-            match message.message_type() {
-                MessageType::Content => {
-                    let conversation_id = message
-                        .conversation_id()
-                        .copied()
-                        .unwrap_or_else(|| *message.recipient());
-                    let conversation = self.conversation_or_create(&conversation_id).await?;
-                    let mut conversation = conversation.borrow_mut();
-                    let session = self.ensure_session_context(&mut conversation)?;
-                    session.tx_crypto_context()?.encrypt_into(&payload)?
-                }
-                MessageType::Control => {
-                    if message.recipient() == self.peer_id() {
-                        payload.to_vec()
-                    } else {
-                        self.user_identity
-                            .encrypt_into(message.recipient(), &payload)
-                            .map_err(|error| {
-                                EncodingError::new(format!(
-                                    "Encrypting message payload failed: {error}"
-                                ))
-                            })?
-                    }
-                }
-                MessageType::State => {
-                    return Err(StateError::new(
-                        "INTERNAL ERROR: messaging client is not supposed to send state messages",
-                    )
-                    .into());
-                }
-                MessageType::Handshake => self
-                    .user_identity
-                    .encrypt_into(message.recipient(), &payload)
-                    .map_err(|error| {
-                        EncodingError::new(format!(
-                            "Encrypting message payload failed: {error}"
-                        ))
-                    })?,
-            }
-        };
-
-        message.set_payload(encrypted);
-        let encoded = message.serialize();
-        let envelope = self
-            .device_identity
-            .encrypt_into(self.peer_id(), &encoded)
-            .map_err(|error| {
-                AuthenticationError::new(format!("Encrypting message failed: {error}"))
-            })?;
-
-        let mqtt: mqtt::Client = self
-            .mqtt_client
-            .lock()
-            .unwrap()
-            .clone()
-            .ok_or_else(|| StateError::new("Messaging client is not running"))?;
-        super::transport::publish_outbox(&mqtt, envelope, "message").await
-    }
-
-    pub(super)async fn send_rpccall(
-        &self,
-        recipient: &Id,
-        request: RPCRequest,
-    ) -> Result<response::Value> {
-        let timestamp = self.origin_timestamp();
-        let method = request.method();
-        let request = request.with_id(timestamp);
-        let payload = request.serialize()?;
-        let call = self
-            .pending_calls
-            .register(timestamp, method, *recipient)?;
-
-        let message_id = PhotonMessage::message_id(self.device_identity.id(), timestamp)?;
-        let message = PhotonMessage::bytes(
-            message_id,
-            *recipient,
-            MessageType::Control,
-            timestamp,
-            Value::Bytes(payload),
-        );
-
-        tokio::time::timeout(RPC_TIMEOUT, async {
-            self.send_message_internal(message).await?;
-            call.await
-        })
-        .await
-        .map_err(|_| {
-            warn!("RPC '{method:?}' timed out");
-            RPCError::timeout()
-        })?
-    }
 }

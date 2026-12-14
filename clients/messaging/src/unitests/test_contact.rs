@@ -34,7 +34,7 @@ fn new_contact(kind: u8, revision: i32) -> PhotonContact {
         _ => panic!("Unknown contact type"),
     };
     let mut editor = PhotonContact::new(Id::random(), contact_type, 100).edit_contact();
-    editor.set_name(Some("Alice".into()));
+    editor.set_name("Alice".into());
     editor.set_remark("friend".into());
     editor.set_tags("test".into());
     editor.set_muted(true);
@@ -58,8 +58,8 @@ fn test_serde() {
         assert_eq!(decoded.tags(), contact.tags());
         assert_eq!(decoded.is_muted(), contact.is_muted());
         assert_eq!(decoded.is_blocked(), contact.is_blocked());
-        assert_eq!(decoded.created_at(), contact.created_at());
-        assert_eq!(decoded.updated_at(), contact.updated_at());
+        assert_eq!(decoded.created(), contact.created());
+        assert_eq!(decoded.updated(), contact.updated());
         assert_eq!(decoded.revision(), contact.revision());
     }
 }

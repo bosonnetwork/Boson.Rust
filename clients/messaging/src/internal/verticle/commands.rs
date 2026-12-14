@@ -28,7 +28,7 @@ use futures::{
     stream::FuturesUnordered,
 };
 use boson_api::errors::Result;
-use crate::internal::transport::RpcServer;
+use crate::internal::engine::ClientEngine;
 use super::{
     promise::Promise,
     event::{Event, Body}
@@ -48,7 +48,7 @@ fn respond<T: 'static>(
 
 pub(super) fn handle(
     event: Event,
-    rpc: &Rc<RpcServer>,
+    rpc: &Rc<ClientEngine>,
     pending: &mut Pending
 ) -> bool {
     let rpc = rpc.clone();

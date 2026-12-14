@@ -124,11 +124,11 @@ impl ContactHandler for PhotonFriend {
         self.contact.is_blocked()
     }
 
-    fn created(&self) -> i64 {
+    fn created(&self) -> SystemTime {
         self.contact.created()
     }
 
-    fn updated(&self) -> i64 {
+    fn updated(&self) -> SystemTime {
         self.contact.updated()
     }
 
@@ -184,8 +184,8 @@ impl fmt::Display for PhotonFriend {
         write!(
             f,
             ", createdAt={:?} updatedAt={:?} revision={}]",
-            boson_api::from_ms!(self.contact.created() as u64),
-            boson_api::from_ms!(self.contact.updated() as u64),
+            self.contact.created(),
+            self.contact.updated(),
             self.contact.revision(),
         )
     }

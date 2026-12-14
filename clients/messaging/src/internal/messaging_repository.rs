@@ -431,6 +431,31 @@ impl MessagingRepository {
         self.conversations.remove(id);
     }
 
+    /// Re-reads the stored contact into a cached conversation so its session
+    /// context survives the write; drops the entry if that is not possible.
+    pub(crate) fn refresh_conversation(&mut self, id: &Id) {
+        let Some(conversation) = self.conversations.get(id).cloned() else {
+            return;
+        };
+        let contact = match self.store.get_contact(id) {
+            Ok(Some(record)) => PhotonContact::from(record),
+            _ => {
+                self.conversations.remove(id);
+                return;
+            }
+        };
+        let refreshed = match conversation.try_borrow_mut() {
+            Ok(mut conversation) => {
+                conversation.refresh_contact(contact);
+                true
+            }
+            Err(_) => false,
+        };
+        if !refreshed {
+            self.conversations.remove(id);
+        }
+    }
+
     pub(crate) fn clear_conversation_cache(&mut self) {
         self.conversations.clear();
     }

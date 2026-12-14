@@ -120,6 +120,17 @@ impl PhotonConversation {
         Ok(())
     }
 
+    /// Swaps in a freshly stored contact, keeping the cached session context
+    /// unless the session key or the contact type changed.
+    pub(crate) fn refresh_contact(&mut self, contact: PhotonContact) {
+        if self.contact.session_key() != contact.session_key()
+            || self.contact.contact_type != contact.contact_type
+        {
+            self.session_context = None;
+        }
+        self.contact = contact;
+    }
+
     pub(crate) fn ensure_session_context(
         &mut self,
         factory: &SessionContextFactory,

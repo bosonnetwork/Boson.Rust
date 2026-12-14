@@ -18,7 +18,7 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
-use std::any::Any;
+use std::{any::Any, time::SystemTime};
 use boson_api::{
     Id,
     Result,
@@ -81,11 +81,11 @@ pub trait ContactHandler: Send + Sync + Any {
     /// Whether this contact has been blocked.
     fn is_blocked(&self) -> bool;
 
-    /// Timestamp when this contact was first created locally, in milliseconds.
-    fn created(&self) -> i64;
+    /// Timestamp when this contact was first created locally.
+    fn created(&self) -> SystemTime;
 
-    /// Timestamp of the last update to this contact's record, in milliseconds.
-    fn updated(&self) -> i64;
+    /// Timestamp of the last update to this contact's record.
+    fn updated(&self) -> SystemTime;
 
     /// Monotonically increasing revision counter for sync purposes.
     fn revision(&self) -> i32;
