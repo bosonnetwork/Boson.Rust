@@ -64,7 +64,7 @@ use crate::{
         RpcCall, TargetInfo,
     },
     storage::data_storage::DataStorage,
-    suspicious_node_detector::SuspiciousNodeDetector,
+    suspicious_node_detector::{DefaultSuspiciousNodeDetector, SuspiciousNodeDetector},
     task::{
         task::{State, Task},
         task_listener::TaskListener,
@@ -188,7 +188,10 @@ impl DHT {
             maintenance_tasks: Rc::new(RefCell::new(HashSet::new())),
             bootstrapping: Cell::new(false),
             timer_client,
-            suspicious_detector: RefCell::new(None),
+            suspicious_detector: RefCell::new(Some(
+                Rc::new(RefCell::new(DefaultSuspiciousNodeDetector::default()))
+                    as Rc<RefCell<dyn SuspiciousNodeDetector>>,
+            )),
             rpc_server: RefCell::new(None),
             developer_mode: options.developer_mode,
         })
@@ -470,6 +473,13 @@ impl DHT {
             let _ = rt.load(&path).map(suc_cb).map_err(err_cb);
         };
         *self.rt.borrow_mut() = Some(rt);
+
+        if self.suspicious_detector.borrow().is_none() {
+            *self.suspicious_detector.borrow_mut() = Some(
+                Rc::new(RefCell::new(DefaultSuspiciousNodeDetector::default()))
+                    as Rc<RefCell<dyn SuspiciousNodeDetector>>,
+            );
+        }
 
         // initialize RPC server
         let rs = RpcServer::new(

@@ -151,6 +151,12 @@ pub mod lookup_option;
 pub mod node;
 pub mod node_options;
 
+pub use suspicious_node_detector::{
+    DefaultSuspiciousNodeDetector,
+    DisabledSuspiciousNodeDetector,
+    SuspiciousNodeDetector,
+};
+
 pub use crate::{
     connection_status::ConnectionStatus,
     connection_status_listener::ConnectionStatusListener,
@@ -242,6 +248,7 @@ mod unitests {
     mod test_dht;
     mod test_node;
     mod test_rpccall;
+    mod test_suspicious_node_detector;
     mod test_token_manager;
 
     // storage

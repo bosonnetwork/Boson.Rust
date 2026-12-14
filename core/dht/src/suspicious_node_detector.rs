@@ -32,6 +32,23 @@ const SUSPICIOUS_HITS_THRESHOLD: usize = 32;
 const DEFAULT_OBSERVATION_PERIOD: Duration = Duration::from_secs(15 * 60);
 const DEFAULT_BAN_DURATION: Duration = Duration::from_secs(30 * 60);
 
+/// Reduces an IPv6 address to its /64 source network, matching the Java
+/// detector's accounting unit. IPv4 and IPv4-mapped IPv6 addresses are kept
+/// as-is.
+fn source_key(ip: IpAddr) -> IpAddr {
+    match ip {
+        IpAddr::V6(v6) => match v6.to_ipv4_mapped() {
+            Some(v4) => IpAddr::V4(v4),
+            None => {
+                let mut octets = v6.octets();
+                octets[8..].fill(0);
+                IpAddr::V6(std::net::Ipv6Addr::from(octets))
+            }
+        },
+        IpAddr::V4(_) => ip,
+    }
+}
+
 #[allow(dead_code)]
 pub trait SuspiciousNodeDetector: Send + Sync {
     fn is_suspicious_with_expected(&self, addr: &SocketAddr, expected: Option<&Id>) -> bool;
@@ -48,6 +65,8 @@ pub trait SuspiciousNodeDetector: Send + Sync {
 
     fn last_known_id(&self, addr: &SocketAddr) -> Option<&Id>;
     fn observe(&mut self, addr: SocketAddr, id: Id);
+    fn observed(&mut self, addr: SocketAddr, id: Id) -> Option<Id>;
+    fn misbehaved(&mut self, addr: SocketAddr, id: Id);
     fn malformed_message(&mut self, addr: SocketAddr);
     fn inconsistent(&mut self, addr: SocketAddr, id: Option<Id>);
     fn observed_size(&self) -> usize;
@@ -145,7 +164,12 @@ impl DefaultSuspiciousNodeDetector {
                     id,
                     activity
                 );
-                entry.insert(ObservationRecord::new(id, activity, expires_at));
+                let record = ObservationRecord::new(id, activity, expires_at);
+                if record.hits >= self.observation_hit_threshold {
+                    should_ban_host = true;
+                } else {
+                    entry.insert(record);
+                }
             }
             std::collections::hash_map::Entry::Occupied(mut entry) => {
                 let record = entry.get_mut();
@@ -185,12 +209,17 @@ impl DefaultSuspiciousNodeDetector {
             return;
         }
 
-        let host = addr.ip();
+        let host = source_key(addr.ip());
         let mut should_ban_host_from_host_record = false;
         match self.observed_hosts.entry(host) {
             std::collections::hash_map::Entry::Vacant(entry) => {
                 trace!("New observation for host {}: activity={:?}", host, activity);
-                entry.insert(ObservationRecord::new(None, activity, expires_at));
+                let record = ObservationRecord::new(None, activity, expires_at);
+                if record.hits >= self.observation_hit_threshold {
+                    should_ban_host_from_host_record = true;
+                } else {
+                    entry.insert(record);
+                }
             }
             std::collections::hash_map::Entry::Occupied(mut entry) => {
                 let record = entry.get_mut();
@@ -236,7 +265,7 @@ impl DefaultSuspiciousNodeDetector {
                         related_addr.ip()
                     );
                     self.observed_nodes.remove(&related_addr);
-                    self.observed_hosts.remove(&related_addr.ip());
+                    self.observed_hosts.remove(&source_key(related_addr.ip()));
                     self.ban_node(related_addr.ip(), now + self.ban_duration);
                 }
             }
@@ -244,6 +273,7 @@ impl DefaultSuspiciousNodeDetector {
     }
 
     fn ban_node(&mut self, host: IpAddr, expiration_time: Instant) {
+        let host = source_key(host);
         match self.banned_nodes.insert(host, expiration_time) {
             None => info!("Promote the marked node {} to suspicious node", host),
             Some(_) => debug!("Extended suspicious for host {}", host),
@@ -253,7 +283,7 @@ impl DefaultSuspiciousNodeDetector {
 
 impl SuspiciousNodeDetector for DefaultSuspiciousNodeDetector {
     fn is_suspicious_with_expected(&self, addr: &SocketAddr, expected: Option<&Id>) -> bool {
-        if self.banned_nodes.contains_key(&addr.ip()) {
+        if self.is_banned(&addr.ip()) {
             return true;
         }
 
@@ -268,7 +298,10 @@ impl SuspiciousNodeDetector for DefaultSuspiciousNodeDetector {
     }
 
     fn is_banned(&self, host: &IpAddr) -> bool {
-        self.banned_nodes.contains_key(host)
+        let host = source_key(*host);
+        self.banned_nodes
+            .get(&host)
+            .is_some_and(|expires_at| Instant::now() <= *expires_at)
     }
 
     fn last_known_id(&self, addr: &SocketAddr) -> Option<&Id> {
@@ -279,6 +312,19 @@ impl SuspiciousNodeDetector for DefaultSuspiciousNodeDetector {
 
     fn observe(&mut self, addr: SocketAddr, id: Id) {
         self.observe_activity(addr, Some(id), SuspiciousActivity::None);
+    }
+
+    fn observed(&mut self, addr: SocketAddr, id: Id) -> Option<Id> {
+        if self.is_banned(&addr.ip()) {
+            return None;
+        }
+        let previous = self.last_known_id(&addr).cloned();
+        self.observe_activity(addr, Some(id), SuspiciousActivity::None);
+        previous.filter(|previous| previous != &id)
+    }
+
+    fn misbehaved(&mut self, addr: SocketAddr, id: Id) {
+        self.observe_activity(addr, Some(id), SuspiciousActivity::Inconsistent);
     }
 
     fn malformed_message(&mut self, addr: SocketAddr) {
@@ -378,4 +424,51 @@ impl fmt::Display for DefaultSuspiciousNodeDetector {
 
         Ok(())
     }
+}
+
+
+/// A detector that never observes or bans anything.
+///
+/// This is the Rust equivalent of Java's `DisabledSuspiciousNodeDetector`.
+/// It is intended for general-purpose nodes that do not need strict
+/// suspicious-node accounting.
+#[derive(Debug, Default, Clone, Copy)]
+pub struct DisabledSuspiciousNodeDetector;
+
+impl SuspiciousNodeDetector for DisabledSuspiciousNodeDetector {
+    fn is_suspicious_with_expected(&self, _addr: &SocketAddr, _expected: Option<&Id>) -> bool {
+        false
+    }
+
+    fn is_banned(&self, _host: &IpAddr) -> bool {
+        false
+    }
+
+    fn last_known_id(&self, _addr: &SocketAddr) -> Option<&Id> {
+        None
+    }
+
+    fn observe(&mut self, _addr: SocketAddr, _id: Id) {}
+
+    fn observed(&mut self, _addr: SocketAddr, _id: Id) -> Option<Id> {
+        None
+    }
+
+    fn misbehaved(&mut self, _addr: SocketAddr, _id: Id) {}
+
+    fn malformed_message(&mut self, _addr: SocketAddr) {}
+
+    fn inconsistent(&mut self, _addr: SocketAddr, _id: Option<Id>) {}
+
+    fn observed_size(&self) -> usize {
+        0
+    }
+
+    fn banned_size(&self) -> usize {
+        0
+    }
+
+    fn purge(&mut self) {}
+
+    fn clear(&mut self) {}
 }

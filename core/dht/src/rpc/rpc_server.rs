@@ -394,6 +394,13 @@ impl RpcServer {
     }
 
     pub(crate) async fn handle_packet(server: Rc<Self>, data: &[u8], from: SocketAddr) {
+        if let Some(detector) = &server.suspicious_node_detector {
+            if detector.borrow().is_banned(&from.ip()) {
+                debug!("Ignored packet from suspicious node {}", from);
+                return;
+            }
+        }
+
         let minimal_len = Id::BYTES + Nonce::BYTES + CryptoBox::MAC_BYTES + Message::MIN_BYTES;
         if data.len() < minimal_len {
             warn!("Ignored invalid packet from {}: too short", from);

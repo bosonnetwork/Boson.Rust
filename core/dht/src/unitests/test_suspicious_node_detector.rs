@@ -21,9 +21,10 @@
 use std::net::SocketAddr;
 use std::time::Duration;
 
-use boson_api::{
+use boson_api::Id;
+use crate::{
     DefaultSuspiciousNodeDetector,
-    Id,
+    DisabledSuspiciousNodeDetector,
     SuspiciousNodeDetector,
 };
 
@@ -135,4 +136,76 @@ fn test_clear_resets_all_state() {
     assert_eq!(detector.observed_size(), 0);
     assert_eq!(detector.banned_size(), 0);
     assert_eq!(detector.is_suspicious(&observed_addr), false);
+}
+
+
+#[test]
+fn test_observed_reports_identity_churn() {
+    let mut detector = DefaultSuspiciousNodeDetector::default();
+    let addr = "127.0.0.1:39040".parse::<SocketAddr>().unwrap();
+    let first = Id::random();
+    let second = Id::random();
+
+    assert_eq!(detector.observed(addr, first), None);
+    assert_eq!(detector.observed(addr, first), None);
+    assert_eq!(detector.observed(addr, second), Some(first));
+    assert_eq!(detector.last_known_id(&addr), Some(&second));
+}
+
+#[test]
+fn test_ipv6_sources_share_a_64_bucket() {
+    let mut detector = DefaultSuspiciousNodeDetector::new(
+        Duration::from_secs(60),
+        3,
+        Duration::from_secs(60),
+    );
+    let addr1 = "[2001:db8:1:1::1]:39050".parse::<SocketAddr>().unwrap();
+    let addr2 = "[2001:db8:1:1::2]:39051".parse::<SocketAddr>().unwrap();
+    let addr3 = "[2001:db8:1:1::3]:39052".parse::<SocketAddr>().unwrap();
+
+    detector.malformed_message(addr1);
+    detector.malformed_message(addr2);
+    detector.malformed_message(addr3);
+
+    let same = "2001:db8:1:1::99".parse().unwrap();
+    let other = "2001:db8:1:2::1".parse().unwrap();
+    assert_eq!(detector.is_banned(&same), true);
+    assert_eq!(detector.is_banned(&other), false);
+}
+
+#[test]
+fn test_ban_expires_lazily() {
+    let mut detector = DefaultSuspiciousNodeDetector::new(
+        Duration::from_secs(60),
+        1,
+        Duration::from_millis(1),
+    );
+    let addr = "127.0.0.1:39060".parse::<SocketAddr>().unwrap();
+
+    detector.malformed_message(addr);
+    assert_eq!(detector.is_banned_addr(&addr), true);
+    std::thread::sleep(Duration::from_millis(5));
+    assert_eq!(detector.is_banned_addr(&addr), false);
+    assert_eq!(detector.banned_size(), 1);
+    detector.purge();
+    assert_eq!(detector.banned_size(), 0);
+}
+
+#[test]
+fn test_disabled_detector_is_a_noop() {
+    let mut detector = DisabledSuspiciousNodeDetector;
+    let addr = "127.0.0.1:39070".parse::<SocketAddr>().unwrap();
+    let id = Id::random();
+
+    for _ in 0..64 {
+        detector.malformed_message(addr);
+        detector.inconsistent(addr, Some(id));
+        detector.observe(addr, id);
+    }
+
+    assert_eq!(detector.is_suspicious(&addr), false);
+    assert_eq!(detector.is_banned_addr(&addr), false);
+    assert_eq!(detector.observed(addr, Id::random()), None);
+    assert_eq!(detector.observed_size(), 0);
+    assert_eq!(detector.banned_size(), 0);
 }
