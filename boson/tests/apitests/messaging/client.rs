@@ -56,7 +56,7 @@ impl MessageListener for MessageCapture {
             content_type: content
                 .map(|content| content.content_type().to_string())
                 .unwrap_or_default(),
-            body: content.map(|content| content.body().to_vec()),
+            body: content.and_then(|content| content.as_binary().ok()),
             text: content
                 .and_then(|content| content.as_text().ok()),
         };
@@ -249,7 +249,26 @@ async fn clear_contacts(first: &Client, second: &Client) {
     assert!(second_clear.is_ok());
 }
 
+async fn cleanup_channels(client: &Client) {
+    let channels = client
+        .contacts()
+        .await
+        .unwrap_or_default()
+        .into_iter()
+        .filter(|contact| contact.contact_type() == ContactType::Channel)
+        .map(|contact| *contact.id())
+        .collect::<Vec<_>>();
+    for channel_id in channels {
+        // Owned channels are deleted; joined channels are left. Ignore the
+        // operation that does not apply to the current role.
+        let _ = client.remove_channel(&channel_id).await;
+        let _ = client.leave_channel(&channel_id).await;
+    }
+}
+
 async fn reset_clients(first: &Client, second: &Client) {
+    cleanup_channels(first).await;
+    cleanup_channels(second).await;
     clear_conversations(first).await;
     clear_conversations(second).await;
     clear_friend_requests(first, second).await;
@@ -264,6 +283,7 @@ async fn clear_conversations(client: &Client) {
 }
 
 async fn reset_client(client: &Client) {
+    cleanup_channels(client).await;
     clear_conversations(client).await;
     assert!(client.clear_friend_requests().await.is_ok());
     assert!(client.clear_contacts().await.is_ok());
@@ -583,7 +603,7 @@ mod lifecycle {
 
         let error = client
             .message(Some(user_id))
-            .with_text_body("body")
+            .with_content_text("body")
             .send()
             .await
             .err()
@@ -629,7 +649,7 @@ mod lifecycle {
         assert!(client.remove_friend_requests(&[]).await.is_ok());
 
         let error = client
-            .message(None).with_text_body("body").send().await
+            .message(None).with_content_text("body").send().await
             .err().unwrap().to_string();
         assert!(error.contains("Message recipient is required"));
 
@@ -817,7 +837,7 @@ mod conversations {
         let body = "conversation API verification";
         let sent = bob
             .message(Some(alice_id))
-            .with_text_body(body)
+            .with_content_text(body)
             .send()
             .await
             .unwrap();
@@ -888,7 +908,7 @@ mod messages {
         let text = "message delivery verification";
         let sent = bob
             .message(Some(alice_id))
-            .with_text_body(text)
+            .with_content_text(text)
             .send()
             .await
             .unwrap();
@@ -902,7 +922,7 @@ mod messages {
         let content = sent.payload_as_content().unwrap();
         assert_eq!(content.content_type(), "text/plain");
         assert_eq!(content.as_text().unwrap(), text);
-        assert_eq!(content.body(), text.as_bytes());
+        assert_eq!(content.as_binary().unwrap(), text.as_bytes());
 
         let captured = receive_captured(&mut received_rx).await;
         assert_eq!(captured.id, *sent.id());
@@ -915,7 +935,7 @@ mod messages {
         let binary = vec![0u8, 1, 2, 3, 255];
         let sent = bob
             .message(Some(alice_id))
-            .with_binary_body(binary.clone())
+            .with_content_binary(binary.clone())
             .send()
             .await
             .unwrap();
@@ -1259,7 +1279,7 @@ mod channels {
         let body = "Alice channel message to Bob";
         let sent = alice
             .message(Some(channel_id))
-            .with_text_body(body)
+            .with_content_text(body)
             .send()
             .await
             .unwrap();
@@ -1274,7 +1294,7 @@ mod channels {
         assert_eq!(captured.text.as_deref(), Some(body));
         assert_eq!(
             captured.body,
-            sent.payload_as_content().map(|content| content.body().to_vec())
+            sent.payload_as_content().and_then(|content| content.as_binary().ok())
         );
 
         let conversation = bob

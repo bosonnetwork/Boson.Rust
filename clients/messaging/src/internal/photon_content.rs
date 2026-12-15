@@ -32,7 +32,11 @@ use boson_api::{
     errors::ArgumentError,
     Result,
 };
-use crate::MessageContentHandler;
+use crate::{
+    content_disposition::ContentDisposition,
+    content_type::{self, ContentType},
+    MessageContentHandler,
+};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) enum ContentFormat {
@@ -62,47 +66,112 @@ pub(crate) struct PhotonContent {
 
 impl Default for PhotonContent {
     fn default() -> Self {
-        Self {
-            headers: HashMap::new(),
-            format: ContentFormat::Text,
-            body: Value::Text(String::new()),
-        }
+        Self::empty()
     }
 }
 
 impl MessageContentHandler for PhotonContent {
-    fn headers(&self) -> HashMap<String, serde_json::Value> {
-        self.headers
-            .iter()
-            .map(|(k,v)| {
-                let value = serde_json::to_value(v).unwrap_or_else(|error| {
-                    warn!("Failed to convert content header '{k}' to JSON: {error}");
-                    serde_json::Value::String(format!("{v:?}"))
-                });
-                (k.clone(), value)
+    fn headers<T: DeserializeOwned>(&self) -> HashMap<String, T>
+    where
+        Self: Sized,
+    {
+        self.headers_map()
+            .into_iter()
+            .filter_map(|(key, value)| {
+                serde_json::from_value(value)
+                    .ok()
+                    .map(|value| (key, value))
             })
             .collect()
     }
 
-    fn body(&self) -> Vec<u8> {
-        self.as_binary().unwrap_or_default()
+    fn content_type(&self) -> String {
+        self.headers_map()
+            .get(content_type::HEADER_NAME)
+            .and_then(serde_json::Value::as_str)
+            .unwrap_or(ContentType::TextPlain.as_str())
+            .to_string()
+    }
+
+    fn content_disposition(&self) -> Option<ContentDisposition> {
+        let headers = self.headers_map();
+        let value = headers.get(ContentDisposition::HEADER_NAME)?;
+        let value = value.as_str()?;
+        Some(ContentDisposition::parse(value).ok()?)
+    }
+
+    fn body<T: DeserializeOwned>(&self) -> Result<T>
+    where
+        Self: Sized,
+    {
+        serde_cbor::value::from_value(self.body.clone())
+            .map_err(|error| ArgumentError::new(error.to_string()).into())
     }
 
     fn as_text(&self) -> Result<String> {
-        PhotonContent::as_text(self)
+        match (&self.format, &self.body) {
+            (ContentFormat::Text, Value::Text(text)) => Ok(text.clone()),
+            (ContentFormat::Binary, Value::Bytes(bytes)) => {
+                Ok(String::from_utf8_lossy(bytes).into_owned())
+            }
+            (ContentFormat::Object, body) => {
+                let value: serde_json::Value = serde_cbor::value::from_value(body.clone())
+                    .map_err(|error| ArgumentError::new(error.to_string()))?;
+                serde_json::to_string(&value)
+                    .map_err(|error| ArgumentError::new(error.to_string()).into())
+            }
+            _ => Err(ArgumentError::new(
+                "Message body does not match its format",
+            )
+            .into()),
+        }
     }
 
     fn as_binary(&self) -> Result<Vec<u8>> {
-        PhotonContent::as_binary(self)
+        match (&self.format, self.body()) {
+            (ContentFormat::Text, Value::Text(text)) => Ok(text.as_bytes().to_vec()),
+            (ContentFormat::Binary, Value::Bytes(bytes)) => Ok(bytes.clone()),
+            (ContentFormat::Object, body) => serde_cbor::to_vec(body)
+                .map_err(|error| ArgumentError::new(error.to_string()).into()),
+            _ => Err(ArgumentError::new(
+                "Message body does not match its format",
+            )
+            .into()),
+        }
     }
 
-    // TODO:
-    // as_object
+    fn as_object<T: DeserializeOwned>(&self) -> Result<T>
+    where
+        Self: Sized,
+    {
+        if self.format != ContentFormat::Object {
+            return Err(ArgumentError::new(
+                "Message content is not an object").into());
+        }
+        serde_cbor::value::from_value(self.body.clone())
+            .map_err(|error| ArgumentError::new(error.to_string()).into())
+    }
+
+    fn as_list<T: DeserializeOwned>(&self) -> Result<Vec<T>>
+    where
+        Self: Sized,
+    {
+        self.as_object()
+    }
+
+    fn as_map<K, V>(&self) -> Result<HashMap<K, V>>
+    where
+        Self: Sized,
+        K: DeserializeOwned + Hash + Eq,
+        V: DeserializeOwned,
+    {
+        self.as_object()
+    }
 }
 
 impl PhotonContent {
     pub fn empty() -> Self {
-        Self::default()
+        Self::text(String::new())
     }
 
     pub(crate) fn new(
@@ -150,10 +219,6 @@ impl PhotonContent {
         }
     }
 
-    pub fn binary(binary: Vec<u8>) -> Self {
-        Self::binary_with_headers(HashMap::new(), binary)
-    }
-
     pub fn object_with_headers<T: Serialize>(
         headers: HashMap<String, Value>,
         object: &T,
@@ -165,71 +230,34 @@ impl PhotonContent {
         Self::new(headers, ContentFormat::Object, body)
     }
 
-    pub fn object<T: Serialize>(object: &T) -> Result<Self> {
-        Self::object_with_headers(HashMap::new(), object)
-    }
-
-    pub fn headers(&self) -> &HashMap<String, Value> {
-        &self.headers
-    }
-
-    pub fn format(&self) -> ContentFormat {
-        self.format
+    pub(crate) fn headers_map(&self) -> HashMap<String, serde_json::Value> {
+        self.headers
+            .iter()
+            .map(|(k,v)| {
+                let value = serde_json::to_value(v).unwrap_or_else(|error| {
+                    warn!("Failed to convert content header '{k}' to JSON: {error}");
+                    serde_json::Value::String(format!("{v:?}"))
+                });
+                (k.clone(), value)
+            })
+            .collect()
     }
 
     pub fn body(&self) -> &Value {
         &self.body
     }
 
-    pub fn as_text(&self) -> Result<String> {
-        match (&self.format, &self.body) {
-            (ContentFormat::Text, Value::Text(text)) => Ok(text.clone()),
-            (ContentFormat::Binary, Value::Bytes(bytes)) => {
-                Ok(String::from_utf8_lossy(bytes).into_owned())
-            }
-            (ContentFormat::Object, body) => {
-                let value: serde_json::Value = serde_cbor::value::from_value(body.clone())
-                    .map_err(|error| ArgumentError::new(error.to_string()))?;
-                serde_json::to_string(&value)
-                    .map_err(|error| ArgumentError::new(error.to_string()).into())
-            }
-            _ => Err(ArgumentError::new(
-                "Message body does not match its format",
-            )
-            .into()),
-        }
+    pub(crate) fn headers_cbor(&self) -> &HashMap<String, Value> {
+        &self.headers
     }
 
-    pub fn as_binary(&self) -> Result<Vec<u8>> {
-        match (&self.format, &self.body) {
-            (ContentFormat::Text, Value::Text(text)) => Ok(text.as_bytes().to_vec()),
-            (ContentFormat::Binary, Value::Bytes(bytes)) => Ok(bytes.clone()),
-            (ContentFormat::Object, body) => serde_cbor::to_vec(body)
-                .map_err(|error| ArgumentError::new(error.to_string()).into()),
-            _ => Err(ArgumentError::new(
-                "Message body does not match its format",
-            )
-            .into()),
-        }
+    pub(crate) fn format(&self) -> ContentFormat {
+        self.format
     }
 
-    pub fn as_object<T: DeserializeOwned>(&self) -> Result<T> {
-        if self.format != ContentFormat::Object {
-            return Err(ArgumentError::new(
-                "Message content is not an object").into());
-        }
-        serde_cbor::value::from_value(self.body.clone())
-            .map_err(|error| ArgumentError::new(error.to_string()).into())
-    }
-
-    pub fn as_list<T: DeserializeOwned>(&self) -> Result<Vec<T>> {
-        self.as_object()
-    }
-
-    pub fn as_map<K: DeserializeOwned + Hash + Eq, V: DeserializeOwned>(
-        &self,
-    ) -> Result<HashMap<K, V>> {
-        self.as_object()
+    pub(crate) fn set_header(&mut self, name: &str, value: impl Into<String>) {
+        self.headers
+            .insert(name.to_string(), Value::Text(value.into()));
     }
 
     pub fn parse(data: &[u8]) -> Result<Self> {
@@ -240,6 +268,12 @@ impl PhotonContent {
 
     pub(crate) fn serialize(&self) -> Vec<u8> {
         serde_cbor::to_vec(self).expect("Serializing PhotonContent failed")
+    }
+}
+
+impl From<PhotonContent> for Box<dyn MessageContentHandler> {
+    fn from(content: PhotonContent) -> Self {
+        Box::new(content)
     }
 }
 

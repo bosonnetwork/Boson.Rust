@@ -53,7 +53,7 @@ pub(crate) async fn execute(args: &ArgMatches, client: &Arc<Client>) {
         return;
     };
 
-    match client.message(Some(recipient)).with_text_body(content).send().await {
+    match client.message(Some(recipient)).with_content_text(content).send().await {
         Ok(_) => println!("Message sent to {recipient}"),
         Err(error) => println!("Sending message failed: {error}"),
     }

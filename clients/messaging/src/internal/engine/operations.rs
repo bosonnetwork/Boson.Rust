@@ -18,10 +18,7 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
-use std::{
-    collections::HashMap,
-    time::SystemTime,
-};
+use std::time::SystemTime;
 use serde_cbor::Value;
 use log::{warn, info, debug, error};
 use super::mqtt;
@@ -50,7 +47,6 @@ use crate::{
 use crate::internal::{
     ChannelSessionKeyRotation,
     ContactMutation,
-    ContentFormat,
     ChannelInfoUpdate,
     PhotonFriendRequest,
     NewChannelInfo,
@@ -1263,33 +1259,18 @@ impl ClientEngine {
     pub(crate) async fn send_content_message(
         &self,
         recipient: Id,
-        headers: HashMap<String, serde_json::Value>,
-        body: Vec<u8>,
-        text: bool,
+        content: PhotonContent,
     ) -> Result<Message> {
-        let message = self.build_content_message(recipient, headers, body, text)?;
+        let message = self.build_content_message(recipient, content)?;
         self.deliver_content_message(message).await
     }
 
     fn build_content_message(
         &self,
         recipient: Id,
-        headers: HashMap<String, serde_json::Value>,
-        body: Vec<u8>,
-        text: bool,
+        content: PhotonContent,
     ) -> Result<PhotonMessage> {
         let timestamp = self.origin_timestamp();
-        let (format, body) = if text {
-            (
-                ContentFormat::Text,
-                Value::Text(String::from_utf8(body).map_err(|_| {
-                    EncodingError::new("Text message is not UTF-8")
-                })?),
-            )
-        } else {
-            (ContentFormat::Binary, Value::Bytes(body))
-        };
-        let content = PhotonContent::new(headers_to_cbor(&headers)?, format, body)?;
         let message_id = PhotonMessage::message_id(self.device_id(), timestamp)?;
         Ok(PhotonMessage::content(
             message_id,
@@ -1358,17 +1339,4 @@ impl ClientEngine {
         conversation.borrow_mut().update(message.clone())?;
         Ok(Box::new(message))
     }
-}
-
-fn headers_to_cbor(headers: &HashMap<String, serde_json::Value>) -> Result<HashMap<String, Value>> {
-    headers
-        .iter()
-        .map(|(key, value)| {
-            serde_cbor::value::to_value(value)
-                .map(|value| (key.clone(), value))
-                .map_err(|error| {
-                    EncodingError::new(format!("Encoding header failed: {error}")).into()
-                })
-        })
-        .collect()
 }

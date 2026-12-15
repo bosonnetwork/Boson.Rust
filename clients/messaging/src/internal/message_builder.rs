@@ -19,7 +19,6 @@
 // SOFTWARE.
 
 use std::{
-    collections::HashMap,
     future::Future,
     pin::Pin,
     sync::Arc,
@@ -41,6 +40,8 @@ use crate::{
     MessageListener,
     CONTENT_DISPOSITION_HEADER,
 };
+use crate::internal::PhotonContent;
+use super::photon_content::ContentFormat;
 
 use crate::MessageBuilderHandler;
 
@@ -53,11 +54,8 @@ pub struct ClientMessageBuilder {
     recipient: Option<Id>,
     verticle_tx: Option<tokio::sync::mpsc::UnboundedSender<Event>>,
     message_listener: Arc<dyn MessageListener>,
-    content_type: Option<String>,
-    content_disposition: Option<ContentDisposition>,
-    headers: Vec<(String, String)>,
-    body: Option<Vec<u8>>,
-    text: bool,
+    content: PhotonContent,
+    body_set: bool,
 }
 
 impl ClientMessageBuilder {
@@ -70,40 +68,59 @@ impl ClientMessageBuilder {
             recipient,
             verticle_tx,
             message_listener,
-            content_type: None,
-            content_disposition: None,
-            headers: Vec::new(),
-            body: None,
-            text: false,
+            content: PhotonContent::empty(),
+            body_set: false,
         }
     }
 }
 
+impl From<ClientMessageBuilder> for Box<dyn MessageBuilderHandler> {
+    fn from(builder: ClientMessageBuilder) -> Self {
+        Box::new(builder)
+    }
+}
+
 impl MessageBuilderHandler for ClientMessageBuilder {
+    fn with_to(mut self: Box<Self>, to: &Id) -> Box<dyn MessageBuilderHandler> {
+        self.recipient = Some(*to);
+        self
+    }
+
     fn with_content_type(mut self: Box<Self>, content_type: &str) -> Box<dyn MessageBuilderHandler> {
-        self.content_type = Some(content_type.to_string());
+        self.content.set_header(content_type::HEADER_NAME, content_type);
         self
     }
 
     fn with_content_disposition(mut self: Box<Self>, disposition: ContentDisposition) -> Box<dyn MessageBuilderHandler> {
-        self.content_disposition = Some(disposition);
+        let value = disposition.value();
+        self.content.set_header(CONTENT_DISPOSITION_HEADER, value);
         self
     }
 
-    fn with_text_body(mut self: Box<Self>, text: &str) -> Box<dyn MessageBuilderHandler> {
-        self.body = Some(text.as_bytes().to_vec());
-        self.text = true;
+    fn with_content_text(mut self: Box<Self>, text: &str) -> Box<dyn MessageBuilderHandler> {
+        let headers = self.content.headers_cbor().clone();
+        self.content = PhotonContent::text_with_headers(headers, text);
+        self.body_set = true;
         self
     }
 
-    fn with_binary_body(mut self: Box<Self>, data: Vec<u8>) -> Box<dyn MessageBuilderHandler> {
-        self.body = Some(data);
-        self.text = false;
+    fn with_content_binary(mut self: Box<Self>, data: Vec<u8>) -> Box<dyn MessageBuilderHandler> {
+        let headers = self.content.headers_cbor().clone();
+        self.content = PhotonContent::binary_with_headers(headers, data);
+        self.body_set = true;
+        self
+    }
+
+    fn with_content_object(mut self: Box<Self>, object: serde_json::Value) -> Box<dyn MessageBuilderHandler> {
+        let headers = self.content.headers_cbor().clone();
+        self.content = PhotonContent::object_with_headers(headers, &object)
+            .expect("JSON value should serialize to CBOR");
+        self.body_set = true;
         self
     }
 
     fn with_header(mut self: Box<Self>, key: &str, value: &str) -> Box<dyn MessageBuilderHandler> {
-        self.headers.push((key.to_string(), value.to_string()));
+        self.content.set_header(key, value);
         self
     }
 
@@ -112,27 +129,36 @@ impl MessageBuilderHandler for ClientMessageBuilder {
             let recipient = self
                 .recipient
                 .ok_or_else(|| ArgumentError::new("Message recipient is required"))?;
-            let body = self
-                .body
-                .ok_or_else(|| ArgumentError::new("Message content is required"))?;
+
+            if !self.body_set {
+                return Err(ArgumentError::new("Message content is required").into());
+            }
 
             let sender = self
                 .verticle_tx
                 .ok_or_else(|| StateError::new("Messaging client is not running"))?;
 
-            let text = self.text;
-            let headers = merge_headers(
-                self.headers,
-                self.content_type,
-                self.content_disposition,
-                text,
-            );
+            let mut content = self.content;
+            if !content.headers_cbor().contains_key(content_type::HEADER_NAME) {
+                let default = match content.format() {
+                    ContentFormat::Text => None,
+                    ContentFormat::Binary => Some(
+                        content_type::ContentType::ApplicationOctetStream.as_str(),
+                    ),
+                    ContentFormat::Object => Some(
+                        content_type::ContentType::ApplicationCbor.as_str(),
+                    ),
+                };
+                if let Some(default) = default {
+                    content.set_header(content_type::HEADER_NAME, default);
+                }
+            }
 
             let (promise, future) = verticle::Promise::pair();
             sender
                 .send(verticle::Event::ContentMessage(
                     verticle::Body(
-                        (recipient, headers, body, text),
+                        (recipient, content),
                         promise,
                     ),
                 ))
@@ -143,37 +169,4 @@ impl MessageBuilderHandler for ClientMessageBuilder {
             Ok(message)
         })
     }
-}
-
-fn merge_headers(
-    headers: Vec<(String, String)>,
-    declared_type: Option<String>,
-    disposition: Option<ContentDisposition>,
-    text: bool,
-) -> HashMap<String, serde_json::Value> {
-    let mut merged: HashMap<String, serde_json::Value> = headers
-        .into_iter()
-        .map(|(key, value)| (key, serde_json::Value::String(value)))
-        .collect();
-
-    if let Some(declared_type) = declared_type {
-        merged.insert(
-            content_type::HEADER_NAME.into(),
-            serde_json::Value::String(declared_type),
-        );
-    } else if !text {
-        merged.insert(
-            content_type::HEADER_NAME.into(),
-            serde_json::Value::String(content_type::ContentType::ApplicationOctetStream.as_str().into()),
-        );
-    }
-
-    if let Some(disposition) = disposition {
-        merged.insert(
-            CONTENT_DISPOSITION_HEADER.into(),
-            serde_json::Value::String(disposition.value()),
-        );
-    }
-
-    merged
 }

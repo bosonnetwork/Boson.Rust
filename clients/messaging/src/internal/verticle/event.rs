@@ -18,7 +18,6 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
-use std::collections::HashMap;
 use boson_api::Id;
 use crate::{
     InviteTicket,
@@ -31,6 +30,7 @@ use crate::internal::{
     PhotonConversation,
     PhotonFriendRequest,
     PhotonContact,
+    PhotonContent,
     PhotonMessage,
     NewChannelInfo,
 };
@@ -60,7 +60,7 @@ pub(crate) enum Event {
     GetFriendRequests(Body<Option<Id>, Vec<PhotonFriendRequest>>),
     RemoveFriendRequests(Body<Vec<Id>, ()>),
 
-    ContentMessage(Body<(Id, HashMap<String, serde_json::Value>, Vec<u8>, bool), Message>),
+    ContentMessage(Body<(Id, PhotonContent), Message>),
     RegisterFriendSession(Body<(Id, Vec<u8>, Option<String>), ()>),
     BlockUser(Body<Id, PhotonContact>),
 

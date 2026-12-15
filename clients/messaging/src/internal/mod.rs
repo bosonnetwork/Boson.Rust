@@ -63,7 +63,7 @@ pub(crate) use {
     channel_member::PhotonChannelMember,
     photon_conversation::PhotonConversation,
     photon_message::PhotonMessage,
-    photon_content::{ContentFormat, PhotonContent},
+    photon_content::PhotonContent,
     photon_friend::PhotonFriend,
     photon_friend_request::PhotonFriendRequest,
 

@@ -40,7 +40,7 @@ mod tests {
         let client = client();
         let missing_recipient = client
             .message(None)
-            .with_text_body("message")
+            .with_content_text("message")
             .send()
             .await
             .err()
@@ -63,7 +63,7 @@ mod tests {
             .with_content_type("text/plain")
             .with_content_disposition(ContentDisposition::attachment("message.txt"))
             .with_header("X-Message-Test", "builder")
-            .with_text_body("builder message")
+            .with_content_text("builder message")
             .send()
             .await
             .err()
@@ -74,7 +74,7 @@ mod tests {
         let binary_not_running = client
             .message(Some(recipient))
             .with_content_type("application/octet-stream")
-            .with_binary_body(vec![0, 1, 2])
+            .with_content_binary(vec![0, 1, 2])
             .send()
             .await
             .err()

@@ -146,13 +146,11 @@ pub(super) fn handle(
                 rpc.remove_friend_requests(&user_ids)
             });
         }
-        Event::ContentMessage(Body((conversation_id, metadata, content, text), promise)) => {
+        Event::ContentMessage(Body((conversation_id, content), promise)) => {
             respond(pending, promise, async move {
                 rpc.send_content_message(
                     conversation_id,
-                    metadata,
                     content,
-                    text,
                 ).await
             });
         }

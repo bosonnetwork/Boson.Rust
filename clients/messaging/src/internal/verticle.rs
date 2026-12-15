@@ -48,7 +48,6 @@ pub(crate) use event::{Event, Body};
 use runtime::Verticle;
 pub(crate) use promise::Promise;
 
-/// Everything needed to construct the messaging engine on its thread.
 pub(crate) struct VerticleOptions {
     pub(crate) options: Arc<Options>,
     pub(crate) listeners: Arc<ClientListeners>,

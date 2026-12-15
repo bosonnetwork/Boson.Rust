@@ -18,12 +18,16 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
-use std::{time::SystemTime};
+use std::{
+    any::Any,
+    time::SystemTime
+};
 use serde::{Serialize, Deserialize};
 use serde_cbor::Value;
 
 use boson_api::{utils, Id};
 use crate::{
+    Message,
     MessageHandler,
     MessageContentHandler,
     MessageOriginated,
@@ -278,15 +282,20 @@ impl MessageHandler for PhotonMessage {
     fn payload_as_content(&self) -> Option<Box<dyn MessageContentHandler>> {
         self.content.clone().map(|content| Box::new(content) as Box<dyn MessageContentHandler>)
     }
+}
 
-    fn clone_box(&self) -> Box<dyn MessageHandler> {
-        Box::new(self.clone())
+impl From<PhotonMessage> for Message {
+    fn from(message: PhotonMessage) -> Self {
+        Box::new(message) as Message
     }
 }
 
-impl Into<Box<dyn MessageHandler>> for PhotonMessage {
-    fn into(self) -> Box<dyn MessageHandler> {
-        Box::new(self)
+impl From<Message> for PhotonMessage {
+    fn from(value: Message) -> Self {
+        let value: Box<dyn Any> = value;
+        *value
+            .downcast::<Self>()
+            .expect("not a PhotonMessage object")
     }
 }
 

@@ -19,23 +19,23 @@
 // SOFTWARE.
 
 use std::{
+    any::Any,
     collections::HashMap,
     fmt,
     future::Future,
     pin::Pin,
+    hash::Hash,
     time::SystemTime,
 };
 
+use serde::de::DeserializeOwned;
 use boson_api::{
     errors::ArgumentError,
     Error,
     Id,
     Result,
 };
-use crate::{
-    content_disposition::ContentDisposition,
-    content_type::{self, ContentType},
-};
+use crate::content_disposition::ContentDisposition;
 
 // ---------------------------------------------------------------------------
 // MessageType
@@ -94,7 +94,7 @@ impl fmt::Display for MessageType {
 }
 
 /// A single message in a conversation.
-pub trait MessageHandler: Send + Sync {
+pub trait MessageHandler: Send + Sync + Any {
     /// The globally unique sender-generated message ID.
     fn id(&self) -> &Id;
 
@@ -127,58 +127,50 @@ pub trait MessageHandler: Send + Sync {
 
     /// The decoded content, if decryption succeeded.
     fn payload_as_content(&self) -> Option<Box<dyn MessageContentHandler>>;
-
-    /// Clones this message into a new boxed trait object.
-    fn clone_box(&self) -> Box<dyn MessageHandler>;
-}
-
-impl Clone for Box<dyn MessageHandler> {
-    fn clone(&self) -> Self {
-        MessageHandler::clone_box(&**self)
-    }
 }
 
 /// Accessors for decoded message content.
 pub trait MessageContentHandler: Send + Sync {
-    /// The content headers.
-    fn headers(&self) -> HashMap<String, serde_json::Value>;
-
-    /// The body bytes.
-    fn body(&self) -> Vec<u8>;
+    fn headers<T: DeserializeOwned>(&self) -> HashMap<String, T>
+    where
+        Self: Sized;
 
     /// The MIME content type, defaulting to `text/plain`.
-    fn content_type(&self) -> String {
-        self.headers()
-            .get(content_type::HEADER_NAME)
-            .and_then(serde_json::Value::as_str)
-            .unwrap_or(ContentType::TextPlain.as_str())
-            .to_string()
-    }
+    fn content_type(&self) -> String;
 
     /// The parsed content disposition, if present.
-    fn content_disposition(&self) -> Option<ContentDisposition> {
-        let headers = self.headers();
-        let Some(value) = headers.get(ContentDisposition::HEADER_NAME) else {
-            return None;
-        };
-        let value = value.as_str()?;
-        Some(ContentDisposition::parse(value).ok()?)
-    }
+    fn content_disposition(&self) -> Option<ContentDisposition>;
 
-    /// The body as UTF-8 text.
-    fn as_text(&self) -> Result<String> {
-        String::from_utf8(self.body())
-            .map_err(|error| crate::errors::EncodingError::new(error.to_string()).into())
-    }
+    fn body<T: DeserializeOwned>(&self) -> Result<T>
+    where
+        Self: Sized;
 
-    /// The body as binary data.
-    fn as_binary(&self) -> Result<Vec<u8>> {
-        Ok(self.body())
-    }
+    fn as_text(&self) -> Result<String>;
+
+    fn as_binary(&self) -> Result<Vec<u8>>;
+
+    fn as_object<T: DeserializeOwned>(&self) -> Result<T>
+    where
+        Self: Sized;
+
+    fn as_list<T: DeserializeOwned>(&self) -> Result<Vec<T>>
+    where
+        Self: Sized;
+
+    fn as_map<K, V>(&self) -> Result<HashMap<K, V>>
+    where
+        Self: Sized,
+        K: DeserializeOwned + Hash + Eq,
+        V: DeserializeOwned;
 }
 
 /// Fluent builder for composing and sending a message.
 pub trait MessageBuilderHandler: Send + Sync {
+    fn with_to(self: Box<Self>, to: &Id) -> Box<dyn MessageBuilderHandler>;
+
+    /// Add an arbitrary header.
+    fn with_header(self: Box<Self>, key: &str, value: &str) -> Box<dyn MessageBuilderHandler>;
+
     /// Set the MIME content type.
     fn with_content_type(self: Box<Self>, ct: &str) -> Box<dyn MessageBuilderHandler>;
 
@@ -186,13 +178,13 @@ pub trait MessageBuilderHandler: Send + Sync {
     fn with_content_disposition(self: Box<Self>, cd: ContentDisposition) -> Box<dyn MessageBuilderHandler>;
 
     /// Set a UTF-8 text body.
-    fn with_text_body(self: Box<Self>, text: &str) -> Box<dyn MessageBuilderHandler>;
+    fn with_content_text(self: Box<Self>, text: &str) -> Box<dyn MessageBuilderHandler>;
 
     /// Set an arbitrary binary body.
-    fn with_binary_body(self: Box<Self>, data: Vec<u8>) -> Box<dyn MessageBuilderHandler>;
+    fn with_content_binary(self: Box<Self>, data: Vec<u8>) -> Box<dyn MessageBuilderHandler>;
 
-    /// Add an arbitrary header.
-    fn with_header(self: Box<Self>, key: &str, value: &str) -> Box<dyn MessageBuilderHandler>;
+    /// Set a JSON/CBOR object body.
+    fn with_content_object(self: Box<Self>, object: serde_json::Value) -> Box<dyn MessageBuilderHandler>;
 
     /// Builds and sends the message.
     fn send(self: Box<Self>) -> Pin<Box<dyn Future<Output = Result<Box<dyn MessageHandler>>> + Send>>;
