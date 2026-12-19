@@ -52,9 +52,27 @@ impl DirectorOptions {
         })
     }
 
+    /// Replaces the Director URL.
+    pub fn with_director_url(mut self, url: impl std::fmt::Display) -> Result<Self> {
+        self.director_url = parse_director_url(&url.to_string())?;
+        Ok(self)
+    }
+
     pub fn with_node_id(mut self, node_id: Id) -> Self {
         self.node_id = Some(node_id);
         self
+    }
+
+    /// Sets the user key pair from an encoded private key.
+    pub fn with_user_private_key_str(self, private_key: &str) -> Result<Self> {
+        let private_key = PrivateKey::try_from(private_key)?;
+        Ok(self.with_user_private_key(private_key))
+    }
+
+    /// Sets the user key pair from raw private-key bytes.
+    pub fn with_user_private_key_bytes(self, private_key: &[u8]) -> Result<Self> {
+        let private_key = PrivateKey::try_from(private_key)?;
+        Ok(self.with_user_private_key(private_key))
     }
 
     pub fn with_user_id(mut self, user_id: Id) -> Self {
@@ -71,6 +89,18 @@ impl DirectorOptions {
         self.user_id = Some(Id::from(key.public_key()));
         self.user_key = Some(key);
         self
+    }
+
+    /// Sets the device key pair from an encoded private key.
+    pub fn with_device_private_key_str(self, private_key: &str) -> Result<Self> {
+        let private_key = PrivateKey::try_from(private_key)?;
+        Ok(self.with_device_private_key(private_key))
+    }
+
+    /// Sets the device key pair from raw private-key bytes.
+    pub fn with_device_private_key_bytes(self, private_key: &[u8]) -> Result<Self> {
+        let private_key = PrivateKey::try_from(private_key)?;
+        Ok(self.with_device_private_key(private_key))
     }
 
     pub fn with_device_private_key(self, sk: PrivateKey) -> Self {
@@ -169,9 +199,7 @@ impl fmt::Display for DirectorOptions {
 }
 
 fn parse_director_url(url: &str) -> Result<Url> {
-    let url = Url::parse(url).map_err(|e|
-        ArgumentError::new(e.to_string())
-    )?;
+    let url = Url::parse(url).map_err(|e| ArgumentError::new(e.to_string()))?;
     if !matches!(url.scheme(), "http" | "https") {
         return Err(ArgumentError::new("Director URL must use http or https"));
     }

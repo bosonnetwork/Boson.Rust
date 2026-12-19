@@ -25,9 +25,22 @@ use serde::Deserialize;
 pub enum Status {
     Pending,
     Active,
+    #[serde(rename = "past_due")]
     PastDue,
     Expired,
     Canceled,
+}
+
+impl Status {
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            Self::Pending => "pending",
+            Self::Active => "active",
+            Self::PastDue => "past_due",
+            Self::Expired => "expired",
+            Self::Canceled => "canceled",
+        }
+    }
 }
 
 impl std::fmt::Display for Status {
@@ -40,6 +53,9 @@ impl std::fmt::Display for Status {
 pub struct Subscription {
     #[serde(rename = "id")]
     pub id: u64,
+    #[serde(rename = "userId", default)]
+    pub user_id: Option<boson_api::Id>,
+
     #[serde(rename = "planId")]
     pub plan_id: i32,
     #[serde(rename = "planName", default)]
@@ -59,6 +75,10 @@ pub struct Subscription {
 impl Subscription {
     pub fn id(&self) -> u64 {
         self.id
+    }
+
+    pub fn user_id(&self) -> Option<&boson_api::Id> {
+        self.user_id.as_ref()
     }
 
     pub fn plan_id(&self) -> i32 {

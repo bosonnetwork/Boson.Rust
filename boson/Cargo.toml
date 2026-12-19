@@ -41,6 +41,7 @@ boson-messaging-client = { workspace = true, optional = true }
 
 [dev-dependencies]
 base64.workspace = true
+sha2.workspace = true
 log.workspace = true
 rand.workspace = true
 serde.workspace = true

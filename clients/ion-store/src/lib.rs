@@ -19,3 +19,29 @@
 // SOFTWARE.
 
 //! Client for the Boson IonStore object storage service.
+
+#![allow(missing_docs)]
+
+mod auth;
+mod client;
+mod errors;
+mod get_request;
+mod ion_object;
+mod options;
+mod put_request;
+
+pub use {
+    client::{Client, IonStore},
+    errors::{
+        DecryptionError, ErrorKind, ForbiddenError, InvalidRequestError, IonStoreError,
+        IonStoreException, IonStoreIOError, IonStoreServerError, MetabaseError,
+        ObjectIntegrityError, ObjectNotFoundError, ObjectTooLargeError, PeerNotFoundError,
+        PeerRequestError, PeerResponseError, QuotaExceededError, RateLimitError,
+        ServiceBusyError, TtlExceededError, UnauthorizedError, NO_ERROR_CODE, NO_HTTP_STATUS,
+    },
+    get_request::GetRequest,
+    ion_object::{BytesIonObject, IonObject, PaginatedResult},
+    options::Options,
+    put_request::{PutContent, PutRequest},
+};
+

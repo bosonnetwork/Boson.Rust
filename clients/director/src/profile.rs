@@ -41,6 +41,8 @@ pub struct Profile {
     created_at: u64,
     #[serde(rename = "updatedAt")]
     updated_at: u64,
+    #[serde(default, rename = "profileRevision")]
+    profile_revision: u64,
     #[serde(rename = "planName")]
     plan_name: String,
     #[serde(rename = "passphraseProtected")]
@@ -54,6 +56,11 @@ impl Profile {
 
     pub fn admin(&self) -> bool {
         self.admin
+    }
+
+    /// Java-compatible alias for [`Profile::admin`].
+    pub fn is_admin(&self) -> bool {
+        self.admin()
     }
 
     pub fn name(&self) -> Option<&String> {
@@ -82,6 +89,11 @@ impl Profile {
 
     pub fn plan_name(&self) -> &String {
         &self.plan_name
+    }
+
+    /// Returns the profile revision the node uses for conditional updates, when sent.
+    pub fn profile_revision(&self) -> u64 {
+        self.profile_revision
     }
 
     pub fn is_passphrase_protected(&self) -> bool {

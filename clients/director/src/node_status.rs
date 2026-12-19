@@ -18,10 +18,10 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
+use boson_api::Id;
+use serde::Deserialize;
 use std::fmt;
 use std::time::{Duration, SystemTime};
-use serde::Deserialize;
-use boson_api::Id;
 
 #[derive(Clone, Debug, Deserialize)]
 pub struct NodeStatus {
@@ -91,6 +91,16 @@ impl NodeStatus {
     pub fn services(&self) -> &[Service] {
         &self.services
     }
+
+    pub fn service(&self, service_id: &str) -> Option<&Service> {
+        self.services
+            .iter()
+            .find(|service| service.service_id() == service_id)
+    }
+
+    pub fn get_service(&self, service_id: &str) -> Option<&Service> {
+        self.service(service_id)
+    }
 }
 
 impl fmt::Display for NodeStatus {
@@ -98,11 +108,7 @@ impl fmt::Display for NodeStatus {
         write!(
             f,
             "NodeStatus {{ node_id: {}, name: {:?}, version: {:?}, running: {}, services: {:?} }}",
-            self.node_id,
-            self.name,
-            self.version,
-            self.running,
-            self.services
+            self.node_id, self.name, self.version, self.running, self.services
         )?;
         write!(f, "software: {:?}", self.software())?;
         Ok(())
@@ -123,6 +129,12 @@ pub struct Service {
 
 #[allow(dead_code)]
 impl Service {
+    pub const ION_STORE: &'static str = "io.bosonnetwork.ionstore";
+    pub const WEB_GATEWAY: &'static str = "io.bosonnetwork.webgateway";
+    pub const ACTIVE_PROXY: &'static str = "io.bosonnetwork.activeproxy";
+    pub const PHOTON_MESSAGING: &'static str = "io.bosonnetwork.photonmessaging";
+    pub const TURN: &'static str = "io.bosonnetwork.turn";
+
     pub fn service_id(&self) -> &str {
         &self.service_id
     }
@@ -145,10 +157,7 @@ impl fmt::Display for Service {
         write!(
             f,
             "Service {{ service_id: {}, service_name: {:?}, peer_id: {}, endpoint: {:?} }}",
-            self.service_id,
-            self.service_name,
-            self.peer_id,
-            self.endpoint
+            self.service_id, self.service_name, self.peer_id, self.endpoint
         )
     }
 }

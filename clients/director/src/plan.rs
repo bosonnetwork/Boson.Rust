@@ -22,6 +22,7 @@ use serde::Deserialize;
 use std::fmt;
 
 #[derive(Clone, Debug, Deserialize)]
+#[serde(rename_all = "lowercase")]
 pub enum Cycle {
     Monthly,
     Annually,
@@ -39,10 +40,14 @@ pub struct Plan {
     price: f64,
     currency: String,
     cycle: Cycle,
-    #[serde(default)]
+    #[serde(default, rename = "annuallyDiscount")]
     annually_discount: f64,
     #[serde(default)]
     active: bool,
+    #[serde(default, rename = "createdAt")]
+    created_at: u64,
+    #[serde(default, rename = "updatedAt")]
+    updated_at: u64,
 }
 
 impl Plan {
@@ -82,8 +87,21 @@ impl Plan {
         self.active
     }
 
+    /// Java-compatible alias for [`Plan::active`].
+    pub fn is_active(&self) -> bool {
+        self.active()
+    }
+
     pub fn is_free(&self) -> bool {
         self.price == 0.0
+    }
+
+    pub fn created_at(&self) -> u64 {
+        self.created_at
+    }
+
+    pub fn updated_at(&self) -> u64 {
+        self.updated_at
     }
 }
 

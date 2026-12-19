@@ -36,6 +36,15 @@ pub struct Device {
     #[serde(default)]
     pub app: Option<String>,
 
+    #[serde(default = "default_device_kind")]
+    pub kind: String,
+
+    #[serde(default)]
+    pub admin: bool,
+
+    #[serde(default)]
+    pub recovery: bool,
+
     #[serde(default)]
     #[serde(rename = "createdAt")]
     pub created_at: Option<u64>,
@@ -53,7 +62,17 @@ pub struct Device {
     pub last_address: Option<String>,
 }
 
+pub const KIND_APP: &str = "app";
+pub const KIND_PASSKEY: &str = "passkey";
+
+fn default_device_kind() -> String {
+    KIND_APP.to_owned()
+}
+
 impl Device {
+    pub const KIND_APP: &'static str = KIND_APP;
+    pub const KIND_PASSKEY: &'static str = KIND_PASSKEY;
+
     pub fn id(&self) -> &Id {
         &self.id
     }
@@ -68,6 +87,18 @@ impl Device {
 
     pub fn app(&self) -> Option<&str> {
         self.app.as_deref()
+    }
+
+    pub fn kind(&self) -> &str {
+        &self.kind
+    }
+
+    pub fn is_admin(&self) -> bool {
+        self.admin
+    }
+
+    pub fn is_recovery_method(&self) -> bool {
+        self.recovery
     }
 
     pub fn created_at(&self) -> u64 {

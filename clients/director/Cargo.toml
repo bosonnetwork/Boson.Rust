@@ -19,10 +19,12 @@ boson-crypto.workspace = true
 boson-api.workspace = true
 boson-http.workspace = true
 base64.workspace = true
+bs58.workspace = true
 reqwest.workspace = true
 serde.workspace = true
 serde_cbor.workspace = true
 serde_json.workspace = true
+sha2.workspace = true
 tokio.workspace = true
 url.workspace = true
 

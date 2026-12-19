@@ -23,6 +23,7 @@ use serde_json::{Map, Value};
 #[derive(Clone, Debug, Default)]
 pub struct ProfileUpdate {
     fields: Map<String, Value>,
+    if_revision: Option<i64>,
 }
 
 impl ProfileUpdate {
@@ -31,10 +32,8 @@ impl ProfileUpdate {
     }
 
     pub fn with_name(mut self, name: Option<String>) -> Self {
-        self.fields.insert(
-            "name".to_string(),
-            name.map_or(Value::Null, Value::String)
-        );
+        self.fields
+            .insert("name".to_string(), name.map_or(Value::Null, Value::String));
         self
     }
 
@@ -47,11 +46,34 @@ impl ProfileUpdate {
     }
 
     pub fn with_bio(mut self, value: Option<String>) -> Self {
-        self.fields.insert(
-            "bio".to_string(),
-            value.map_or(Value::Null, Value::String)
-        );
+        self.fields
+            .insert("bio".to_string(), value.map_or(Value::Null, Value::String));
         self
+    }
+
+    /// Java-compatible fluent alias for [`ProfileUpdate::with_name`].
+    pub fn name(self, name: Option<String>) -> Self {
+        self.with_name(name)
+    }
+
+    /// Java-compatible fluent alias for [`ProfileUpdate::with_email`].
+    pub fn email(self, value: Option<String>) -> Self {
+        self.with_email(value)
+    }
+
+    /// Java-compatible fluent alias for [`ProfileUpdate::with_bio`].
+    pub fn bio(self, value: Option<String>) -> Self {
+        self.with_bio(value)
+    }
+
+    /// Makes the profile update conditional on the profile being at `revision`.
+    pub fn if_revision(mut self, revision: i64) -> Self {
+        self.if_revision = Some(revision);
+        self
+    }
+
+    pub fn revision(&self) -> Option<i64> {
+        self.if_revision
     }
 
     pub fn is_empty(&self) -> bool {

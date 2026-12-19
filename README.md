@@ -46,7 +46,6 @@ Work in progress in this layout:
   implementation, and the application chooses `boson-dht` or `boson-higgs`.
 - `boson-crypto` holds the libsodium-based primitives (signatures, crypto box, key derivation,
   random); `boson-api` re-exports them at their earlier paths.
-- `boson-http`, `boson-higgs` and `boson-ion-store-client` are still empty.
 
 ## 3. Compiling the project
 

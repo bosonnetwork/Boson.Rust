@@ -48,6 +48,11 @@ mod activeproxy {
 }
 
 #[cfg(test)]
+mod ionstore {
+    mod client;
+}
+
+#[cfg(test)]
 mod did {
     mod card;
     mod credential;
@@ -64,7 +69,9 @@ mod did {
 
 #[cfg(test)]
 mod director {
+    mod admin;
     mod client;
+    mod guest;
     mod options;
 }
 

@@ -18,9 +18,7 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
-use crate::{
-    base64url, sign_nonce, Client, Options, ProfileUpdate, UserRegistration,
-};
+use crate::{base64url, sign_nonce, Client, Options, ProfileUpdate, UserRegistration};
 use boson_api::{errors::ArgumentError, signature::KeyPair, Id};
 
 #[test]
