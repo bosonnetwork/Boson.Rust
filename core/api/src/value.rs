@@ -184,7 +184,7 @@ impl Value {
         };
         let mut value = Value {
             pk: Some(Id::from(kp.public_key())),
-            sk: Some(kp.to_private_key()),
+            sk: Some(kp.private_key().clone()),
             recipient: None,
             nonce: None,
             sig: None,
@@ -219,7 +219,7 @@ impl Value {
 
         let mut value = Value {
             pk: Some(Id::from(kp.public_key())),
-            sk: Some(kp.to_private_key()),
+            sk: Some(kp.private_key().clone()),
             recipient: Some(b.rec.clone()),
             nonce: Some(b.nonce.map_or(Nonce::random(), |v| v.clone())),
             data: b.data.to_vec(),
@@ -364,7 +364,6 @@ impl Value {
             signature,
             &public_key.to_signature_key(),
         )
-        .unwrap_or(false)
     }
 
     fn immutable_id(data: &[u8]) -> Id {

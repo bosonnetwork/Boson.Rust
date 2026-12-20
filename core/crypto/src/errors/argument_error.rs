@@ -20,11 +20,15 @@
 
 use std::{error::Error, fmt};
 
-#[derive(Debug)]
+/// Error returned when a caller supplies an invalid argument (length, format, or range).
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ArgumentError(String);
 
 impl ArgumentError {
-    pub fn new(message: impl Into<String>) -> Box<Self> {
+    /// Creates a new [`crate::Error`] wrapping an `ArgumentError` with the given message.
+    // Returns `crate::Error` directly so `?` and `.into()` never double-box into `Box<Box<Self>>`.
+    #[allow(clippy::new_ret_no_self)]
+    pub fn new(message: impl Into<String>) -> crate::Error {
         Box::new(Self(message.into()))
     }
 }
@@ -45,6 +49,7 @@ mod tests {
     fn test_argument_error() {
         let message = "Invalid argument";
         let err = ArgumentError::new(message);
-        assert_eq!(format!("{}", err), format!("{}", message));
+        assert_eq!(format!("{err}"), message);
+        assert!(err.downcast_ref::<ArgumentError>().is_some());
     }
 }

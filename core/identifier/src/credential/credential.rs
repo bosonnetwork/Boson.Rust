@@ -222,7 +222,6 @@ impl Credential {
             &self.signature,
             &self.issuer().to_signature_key(),
         )
-        .unwrap_or(false)
     }
 
     pub fn validate(&self) -> Result<()> {

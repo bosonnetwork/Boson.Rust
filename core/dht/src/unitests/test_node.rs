@@ -44,7 +44,7 @@ mod tests {
             "boson-node-lifecycle-{}-{unique}",
             std::process::id(),
         ));
-        let sk = KeyPair::random().to_private_key();
+        let sk = KeyPair::random().into_private_key();
         let options = NodeOptions::new(sk)
             .with_host4("127.0.0.1")
             .with_port(39111)
@@ -63,7 +63,7 @@ mod tests {
     fn node_info_requires_running_node() {
         let data_dir =
             std::env::temp_dir().join(format!("boson-node-info-{}", std::process::id(),));
-        let sk = KeyPair::random().to_private_key();
+        let sk = KeyPair::random().into_private_key();
         let options = NodeOptions::new(sk)
             .with_host4("127.0.0.1")
             .with_port(39112)

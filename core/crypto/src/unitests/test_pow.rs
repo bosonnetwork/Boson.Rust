@@ -21,6 +21,7 @@
 // Ported from the Java SDK's EquihashTests, ProofOfWorkTests and RegistrationPowClientTests.
 
 use crate::{
+    errors::ArgumentError,
     pow::{equihash, proof_of_work, registration},
     random::secure_bytes,
     signature::KeyPair,
@@ -164,7 +165,7 @@ fn registration_produces_server_verifiable_fields() {
     assert!(proof_of_work::verify(&seed, N, K, effort, u64::from_be_bytes(proof.pow_nonce), &proof.solution));
     // Server side: the identity's signature over the registration message verifies.
     let message = proof_of_work::signing_message(&super_node_id, user_key.public_key().as_bytes(), &challenge_nonce, &proof.pow_nonce, effort);
-    assert!(user_key.public_key().verify(&message, &proof.signature).unwrap());
+    assert!(user_key.public_key().verify(&message, &proof.signature));
 }
 
 #[test]
@@ -176,11 +177,63 @@ fn additional_device_signature_verifies() {
     let device_sig = registration::sign(&super_node_id, &device_key, &challenge_nonce, &proof.pow_nonce, 0).unwrap();
     // The device key signs a message bound to its own identity, verified against the device key.
     let message = proof_of_work::signing_message(&super_node_id, device_key.public_key().as_bytes(), &challenge_nonce, &proof.pow_nonce, 0);
-    assert!(device_key.public_key().verify(&message, &device_sig).unwrap());
+    assert!(device_key.public_key().verify(&message, &device_sig));
 }
 
 #[test]
 fn no_proof_within_the_budget_is_an_error() {
     let super_node_id = secure_bytes(32);
     assert!(registration::solve(&super_node_id, &KeyPair::random(), N, K, 255, &secure_bytes(32), 2).is_err());
+}
+
+#[test]
+fn verify_handles_large_collision_bits_without_large_allocation() {
+    // n = 60, k = 1 => L = 30, index_bound = 2^31. Previously allocated a 2 GiB seen vec.
+    assert!(!equihash::verify(b"test", 60, 1, &[0, 1]));
+}
+
+#[test]
+fn solve_rejects_initial_list_above_memory_guard() {
+    // n = 44, k = 1 => L = 22, 2^(L + 1) = 2^23 > MAX_LIST_SIZE (2^22).
+    let err = equihash::solve(b"test", 44, 1).unwrap_err();
+    assert!(err.downcast_ref::<ArgumentError>().is_some());
+}
+
+#[test]
+fn equihash_solve_is_deterministic_and_rejects_bad_order() {
+    let (input, solutions) = solvable_puzzle();
+    let solutions_again = equihash::solve(&input, N, K).unwrap();
+    assert_eq!(solutions, solutions_again);
+
+    // Swapping the two halves of a valid solution breaks canonical tree order.
+    let mut swapped = solutions[0].clone();
+    let half = swapped.len() / 2;
+    for i in 0..half {
+        swapped.swap(i, half + i);
+    }
+    assert!(!equihash::verify(&input, N, K, &swapped));
+
+    // A solution with canonical tree order (`0 < 2`, `1 < 2`, `0 < 1`) but a duplicate leaf (`2`).
+    assert!(!equihash::verify(&input, 48, 2, &[0, 2, 1, 2]));
+}
+
+#[test]
+fn equihash_leaf_is_deterministic_and_validates_n() {
+    let a = equihash::leaf(b"seed", 42, 48, 3);
+    let b = equihash::leaf(b"seed", 42, 48, 3);
+    assert_eq!(a, b);
+    assert_eq!(a.len(), 6);
+    assert_ne!(a, equihash::leaf(b"seed", 43, 48, 3));
+}
+
+#[test]
+#[should_panic]
+fn equihash_leaf_panics_on_zero_n() {
+    let _ = equihash::leaf(b"seed", 0, 0, 3);
+}
+
+#[test]
+#[should_panic]
+fn equihash_leaf_panics_on_oversized_n() {
+    let _ = equihash::leaf(b"seed", 0, 513, 3);
 }

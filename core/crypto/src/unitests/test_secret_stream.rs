@@ -117,3 +117,29 @@ fn a_truncated_stream_is_not_complete() {
     stream.pull(&ciphers[1], None).unwrap();
     assert!(!stream.is_complete());
 }
+
+#[test]
+fn push_block_empty_chunks_and_redacted_debug() {
+    let key = secure_bytes(KEY_BYTES);
+    let mut enc = encryption_stream(&key).unwrap();
+    let enc_dbg = format!("{enc:?}");
+    assert!(enc_dbg.contains("EncryptionStream"));
+    assert!(enc_dbg.contains("complete: false"));
+    assert!(!enc_dbg.contains(&hex::encode(enc.header())));
+
+    let c0 = enc.push_block(b"", Some(b"empty"), false).unwrap();
+    assert_eq!(c0.len(), ABYTES);
+    assert!(!enc.is_complete());
+    let c1 = enc.push_block(b"done", None, true).unwrap();
+    assert!(enc.is_complete());
+
+    let mut dec = decryption_stream(enc.header(), &key).unwrap();
+    let dec_dbg = format!("{dec:?}");
+    assert!(dec_dbg.contains("DecryptionStream"));
+    assert!(dec_dbg.contains("complete: false"));
+
+    assert_eq!(dec.pull(&c0, Some(b"empty")).unwrap(), b"");
+    assert!(!dec.is_complete());
+    assert_eq!(dec.pull(&c1, None).unwrap(), b"done");
+    assert!(dec.is_complete());
+}

@@ -276,7 +276,7 @@ impl HiggsValue {
             return false;
         }
         let digest = self.signing_digest();
-        signature::verify(&digest, prepared, &public_key.to_signature_key()).unwrap_or(false)
+        signature::verify(&digest, prepared, &public_key.to_signature_key())
     }
 
     pub fn to_json(&self) -> JsonValue {

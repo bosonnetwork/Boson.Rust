@@ -20,7 +20,6 @@
 
 use std::{
     collections::HashMap,
-    error::Error as StdError,
     fmt,
     sync::{
         atomic::{AtomicBool, Ordering},
@@ -35,7 +34,7 @@ use serde_json::{json, Map, Value};
 use url::Url;
 
 use boson_api::{
-    errors::{ArgumentError, MalformedError, NetworkError, Result, StateError},
+    errors::{ArgumentError, Error, MalformedError, NetworkError, Result, StateError},
     signature::KeyPair as SignKeyPair,
     Id,
 };
@@ -1055,7 +1054,7 @@ impl AdminClient {
         let status = response.status();
         if !status.is_success() {
             let body = response.text().await.unwrap_or_default();
-            return Err(admin_response_error(status.as_u16(), &body).into());
+            return Err(admin_response_error(status.as_u16(), &body));
         }
         if status == StatusCode::NO_CONTENT {
             return serde_json::from_value(Value::Null)
@@ -1128,7 +1127,7 @@ impl AdminClient {
             Ok(())
         } else {
             let body = response.text().await.unwrap_or_default();
-            Err(admin_response_error(status.as_u16(), &body).into())
+            Err(admin_response_error(status.as_u16(), &body))
         }
     }
 
@@ -1215,7 +1214,7 @@ fn sign_admin_token(
     Ok(base64url(&token))
 }
 
-fn admin_response_error(status: u16, text: &str) -> Box<dyn StdError> {
+fn admin_response_error(status: u16, text: &str) -> Error {
     let message = parse_error_message(text);
     match status {
         400 => InvalidRequestError::new(message),
@@ -1250,7 +1249,7 @@ fn parse_error_message(text: &str) -> String {
     trimmed.to_owned()
 }
 
-fn network_error(error: reqwest::Error) -> Box<dyn StdError> {
+fn network_error(error: reqwest::Error) -> Error {
     NetworkError::new(error.to_string()).into()
 }
 

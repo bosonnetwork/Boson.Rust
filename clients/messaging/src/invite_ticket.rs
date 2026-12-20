@@ -187,7 +187,6 @@ impl InviteTicket {
         self.inviter
             .to_signature_key()
             .verify(&digest, &self.signature)
-            .unwrap_or(false)
     }
 
     fn generate_digest(

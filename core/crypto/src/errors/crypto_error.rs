@@ -20,11 +20,15 @@
 
 use std::{error::Error, fmt};
 
-#[derive(Debug)]
+/// Error returned when a cryptographic operation fails (encryption, decryption, signing, etc.).
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CryptoError(String);
 
 impl CryptoError {
-    pub fn new(message: impl Into<String>) -> Box<Self> {
+    /// Creates a new [`crate::Error`] wrapping a `CryptoError` with the given message.
+    // Returns `crate::Error` directly so `?` and `.into()` never double-box into `Box<Box<Self>>`.
+    #[allow(clippy::new_ret_no_self)]
+    pub fn new(message: impl Into<String>) -> crate::Error {
         Box::new(Self(message.into()))
     }
 }

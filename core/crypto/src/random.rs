@@ -18,20 +18,16 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
+//! Random number and byte generation, mirroring the Java SDK's `Random`.
+//!
+//! Functions prefixed with `secure_` or suffixed with `_secure` draw from libsodium's
+//! cryptographically secure random generator. [`bytes`] and [`fill`] use `rand`'s fast
+//! thread-local generator and are not intended for secret key material.
+
 use libsodium_rs::random;
 
-pub fn random_array_secure<const N: usize>(array: &mut [u8; N]) {
-    crate::ensure_init();
-    random::fill_bytes(array);
-}
-
-pub fn secure_array<const N: usize>() -> [u8; N] {
-    let mut array = [0u8; N];
-    random_array_secure(&mut array);
-    array
-}
-
-pub fn random_bytes_secure(buffer: &mut [u8]) {
+/// Fills `buffer` with cryptographically secure random bytes.
+pub fn secure_fill(buffer: &mut [u8]) {
     if buffer.is_empty() {
         return;
     }
@@ -39,13 +35,34 @@ pub fn random_bytes_secure(buffer: &mut [u8]) {
     random::fill_bytes(buffer);
 }
 
+/// Fills `array` with cryptographically secure random bytes (alias for [`secure_fill`]).
+pub fn random_array_secure<const N: usize>(array: &mut [u8; N]) {
+    secure_fill(array);
+}
+
+/// Returns a fixed-size array filled with cryptographically secure random bytes.
+#[must_use]
+pub fn secure_array<const N: usize>() -> [u8; N] {
+    let mut array = [0u8; N];
+    secure_fill(&mut array);
+    array
+}
+
+/// Fills `buffer` with cryptographically secure random bytes (alias for [`secure_fill`]).
+pub fn random_bytes_secure(buffer: &mut [u8]) {
+    secure_fill(buffer);
+}
+
+/// Returns a `Vec<u8>` of `length` cryptographically secure random bytes.
+#[must_use]
 pub fn secure_bytes(length: usize) -> Vec<u8> {
     let mut bytes = vec![0u8; length];
-    random_bytes_secure(&mut bytes);
+    secure_fill(&mut bytes);
     bytes
 }
 
 /// A random number from libsodium, uniformly distributed over the whole `u32` range.
+#[must_use]
 pub fn secure_u32() -> u32 {
     crate::ensure_init();
     random::u32()
@@ -53,17 +70,25 @@ pub fn secure_u32() -> u32 {
 
 /// A random number from libsodium in `0..upper_bound`, uniformly distributed (no modulo bias).
 /// Returns 0 when `upper_bound` is below 2.
+#[must_use]
 pub fn secure_uniform(upper_bound: u32) -> u32 {
     crate::ensure_init();
     random::uniform(upper_bound)
 }
 
+/// Returns a `Vec<u8>` of `length` random bytes from the thread-local PRNG.
+///
+/// Not suitable for cryptographic secrets; use [`secure_bytes`] instead.
+#[must_use]
 pub fn bytes(length: usize) -> Vec<u8> {
     let mut bytes = vec![0u8; length];
     rand::fill(bytes.as_mut_slice());
     bytes
 }
 
+/// Fills `buffer` with random bytes from the thread-local PRNG.
+///
+/// Not suitable for cryptographic secrets; use [`secure_fill`] instead.
 pub fn fill(buffer: &mut [u8]) {
     rand::fill(buffer);
 }

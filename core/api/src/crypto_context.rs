@@ -127,12 +127,6 @@ impl CryptoContext {
         *self.last_peer_nonce.lock().unwrap() = None;
     }
 
-    /// Wipes the context's shared key; idempotent.
-    pub fn close(&mut self) {
-        self.crypto_box.clear();
-        self.next_nonce.clear();
-    }
-
     pub fn decrypt_into(&self, cipher: &[u8]) -> Result<Vec<u8>> {
         if cipher.len() <= Self::OVERHEAD {
             return Err(CryptoError::new(format!(
@@ -143,13 +137,6 @@ impl CryptoContext {
         }
         let mut plain = vec![0u8; cipher.len() - Self::OVERHEAD];
         self.decrypt(cipher, &mut plain).map(|_| plain)
-    }
-}
-
-impl Drop for CryptoContext {
-    fn drop(&mut self) {
-        self.crypto_box.clear();
-        self.next_nonce.clear();
     }
 }
 

@@ -116,29 +116,30 @@ impl AsRef<CryptoIdentity> for CryptoIdentity {
     }
 }
 
-impl Drop for CryptoIdentity {
-    fn drop(&mut self) {
-        self.signature_key.clear();
-        self.encryption_key.clear()
-    }
-}
-
 impl Identity for CryptoIdentity {
     fn id(&self) -> &Id {
         &self.id
     }
 
     fn sign(&self, data: &[u8], sig: &mut [u8]) -> Result<usize> {
-        signature::sign(data, sig, self.signature_key.private_key())
+        if sig.len() != Signature::BYTES {
+            return Err(ArgumentError::new(format!(
+                "Incorrect signature length {}, expected {}",
+                sig.len(),
+                Signature::BYTES
+            )));
+        }
+        let bytes = self.signature_key.private_key().sign(data)?;
+        sig.copy_from_slice(&bytes);
+        Ok(Signature::BYTES)
     }
 
     fn verify(&self, data: &[u8], sig: &[u8]) -> Result<bool> {
-        signature::verify(data, sig, self.signature_key.public_key())
+        Ok(signature::verify(data, sig, self.signature_key.public_key()))
     }
 
     fn sign_into(&self, data: &[u8]) -> Result<Vec<u8>> {
-        let mut v = vec![0u8; Signature::BYTES];
-        self.sign(data, &mut v).map(|_| v)
+        self.signature_key.private_key().sign_into(data)
     }
 
     fn encrypt(&self, recipient: &Id, plain: &[u8], cipher: &mut [u8]) -> Result<usize> {

@@ -143,7 +143,7 @@ impl Proof {
             return false;
         }
 
-        signature::verify(data, &self.proof_value, &subject.to_signature_key()).unwrap_or(false)
+        signature::verify(data, &self.proof_value, &subject.to_signature_key())
     }
 }
 

@@ -259,7 +259,6 @@ impl Card {
             &self.signature,
             &self.id.to_signature_key(),
         )
-        .unwrap_or(false)
     }
 
     pub fn validate(&self) -> Result<()> {

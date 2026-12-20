@@ -1,6 +1,6 @@
 # `core/crypto/src/cryptobox.rs`
 
-The `cryptobox` module wraps libsodium `crypto_box` primitives for public-key authenticated encryption. It uses X25519 key exchange, a 24-byte nonce, and a 16-byte MAC.
+The `cryptobox` module wraps libsodium `crypto_box` primitives for public-key authenticated encryption. It uses X25519 key exchange, a 24-byte nonce, and a 16-byte Poly1305 MAC.
 
 ## Main types
 
@@ -12,7 +12,7 @@ The `cryptobox` module wraps libsodium `crypto_box` primitives for public-key au
 | `Nonce` | 24 bytes | Per-message nonce. |
 | `CryptoBox` | 32 bytes | Precomputed shared symmetric key from remote public key + local private key. |
 
-The key, nonce, and precomputed box types clear internal byte buffers in `Drop`.
+`PrivateKey` (and therefore `KeyPair`) and `CryptoBox` wrap libsodium-rs secret key types that zero sensitive key material automatically on `Drop`. `PrivateKey` uses constant-time equality (`sodium_memcmp`).
 
 ## Key creation and conversion
 
@@ -24,7 +24,7 @@ use boson::cryptobox;
 let encryption_keypair = cryptobox::KeyPair::random();
 ```
 
-The module can also convert Ed25519 signing keys to X25519 encryption keys. This is used when a Boson `Id` or signature identity must be reused for encrypted transport.
+Ed25519 signing keys can be converted to X25519 encryption keys:
 
 ```rust
 use boson::{cryptobox, signature};
@@ -40,20 +40,16 @@ Use a unique nonce per `(sender private key, recipient public key)` encryption c
 ```rust
 use boson::cryptobox::Nonce;
 
-let nonce = Nonce::random();
+let mut nonce = Nonce::random();
+nonce.increment(); // little-endian in-place increment (sodium_increment)
+let next = nonce.next(); // non-mutating copy incremented by one
 ```
 
-`Nonce::increment()` mutates the nonce in place and is useful when generating a sequence of nonces from a random starting point.
+`Nonce::zero()` creates an all-zero nonce.
 
 ## One-shot encryption
 
-The encrypted output format produced by this module is:
-
-```text
-nonce || ciphertext || mac
-```
-
-The nonce is copied into the first `Nonce::BYTES` bytes of the output buffer, so callers do not need to store it separately.
+Ciphertext is returned raw (`mac || ciphertext`, without a nonce prefix); callers pass the `Nonce` explicitly to both encryption and decryption:
 
 ```rust
 use boson::cryptobox;
@@ -71,6 +67,7 @@ let cipher = cryptobox::encrypt_into(
 
 let plain = cryptobox::decrypt_into(
     &cipher,
+    &nonce,
     sender.public_key(),
     recipient.private_key(),
 )?;
@@ -79,29 +76,32 @@ assert_eq!(plain, b"secret");
 
 ## Precomputed `CryptoBox`
 
-Use `CryptoBox` when encrypting multiple messages to the same peer.
+Use `CryptoBox` when encrypting multiple messages to the same peer:
 
 ```rust
 use boson::cryptobox::CryptoBox;
 
-let shared = CryptoBox::try_from((recipient.public_key(), sender.private_key()))?;
+let shared = CryptoBox::from_keys(recipient.public_key(), sender.private_key())?;
 let cipher = shared.encrypt_into(b"secret", &nonce)?;
-let plain = shared.decrypt_into(&cipher)?;
+let plain = shared.decrypt_into(&cipher, &nonce)?;
+```
+
+## Sealed boxes
+
+For anonymous one-way encryption where only the recipient can decrypt (available both as `CryptoBox::*_sealed*` and `cryptobox::*_sealed*`):
+
+```rust
+use boson::cryptobox::CryptoBox;
+
+let sealed = CryptoBox::encrypt_sealed_into(b"anonymous", recipient.public_key())?;
+let plain = CryptoBox::decrypt_sealed_into(&sealed, recipient.public_key(), recipient.private_key())?;
 ```
 
 ## Buffer sizing
 
-For encryption, the destination buffer must be at least:
+For buffer-based `encrypt` / `decrypt`, the destination buffer must be at least:
 
-```text
-plain.len() + CryptoBox::MAC_BYTES + Nonce::BYTES
-```
-
-For decryption, the destination buffer must be at least:
-
-```text
-cipher.len() - CryptoBox::MAC_BYTES - Nonce::BYTES
-```
-
-Use `encrypt_into()` and `decrypt_into()` when the module should allocate the buffers.
-
+- Encryption: `plain.len() + CryptoBox::MAC_BYTES`
+- Decryption: `cipher.len() - CryptoBox::MAC_BYTES`
+- Sealed encryption: `message.len() + CryptoBox::SEAL_BYTES`
+- Sealed decryption: `cipher.len() - CryptoBox::SEAL_BYTES`

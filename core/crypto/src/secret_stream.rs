@@ -28,6 +28,8 @@
 //!
 //! [`header`]: EncryptionStream::header
 
+use std::fmt;
+
 use libsodium_rs::crypto_secretstream::xchacha20poly1305 as stream;
 use static_assertions::const_assert;
 
@@ -58,6 +60,9 @@ pub fn decryption_stream(header: &[u8], key: &[u8]) -> Result<DecryptionStream> 
 }
 
 /// Encrypts the messages of a stream, in order.
+///
+/// The internal key and nonce state inside `libsodium-rs`'s `PushState` is cleared automatically on
+/// `Drop`. The 24-byte header is public plaintext transmitted at the start of the stream.
 pub struct EncryptionStream {
     state: stream::PushState,
     header: [u8; HEADER_BYTES],
@@ -66,11 +71,17 @@ pub struct EncryptionStream {
 
 impl EncryptionStream {
     /// Starts encrypting a stream with `key`, of [`KEY_BYTES`].
+    ///
+    /// # Errors
+    ///
+    /// Returns an `ArgumentError` if `key` is not [`KEY_BYTES`] bytes, or a `CryptoError` if
+    /// stream initialization fails.
     pub fn new(key: &[u8]) -> Result<Self> {
-        let key = stream_key(key)?;
         crate::ensure_init();
-        let (state, header) = stream::PushState::init_push(&key)
-            .map_err(|e| CryptoError::new(format!("Starting the stream failed: {e}")))?;
+        let key = stream_key(key)?;
+        let (state, header) = stream::PushState::init_push(&key).map_err(|e| {
+            CryptoError::new(format!("Stream encryption initialization failed: {e}"))
+        })?;
         Ok(Self {
             state,
             header,
@@ -79,41 +90,65 @@ impl EncryptionStream {
     }
 
     /// The header that starts the stream. The receiver needs it to decrypt.
+    #[must_use]
     pub fn header(&self) -> &[u8] {
         &self.header
     }
 
     /// Encrypts a message that is not the last one, with optional additional authenticated data.
     pub fn push(&mut self, message: &[u8], additional: Option<&[u8]>) -> Result<Vec<u8>> {
-        self.push_tagged(message, additional, false)
+        self.push_block(message, additional, false)
     }
 
     /// Encrypts the last message of the stream, with optional additional authenticated data. The
     /// stream is complete afterwards.
     pub fn push_last(&mut self, message: &[u8], additional: Option<&[u8]>) -> Result<Vec<u8>> {
-        self.push_tagged(message, additional, true)
+        self.push_block(message, additional, true)
     }
 
-    /// Whether the last message has been encrypted.
-    pub fn is_complete(&self) -> bool {
-        self.complete
-    }
-
-    fn push_tagged(&mut self, message: &[u8], additional: Option<&[u8]>, last: bool) -> Result<Vec<u8>> {
+    /// Encrypts a message chunk with optional additional authenticated data, marking it as final
+    /// when `final_block` is `true` (matching Java's `push(message, additional, finalBlock)`).
+    pub fn push_block(
+        &mut self,
+        message: &[u8],
+        additional: Option<&[u8]>,
+        final_block: bool,
+    ) -> Result<Vec<u8>> {
         if self.complete {
             return Err(CryptoError::new("The stream is already complete"));
         }
-        let tag = if last { stream::TAG_FINAL } else { stream::TAG_MESSAGE };
+        let tag = if final_block {
+            stream::TAG_FINAL
+        } else {
+            stream::TAG_MESSAGE
+        };
         let cipher = self
             .state
             .push(message, additional, tag)
             .map_err(|e| CryptoError::new(format!("Stream encryption failed: {e}")))?;
-        self.complete = last;
+        self.complete = final_block;
         Ok(cipher)
+    }
+
+    /// Whether the last message has been encrypted.
+    #[must_use]
+    pub fn is_complete(&self) -> bool {
+        self.complete
+    }
+}
+
+impl fmt::Debug for EncryptionStream {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("EncryptionStream")
+            .field("complete", &self.complete)
+            .finish_non_exhaustive()
     }
 }
 
 /// Decrypts the messages of a stream, in the order they were encrypted.
+///
+/// The internal key and nonce state inside `libsodium-rs`'s `PullState` is cleared automatically on
+/// `Drop`.
 pub struct DecryptionStream {
     state: stream::PullState,
     complete: bool,
@@ -122,6 +157,11 @@ pub struct DecryptionStream {
 impl DecryptionStream {
     /// Starts decrypting a stream that begins with `header`, of [`HEADER_BYTES`], with `key`, of
     /// [`KEY_BYTES`].
+    ///
+    /// # Errors
+    ///
+    /// Returns an `ArgumentError` if `header` or `key` has invalid length, or a `CryptoError` if
+    /// initialization fails.
     pub fn new(header: &[u8], key: &[u8]) -> Result<Self> {
         let header: &[u8; HEADER_BYTES] = header.try_into().map_err(|_| {
             ArgumentError::new(format!(
@@ -129,10 +169,11 @@ impl DecryptionStream {
                 header.len()
             ))
         })?;
-        let key = stream_key(key)?;
         crate::ensure_init();
-        let state = stream::PullState::init_pull(header, &key)
-            .map_err(|_| CryptoError::new("Invalid stream header"))?;
+        let key = stream_key(key)?;
+        let state = stream::PullState::init_pull(header, &key).map_err(|e| {
+            CryptoError::new(format!("Stream decryption initialization failed: {e}"))
+        })?;
         Ok(Self {
             state,
             complete: false,
@@ -162,8 +203,17 @@ impl DecryptionStream {
     }
 
     /// Whether the last message has been decrypted.
+    #[must_use]
     pub fn is_complete(&self) -> bool {
         self.complete
+    }
+}
+
+impl fmt::Debug for DecryptionStream {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("DecryptionStream")
+            .field("complete", &self.complete)
+            .finish_non_exhaustive()
     }
 }
 
@@ -174,5 +224,5 @@ fn stream_key(key: &[u8]) -> Result<stream::Key> {
             key.len()
         )));
     }
-    stream::Key::from_bytes(key).map_err(|e| CryptoError::new(e.to_string()).into())
+    stream::Key::from_bytes(key).map_err(|e| CryptoError::new(e.to_string()))
 }
