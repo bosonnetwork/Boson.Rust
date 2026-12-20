@@ -115,7 +115,7 @@ impl ClientEngine {
         offset: usize,
     ) -> Result<Vec<PhotonMessage>> {
         if limit <= 0 {
-            return Err(ArgumentError::new("limit must be greater than 0").into());
+            return Err(ArgumentError::new("limit must be greater than 0"));
         }
         self.repository
             .borrow_mut()
@@ -135,7 +135,7 @@ impl ClientEngine {
     ) -> Result<Vec<PhotonMessage>> {
         if begin > end {
             return Err(ArgumentError::new(
-                "begin must be less than or equal to end").into());
+                "begin must be less than or equal to end"));
         }
         self.repository
             .borrow_mut()
@@ -184,7 +184,7 @@ impl ClientEngine {
     pub(crate) async fn revoke_session(&self, device_id: &Id) -> Result<()> {
         if device_id == self.device_id() {
             return Err(ArgumentError::new(
-                "Cannot revoke the current session").into());
+                "Cannot revoke the current session"));
         }
 
         debug!("Revoking session for device {device_id}");
@@ -210,7 +210,7 @@ impl ClientEngine {
     ) -> Result<()> {
         if user_id == self.user_identity.id() {
             return Err(ArgumentError::new(
-                "Cannot send a friend request to yourself").into());
+                "Cannot send a friend request to yourself"));
         }
 
         let timestamp = self.origin_timestamp();
@@ -362,7 +362,7 @@ impl ClientEngine {
     ) -> Result<()> {
         if self.user_id() == &user_id {
             return Err(ArgumentError::new(
-                "Cannot add yourself as a friend").into());
+                "Cannot add yourself as a friend"));
         }
 
         debug!("Adding friend: {} with remark: {:?}", user_id, remark);
@@ -433,7 +433,7 @@ impl ClientEngine {
         let request = RPCRequest::contact_mutate(0, mutation);
         let response = self.send_rpccall(self.peer_id(), request).await?;
         let response::Value::ContactMutate(revision) = response else {
-            return Err(ArgumentError::new("Unexpected response type").into());
+            return Err(ArgumentError::new("Unexpected response type"));
         };
 
         friend.set_revision(revision);
@@ -448,7 +448,7 @@ impl ClientEngine {
     /// Blocks a user by marking their contact as blocked and syncing the change.
     pub(crate) async fn block_user(&self, user_id: &Id) -> Result<PhotonContact> {
         if user_id == self.user_id() {
-            return Err(ArgumentError::new("Cannot block yourself").into());
+            return Err(ArgumentError::new("Cannot block yourself"));
         }
 
         debug!("Blocking user: {}", user_id);
@@ -464,7 +464,7 @@ impl ClientEngine {
             if existing.contact_type() == ContactType::Channel {
                 return Err(ArgumentError::new(format!(
                     "Not a user: {user_id} is a channel"
-                )).into());
+                )));
             }
             if existing.is_blocked() {
                 // Already blocked locally: keep the operation idempotent.
@@ -597,15 +597,15 @@ impl ClientEngine {
 
     pub(crate) async fn join_channel(&self, ticket: InviteTicket) -> Result<PhotonChannel> {
         if !ticket.is_genuine() {
-            return Err(ArgumentError::new("Invite ticket is not genuine").into());
+            return Err(ArgumentError::new("Invite ticket is not genuine"));
         }
         if ticket.is_expired() {
-            return Err(ArgumentError::new("Invite ticket is expired").into());
+            return Err(ArgumentError::new("Invite ticket is expired"));
         }
         if !ticket.invitee().is_some_and(|id| id == self.user_id()) {
             return Err(ArgumentError::new(
                 "Invite ticket is not for this user, only invitee can join the channel"
-            ).into());
+            ));
         }
 
         let session_sk = if ticket.is_named_ticket() {
@@ -622,7 +622,7 @@ impl ClientEngine {
         let session_id = Id::from(session_kp.public_key());
         if ticket.session_id() != &session_id {
             return Err(ArgumentError::new(
-                "Invitation session key does not match session ID").into());
+                "Invitation session key does not match session ID"));
         }
 
         self.self_context.borrow_mut().reset_nonce();
@@ -784,7 +784,7 @@ impl ClientEngine {
         if let Some(ref invitee) = invitee {
             if channel.has_member(invitee) {
                 return Err(ArgumentError::new(
-                    "The invitee is already a channel member").into());
+                    "The invitee is already a channel member"));
             }
         }
         match channel.permission() {
@@ -854,7 +854,7 @@ impl ClientEngine {
         }
         if &new_owner == channel.owner() {
             return Err(ArgumentError::new(
-                "The new owner is already the channel owner").into());
+                "The new owner is already the channel owner"));
         }
 
         let request = RPCRequest::transfer_channel_ownership(0, new_owner);
@@ -945,7 +945,7 @@ impl ClientEngine {
         }
         if origin == channel {
             return Err(ArgumentError::new(
-                "Channel information has not changed").into());
+                "Channel information has not changed"));
         }
 
         let mut changes = ChannelInfoUpdate::new();
@@ -964,7 +964,7 @@ impl ClientEngine {
 
         if changes.is_empty() {
             return Err(ArgumentError::new(
-                "Channel information has not changed").into());
+                "Channel information has not changed"));
         }
 
         let request = RPCRequest::update_channel_info(0, changes);
@@ -994,11 +994,11 @@ impl ClientEngine {
         role: Role,
     ) -> Result<()> {
         if members.is_empty() {
-            return Err(ArgumentError::new("No members specified").into());
+            return Err(ArgumentError::new("No members specified"));
         }
         if role == Role::Owner || role == Role::Banned {
             return Err(ArgumentError::new(
-                "Owner and Banned roles cannot be assigned").into());
+                "Owner and Banned roles cannot be assigned"));
         }
 
         let mut channel = self.require_channel(channel_id)?;
@@ -1033,7 +1033,7 @@ impl ClientEngine {
         members: Vec<Id>
     ) -> Result<()> {
         if members.is_empty() {
-            return Err(ArgumentError::new("No members specified").into());
+            return Err(ArgumentError::new("No members specified"));
         }
 
         let mut channel = self.require_channel(channel_id)?;
@@ -1068,7 +1068,7 @@ impl ClientEngine {
         members: Vec<Id>,
     ) -> Result<()> {
         if members.is_empty() {
-            return Err(ArgumentError::new("No members specified").into());
+            return Err(ArgumentError::new("No members specified"));
         }
 
         let mut channel = self.require_channel(channel_id)?;
@@ -1103,7 +1103,7 @@ impl ClientEngine {
         members: Vec<Id>,
     ) -> Result<()> {
         if members.is_empty() {
-            return Err(ArgumentError::new("No members specified").into());
+            return Err(ArgumentError::new("No members specified"));
         }
 
         let mut channel = self.require_channel(channel_id)?;
@@ -1212,7 +1212,7 @@ impl ClientEngine {
 
     pub(crate) async fn remove_contacts(&self, contact_ids: &[Id]) -> Result<()> {
         if contact_ids.is_empty() {
-            return Err(ArgumentError::new("No contact IDs specified").into());
+            return Err(ArgumentError::new("No contact IDs specified"));
         }
 
         let mutation = ContactMutation::remove(

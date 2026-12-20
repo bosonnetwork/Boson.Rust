@@ -152,7 +152,7 @@ impl VerificationMethod {
         match self {
             VerificationMethod::Reference(ref mut r) => r.update_reference(entity),
             VerificationMethod::Entity(_) => {
-                Err(ArgumentError::new("Cannot update Entity with Reference").into())
+                Err(ArgumentError::new("Cannot update Entity with Reference"))
             }
         }
     }

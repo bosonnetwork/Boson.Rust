@@ -83,7 +83,7 @@ impl TryFrom<i32> for Method {
             14 => Ok(Method::ChannelJoin),
             15 => Ok(Method::ChannelLeave),
             16 => Ok(Method::ChannelInfo),
-            _ => Err(ArgumentError::new(format!("Invalid RPC method: {value}")).into()),
+            _ => Err(ArgumentError::new(format!("Invalid RPC method: {value}"))),
         }
     }
 }

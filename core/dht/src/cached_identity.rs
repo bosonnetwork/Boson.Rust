@@ -56,7 +56,7 @@ impl CachedIdentity {
                     .map(|context| Arc::new(Mutex::new(context)))
                     .map_err(|e| e.to_string())
             })
-            .map_err(|e| CryptoError::new(e.to_string()).into())
+            .map_err(|e| CryptoError::new(e.to_string()))
     }
 
     pub(crate) fn identity(&self) -> Arc<CryptoIdentity> {

@@ -72,7 +72,7 @@ impl TryFrom<i32> for MessageType {
 
     fn try_from(value: i32) -> Result<Self> {
         Self::from_i32(value).ok_or_else(||
-            ArgumentError::new(format!("invalid message type: {}", value)).into())
+            ArgumentError::new(format!("invalid message type: {}", value)))
     }
 }
 
