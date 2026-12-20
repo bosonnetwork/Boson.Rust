@@ -272,7 +272,7 @@ impl BosonIdentityObjectBuilder for VerifiableCredentialBuilder {
         let view = unsigned
             .to_unsigned_boson_credential()
             .stamp_signed_at(signed_at);
-        let signature = self.identity().sign_into(&view.to_sign_data())?;
+        let signature = self.identity().sign(&view.to_sign_data())?;
         let proof = Proof::new(
             ProofType::Ed25519Signature2020,
             signed_at,

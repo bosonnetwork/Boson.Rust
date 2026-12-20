@@ -771,7 +771,7 @@ impl Client {
             Cbor::Bytes(Vec::new()),
             Cbor::Bytes(payload.clone()),
         ]))?;
-        let signature = key.private_key().sign_into(&signing_data)?;
+        let signature = key.private_key().sign(&signing_data)?.to_vec();
         let mut token = vec![0xd2]; // COSE_Sign1 tag (18).
         token.extend(serde_cbor::to_vec(&Cbor::Array(vec![
             Cbor::Bytes(protected),
@@ -1334,7 +1334,7 @@ impl Client {
             let receiver = cryptobox::PublicKey::try_from(code.public_key()).map_err(|error| {
                 MalformedError::new(format!("invalid pairing public key: {error}"))
             })?;
-            let sealed = cryptobox::CryptoBox::encrypt_sealed_into(
+            let sealed = cryptobox::CryptoBox::encrypt_sealed(
                 user_key.private_key().as_bytes(),
                 &receiver,
             )
@@ -1353,7 +1353,7 @@ impl Client {
             })?;
             let mut message = pending.device_id().as_bytes().to_vec();
             message.extend_from_slice(nonce);
-            let signature = user_key.private_key().sign_into(&message)?;
+            let signature = user_key.private_key().sign(&message)?;
             body.insert("admin".to_owned(), json!(true));
             body.insert("userSig".to_owned(), json!(base64url(&signature)));
         }

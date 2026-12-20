@@ -124,7 +124,7 @@ impl InviteTicket {
             expiration,
         );
         let signature = inviter
-            .sign_into(&digest)
+            .sign(&digest)
             .map_err(|e| AuthenticationError::new(e.to_string()))?;
 
         Ok(Self {

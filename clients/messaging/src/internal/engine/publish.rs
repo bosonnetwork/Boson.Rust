@@ -180,7 +180,7 @@ pub(super) fn seal_for(
 ) -> Result<(PhotonMessage, Vec<u8>)> {
     let body = match inner {
         Some(peer) => user_identity
-            .encrypt_into(peer, &body)
+            .encrypt(peer, &body)
             .map_err(|error| {
                 AuthenticationError::new(format!("Encrypting {what} failed: {error}"))
             })?,
@@ -198,7 +198,7 @@ pub(super) fn seal_for(
     let encoded = message.serialize();
     let payload = service_context
         .borrow_mut()
-        .encrypt_into(&encoded)
+        .encrypt(&encoded)
         .map_err(|error| {
             AuthenticationError::new(format!("Encrypting {what} failed: {error}"))
         })?;
@@ -257,14 +257,14 @@ impl ClientEngine {
                     let conversation = self.conversation_or_create(&conversation_id).await?;
                     let mut conversation = conversation.borrow_mut();
                     let session = self.ensure_session_context(&mut conversation)?;
-                    session.tx_crypto_context()?.encrypt_into(&payload)?
+                    session.tx_crypto_context()?.encrypt(&payload)?
                 }
                 MessageType::Control => {
                     if message.recipient() == self.peer_id() {
                         payload.to_vec()
                     } else {
                         self.user_identity
-                            .encrypt_into(message.recipient(), &payload)
+                            .encrypt(message.recipient(), &payload)
                             .map_err(|error| {
                                 EncodingError::new(format!(
                                     "Encrypting message payload failed: {error}"
@@ -280,7 +280,7 @@ impl ClientEngine {
                 }
                 MessageType::Handshake => self
                     .user_identity
-                    .encrypt_into(message.recipient(), &payload)
+                    .encrypt(message.recipient(), &payload)
                     .map_err(|error| {
                         EncodingError::new(format!(
                             "Encrypting message payload failed: {error}"
@@ -294,7 +294,7 @@ impl ClientEngine {
         let envelope = self
             .service_context
             .borrow_mut()
-            .encrypt_into(&encoded)
+            .encrypt(&encoded)
             .map_err(|error| {
                 AuthenticationError::new(format!("Encrypting message failed: {error}"))
             })?;

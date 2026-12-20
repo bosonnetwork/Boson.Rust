@@ -33,7 +33,7 @@ fn test_sign1() {
     let identity = CryptoIdentity::new();
 
     let data = "Hello, World!".as_bytes();
-    let result = identity.sign_into(data);
+    let result = identity.sign(data);
     assert!(result.is_ok());
 
     let signature = result.unwrap();
@@ -50,7 +50,7 @@ fn test_sign() {
     assert_eq!(identity.id(), &id);
 
     let data = "Hello, World!".as_bytes();
-    let result = identity.sign_into(data);
+    let result = identity.sign(data);
     assert!(result.is_ok());
 
     let signature = result.unwrap();
@@ -64,7 +64,7 @@ fn test_sign() {
     assert_eq!(identity.id(), &id);
 
     let data = "Hello, World!".as_bytes();
-    let result = identity.sign_into(data);
+    let result = identity.sign(data);
     assert!(result.is_ok());
 
     let signature = result.unwrap();
@@ -78,11 +78,11 @@ fn test_encrypt1() {
     let identity2 = CryptoIdentity::new();
 
     let plain = "Hello, World!".as_bytes();
-    let result = identity1.encrypt_into(identity2.id(), plain);
+    let result = identity1.encrypt(identity2.id(), plain);
     assert!(result.is_ok());
 
     let cipher = result.unwrap();
-    let result = identity2.decrypt_into(identity1.id(), &cipher);
+    let result = identity2.decrypt(identity1.id(), &cipher);
     assert!(result.is_ok());
 
     let decrypted = result.unwrap();
@@ -97,11 +97,11 @@ fn test_encrypt2() {
     let identity2 = CryptoIdentity::from(kp2);
 
     let plain = "Hello, World!".as_bytes();
-    let result = identity1.encrypt_into(identity2.id(), plain);
+    let result = identity1.encrypt(identity2.id(), plain);
     assert!(result.is_ok());
 
     let cipher = result.unwrap();
-    let result = identity2.decrypt_into(identity1.id(), &cipher);
+    let result = identity2.decrypt(identity1.id(), &cipher);
     assert!(result.is_ok());
 
     let decrypted = result.unwrap();
@@ -116,11 +116,11 @@ fn test_encryption3() {
     let identity2 = CryptoIdentity::try_from(kp2.private_key().as_bytes()).unwrap();
 
     let plain = "Hello, World!".as_bytes();
-    let result = identity1.encrypt_into(identity2.id(), plain);
+    let result = identity1.encrypt(identity2.id(), plain);
     assert!(result.is_ok());
 
     let cipher = result.unwrap();
-    let result = identity2.decrypt_into(identity1.id(), &cipher);
+    let result = identity2.decrypt(identity1.id(), &cipher);
     assert!(result.is_ok());
 
     let decrypted = result.unwrap();
@@ -162,7 +162,7 @@ fn test_verify_tampered_message() {
     let identity = CryptoIdentity::new();
     let data = b"Hello, World!";
     let tampered = b"Hello, Rust!";
-    let result = identity.sign_into(data);
+    let result = identity.sign(data);
     assert!(result.is_ok());
 
     let sig = result.unwrap();
@@ -178,7 +178,7 @@ fn test_verify_message_signed_from_other_identity() {
     let signer = CryptoIdentity::new();
     let verifier = CryptoIdentity::new();
     let data = b"Hello, World!";
-    let sig = signer.sign_into(data).unwrap();
+    let sig = signer.sign(data).unwrap();
     let result = verifier.verify(data, &sig);
 
     assert!(result.is_ok());
@@ -193,11 +193,11 @@ fn test_decrypt_data_with_wrong_sender() {
     let other   = CryptoIdentity::new();
 
     let plain   = b"Hello, World!";
-    let result  = sender.encrypt_into(recver.id(), plain);
+    let result  = sender.encrypt(recver.id(), plain);
     assert!(result.is_ok());
 
     let cipher = result.unwrap();
-    let result = recver.decrypt_into(other.id(), &cipher);
+    let result = recver.decrypt(other.id(), &cipher);
     assert!(result.is_err());
 }
 
@@ -206,14 +206,14 @@ fn test_decrypt_tampered_ciphertext() {
     let sender = CryptoIdentity::new();
     let recver = CryptoIdentity::new();
     let plain = b"Hello, World!";
-    let result = sender.encrypt_into(recver.id(), plain);
+    let result = sender.encrypt(recver.id(), plain);
     assert!(result.is_ok());
 
     let mut cipher = result.unwrap();
     let last = cipher.len() - 1;
     cipher[last] ^= 0x01;
 
-    let result = recver.decrypt_into(sender.id(), &cipher);
+    let result = recver.decrypt(sender.id(), &cipher);
     assert!(result.is_err());
 }
 
@@ -223,9 +223,9 @@ fn test_encrypt_prepends_nonce() {
     let recver = CryptoIdentity::new();
     let plain = b"Hello, explicit nonce!";
 
-    let cipher = sender.encrypt_into(recver.id(), plain).unwrap();
+    let cipher = sender.encrypt(recver.id(), plain).unwrap();
     assert_eq!(cipher.len(), plain.len() + CryptoBox::MAC_BYTES + Nonce::BYTES);
-    assert_eq!(recver.decrypt_into(sender.id(), &cipher).unwrap(), plain);
+    assert_eq!(recver.decrypt(sender.id(), &cipher).unwrap(), plain);
 }
 
 #[test]
@@ -236,19 +236,19 @@ fn test_encrypt_with_nonce_is_raw_ciphertext() {
     let plain = b"Hello, raw ciphertext!";
 
     let cipher = sender
-        .encrypt_with_nonce_into(recver.id(), nonce.as_bytes(), plain)
+        .encrypt_with_nonce(recver.id(), nonce.as_bytes(), plain)
         .unwrap();
     assert_eq!(cipher.len(), plain.len() + CryptoBox::MAC_BYTES);
     assert_eq!(
         recver
-            .decrypt_with_nonce_into(sender.id(), nonce.as_bytes(), &cipher)
+            .decrypt_with_nonce(sender.id(), nonce.as_bytes(), &cipher)
             .unwrap(),
         plain
     );
 
     let wrong_nonce = Nonce::random();
     assert!(recver
-        .decrypt_with_nonce_into(sender.id(), wrong_nonce.as_bytes(), &cipher)
+        .decrypt_with_nonce(sender.id(), wrong_nonce.as_bytes(), &cipher)
         .is_err());
 }
 
@@ -257,10 +257,10 @@ fn test_decrypt_short_ciphertext() {
     let sender = CryptoIdentity::new();
     let recver = CryptoIdentity::new();
     // Short ciphertexts must return error rather than panic
-    assert!(recver.decrypt_into(sender.id(), &[]).is_err());
-    assert!(recver.decrypt_into(sender.id(), &[0u8; 10]).is_err());
-    assert!(recver.decrypt_into(sender.id(), &[0u8; 39]).is_err());
+    assert!(recver.decrypt(sender.id(), &[]).is_err());
+    assert!(recver.decrypt(sender.id(), &[0u8; 10]).is_err());
+    assert!(recver.decrypt(sender.id(), &[0u8; 39]).is_err());
 
     let mut out = [0u8; 10];
-    assert!(recver.decrypt(sender.id(), &[0u8; 20], &mut out).is_err());
+    assert!(recver.decrypt_into(sender.id(), &[0u8; 20], &mut out).is_err());
 }

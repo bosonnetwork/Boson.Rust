@@ -66,7 +66,7 @@ fn signs_data() {
         };
         assert_eq!(context.id(), session.id());
 
-        let rc = context.sign_into(b"message");
+        let rc = context.sign(b"message");
         assert!(rc.is_ok());
         let signed = rc.unwrap();
 
@@ -76,7 +76,7 @@ fn signs_data() {
         assert!(!user.verify(b"message", &signed).unwrap());
         assert!(!context.verify(b"tampered", &signed).unwrap());
         assert!(!context
-            .verify(b"message", &user.sign_into(b"message").unwrap())
+            .verify(b"message", &user.sign(b"message").unwrap())
             .unwrap());
         assert!(!context.verify(b"message", &[0; 1]).unwrap());
     }
@@ -88,30 +88,30 @@ fn encrypts_channel_data() {
         let peer = CryptoIdentity::new();
         let context = context(channel, *peer.id());
         for plain in [b"message".as_slice()] {
-            let rc = context.encrypt_into(peer.id(), plain);
+            let rc = context.encrypt(peer.id(), plain);
             assert!(rc.is_ok());
             let encrypted = rc.unwrap();
 
-            let rc = peer.decrypt_into(context.id(), &encrypted);
+            let rc = peer.decrypt(context.id(), &encrypted);
             assert!(rc.is_ok());
             let decrypted = rc.unwrap();
             assert_eq!(decrypted, plain);
 
-            let rc = peer.encrypt_into(context.id(), plain);
+            let rc = peer.encrypt(context.id(), plain);
             assert!(rc.is_ok());
             let encrypted = rc.unwrap();
 
-            let rc = context.decrypt_into(peer.id(), &encrypted);
+            let rc = context.decrypt(peer.id(), &encrypted);
             assert!(rc.is_ok());
             let decrypted = rc.unwrap();
             assert_eq!(decrypted, plain);
         }
 
         // An empty plaintext encrypts, but its ciphertext is rejected, as the Java SDK does.
-        let encrypted = context.encrypt_into(peer.id(), b"").unwrap();
-        assert!(peer.decrypt_into(context.id(), &encrypted).is_err());
-        let encrypted = peer.encrypt_into(context.id(), b"").unwrap();
-        assert!(context.decrypt_into(peer.id(), &encrypted).is_err());
+        let encrypted = context.encrypt(peer.id(), b"").unwrap();
+        assert!(peer.decrypt(context.id(), &encrypted).is_err());
+        let encrypted = peer.encrypt(context.id(), b"").unwrap();
+        assert!(context.decrypt(peer.id(), &encrypted).is_err());
 
         assert!(context.rx_crypto_context.is_none());
         assert!(context.tx_crypto_context.is_none());
@@ -126,19 +126,19 @@ fn encrypts_user_data() {
     assert_eq!(session_ctxt.id(), peer.id());
 
     let mut peer_ctxt = peer.create_crypto_context(context.id()).unwrap();
-    let rc = session_ctxt.encrypt_into(b"outgoing");
+    let rc = session_ctxt.encrypt(b"outgoing");
     assert!(rc.is_ok());
     let encrypted = rc.unwrap();
 
-    let rc = peer_ctxt.decrypt_into(&encrypted);
+    let rc = peer_ctxt.decrypt(&encrypted);
     assert!(rc.is_ok());
     assert_eq!(rc.unwrap(), b"outgoing");
 
-    let rc = peer_ctxt.encrypt_into(b"incoming");
+    let rc = peer_ctxt.encrypt(b"incoming");
     assert!(rc.is_ok());
     let encrypted = rc.unwrap();
 
-    let rc = session_ctxt.decrypt_into(&encrypted);
+    let rc = session_ctxt.decrypt(&encrypted);
     assert!(rc.is_ok());
     assert_eq!(rc.unwrap(), b"incoming");
 
@@ -162,15 +162,15 @@ fn caches_transmit_context() {
         let tx = context.tx_crypto_context().unwrap();
         assert_eq!(tx.id(), &session_id);
         let address = tx as *const _;
-        let first = tx.encrypt_into(b"first").unwrap();
+        let first = tx.encrypt(b"first").unwrap();
         let tx = context.tx_crypto_context().unwrap();
         assert_eq!(address, tx as *const _);
-        let second = tx.encrypt_into(b"second").unwrap();
+        let second = tx.encrypt(b"second").unwrap();
         let mut expected_nonce = Nonce::try_from(&first[..Nonce::BYTES]).unwrap();
         expected_nonce.increment();
         assert_eq!(expected_nonce.as_bytes(), &second[..Nonce::BYTES]);
-        assert_eq!(receiver.decrypt_into(&first).unwrap(), b"first");
-        assert_eq!(receiver.decrypt_into(&second).unwrap(), b"second");
+        assert_eq!(receiver.decrypt(&first).unwrap(), b"first");
+        assert_eq!(receiver.decrypt(&second).unwrap(), b"second");
         assert!(context.rx_crypto_context.is_none());
     }
 }
@@ -182,10 +182,10 @@ fn caches_receive_context() {
         let mut context = context(channel, *contact.id());
         assert!(context.rx_crypto_context.is_none());
         let mut sender = contact.create_crypto_context(context.id()).unwrap();
-        let encrypted = sender.encrypt_into(b"contact message").unwrap();
+        let encrypted = sender.encrypt(b"contact message").unwrap();
         let rx = context.rx_crypto_context().unwrap();
         assert_eq!(rx.id(), contact.id());
-        assert_eq!(rx.decrypt_into(&encrypted).unwrap(), b"contact message");
+        assert_eq!(rx.decrypt(&encrypted).unwrap(), b"contact message");
         let address = rx as *const _;
         assert_eq!(
             address,
@@ -220,10 +220,10 @@ fn caches_channel_contexts() {
     let session_id = *context.id();
     for member in &members {
         let mut sender = member.create_crypto_context(&session_id).unwrap();
-        let encrypted = sender.encrypt_into(b"member message").unwrap();
+        let encrypted = sender.encrypt(b"member message").unwrap();
         let rx = context.rx_crypto_context_for(member.id()).unwrap();
         assert_eq!(rx.id(), member.id());
-        assert_eq!(rx.decrypt_into(&encrypted).unwrap(), b"member message");
+        assert_eq!(rx.decrypt(&encrypted).unwrap(), b"member message");
     }
     assert!(context.rx_crypto_context.is_none());
     context.rx_crypto_context_for(contact.id()).unwrap();
@@ -259,7 +259,7 @@ fn test_session_key_changes() {
     let contact_with_key = |id: Id| {
         let session = CryptoIdentity::new();
         let raw = session.signature_key().private_key().as_ref().to_vec();
-        let encrypted = self_context.borrow_mut().encrypt_into(&raw).unwrap();
+        let encrypted = self_context.borrow_mut().encrypt(&raw).unwrap();
         let mut contact = PhotonContact::new(id, ContactType::Friend, 0);
         contact.set_session_key(Some(encrypted));
         contact
@@ -271,13 +271,13 @@ fn test_session_key_changes() {
 
     let first = conversation.ensure_session_context(&factory).unwrap()
         .tx_crypto_context().unwrap()
-        .encrypt_into(b"one").unwrap();
+        .encrypt(b"one").unwrap();
 
     // Same stored contact: the cached transmit context keeps its nonce sequence.
     conversation.refresh_contact(contact);
     let second = conversation.ensure_session_context(&factory).unwrap()
         .tx_crypto_context().unwrap()
-        .encrypt_into(b"two").unwrap();
+        .encrypt(b"two").unwrap();
     let mut expected = Nonce::try_from(&first[..Nonce::BYTES]).unwrap();
     expected.increment();
     assert_eq!(expected.as_bytes(), &second[..Nonce::BYTES]);
@@ -286,7 +286,7 @@ fn test_session_key_changes() {
     conversation.refresh_contact(contact_with_key(friend));
     let third = conversation.ensure_session_context(&factory).unwrap()
         .tx_crypto_context().unwrap()
-        .encrypt_into(b"three").unwrap();
+        .encrypt(b"three").unwrap();
     let mut expected = Nonce::try_from(&second[..Nonce::BYTES]).unwrap();
     expected.increment();
     assert_ne!(expected.as_bytes(), &third[..Nonce::BYTES]);

@@ -167,7 +167,7 @@ impl BosonIdentityObjectBuilder for VerifiablePresentationBuilder {
 
         let signed_at = Self::now();
         let view = unsigned.to_unsigned_boson_vouch().stamp_signed_at(signed_at);
-        let signature = self.holder.sign_into(&view.to_sign_data())?;
+        let signature = self.holder.sign(&view.to_sign_data())?;
         let proof = Proof::new(
             ProofType::Ed25519Signature2020,
             signed_at,

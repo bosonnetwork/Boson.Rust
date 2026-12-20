@@ -50,7 +50,7 @@ let verified = signature::verify(b"hello", &sig, keypair.public_key());
 assert!(verified);
 ```
 
-`PrivateKey::sign()`, `Signature::sign()`, and `signature::sign()` return a fixed-size `[u8; Signature::BYTES]` without heap allocation (`sign_into()` returns `Vec<u8>`). `PublicKey::verify()` returns `false` for wrong-length signatures, matching the Java SDK's fail-closed behavior.
+`PrivateKey::sign()`, `Signature::sign()`, and `signature::sign()` return a fixed-size `[u8; Signature::BYTES]` without heap allocation. `PublicKey::verify()` returns `false` for wrong-length signatures, matching the Java SDK's fail-closed behavior.
 
 ## Key derivation
 

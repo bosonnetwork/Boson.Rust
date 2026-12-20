@@ -170,7 +170,7 @@ pub(crate) fn sign_nonce(
     key: &boson_api::signature::PrivateKey,
     nonce: &[u8],
 ) -> Result<String, boson_api::Error> {
-    Ok(base64url(&key.sign_into(nonce)?))
+    Ok(base64url(&key.sign(nonce)?))
 }
 
 /// Signs the message that authorizes adding a device: the device id, then the nonce.
@@ -182,5 +182,5 @@ pub(crate) fn sign_device_authorization(
     let mut message = Vec::with_capacity(boson_api::Id::BYTES + nonce.len());
     message.extend_from_slice(device_id.as_bytes());
     message.extend_from_slice(nonce);
-    Ok(base64url(&key.sign_into(&message)?))
+    Ok(base64url(&key.sign(&message)?))
 }

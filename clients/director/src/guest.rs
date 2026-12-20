@@ -255,7 +255,7 @@ impl GuestClient {
         }
         let device_id = Id::from(device_key.public_key());
         let nonce = random_array::<NONCE_SIZE>();
-        let signature = device_key.private_key().sign_into(&nonce)?;
+        let signature = device_key.private_key().sign(&nonce)?;
         let value: Value = self
             .post_json(
                 "client",
@@ -298,7 +298,7 @@ impl GuestClient {
     ) -> Result<DeviceApproval> {
         self.check_open()?;
         let nonce = random_array::<NONCE_SIZE>();
-        let signature = registration.device_key().private_key().sign_into(&nonce)?;
+        let signature = registration.device_key().private_key().sign(&nonce)?;
         let response = self
             .client
             .post(self.url_path(
@@ -326,7 +326,7 @@ impl GuestClient {
                 let sealed = decode_b64_any(sealed_text).map_err(|error| {
                     MalformedError::new(format!("invalid sealed user key: {error}"))
                 })?;
-                let plain = cryptobox::CryptoBox::decrypt_sealed_into(
+                let plain = cryptobox::CryptoBox::decrypt_sealed(
                     &sealed,
                     registration.sealing_key().public_key(),
                     registration.sealing_key().private_key(),
@@ -414,10 +414,10 @@ impl GuestClient {
         let nonce = random_array::<NONCE_SIZE>();
         let user_signature = user_key
             .private_key()
-            .sign_into(&code.claim_message(&user_id, &nonce))?;
+            .sign(&code.claim_message(&user_id, &nonce))?;
         let device_signature = device_key
             .private_key()
-            .sign_into(&code.claim_message(&device_id, &nonce))?;
+            .sign(&code.claim_message(&device_id, &nonce))?;
         let value: Value = self
             .post_json(
                 "client",

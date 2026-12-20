@@ -1203,7 +1203,7 @@ fn sign_admin_token(
         Cbor::Bytes(Vec::new()),
         Cbor::Bytes(payload.clone()),
     ]))?;
-    let signature = user_key.private_key().sign_into(&signing_data)?;
+    let signature = user_key.private_key().sign(&signing_data)?.to_vec();
     let mut token = vec![0xd2];
     token.extend(serde_cbor::to_vec(&Cbor::Array(vec![
         Cbor::Bytes(protected),

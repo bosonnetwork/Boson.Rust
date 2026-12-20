@@ -193,15 +193,11 @@ impl Value {
         };
 
         // sign data.
-        let sig = signature::sign_into(
+        let sig = signature::sign(
             value.serialize_signature_data().as_slice(),
             value.sk.as_ref().unwrap(),
-        );
-
-        match sig {
-            Ok(s) => value.sig = Some(s),
-            Err(e) => return Err(e.into()),
-        }
+        )?;
+        value.sig = Some(sig.to_vec());
         Ok(value)
     }
 
@@ -231,10 +227,8 @@ impl Value {
 
         // encrypt data; the nonce is stored separately on the value.
         let nonce = value.nonce.as_ref().unwrap();
-        let mut cipher = vec![0u8; value.data.len() + cryptobox::CryptoBox::MAC_BYTES];
-        cryptobox::encrypt(
+        let cipher = cryptobox::encrypt(
             value.data.as_ref(),
-            &mut cipher,
             nonce,
             &value.recipient.as_ref().unwrap().to_encryption_key()?,
             &encryption_sk,
@@ -242,11 +236,11 @@ impl Value {
         value.data = cipher;
 
         // sign data
-        let sig = signature::sign_into(
+        let sig = signature::sign(
             value.serialize_signature_data().as_slice(),
             value.sk.as_ref().unwrap(),
         )?;
-        value.sig = Some(sig);
+        value.sig = Some(sig.to_vec());
         Ok(value)
     }
 
@@ -414,15 +408,12 @@ impl Value {
         if self.data.len() < cryptobox::CryptoBox::MAC_BYTES {
             return Err(ArgumentError::new("Cannot decrypt: ciphertext is too short"));
         }
-        let mut plain = vec![0u8; self.data.len() - cryptobox::CryptoBox::MAC_BYTES];
         cryptobox::decrypt(
             &self.data,
-            &mut plain,
             nonce,
             &pk.to_encryption_key()?,
             recipient.encryption_key().private_key(),
-        )?;
-        Ok(plain)
+        )
     }
 
     pub(crate) fn serialize_signature_data(&self) -> Vec<u8> {

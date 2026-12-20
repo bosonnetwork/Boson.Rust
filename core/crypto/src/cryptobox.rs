@@ -489,58 +489,13 @@ impl CryptoBox {
         self.0.as_bytes().as_slice()
     }
 
-    /// Encrypts `plain` with an explicit `nonce` into `cipher`, returning bytes written.
-    ///
-    /// # Errors
-    ///
-    /// Returns an `ArgumentError` if `cipher` is too small or the length overflows, or a
-    /// `CryptoError` if encryption fails.
-    pub fn encrypt(&self, plain: &[u8], cipher: &mut [u8], nonce: &Nonce) -> Result<usize> {
-        let expected_len = plain
-            .len()
-            .checked_add(CryptoBox::MAC_BYTES)
-            .ok_or_else(|| ArgumentError::new("Plaintext length overflow"))?;
-        if cipher.len() < expected_len {
-            return Err(ArgumentError::new("The output buffer is insufficient."));
-        }
-
-        let sealed = self.encrypt_into(plain, nonce)?;
-        cipher[..expected_len].copy_from_slice(&sealed);
-        Ok(expected_len)
-    }
-
-    /// Decrypts `cipher` with an explicit `nonce` into `plain`, returning bytes written.
-    ///
-    /// # Errors
-    ///
-    /// Returns an `ArgumentError` if `plain` is too small, or a `CryptoError` if `cipher` is
-    /// shorter than [`Self::MAC_BYTES`] or authentication fails.
-    pub fn decrypt(&self, cipher: &[u8], plain: &mut [u8], nonce: &Nonce) -> Result<usize> {
-        let overhead = CryptoBox::MAC_BYTES;
-        if cipher.len() < overhead {
-            return Err(CryptoError::new(format!(
-                "Cipher text length {} is smaller than required overhead {overhead}",
-                cipher.len(),
-            )));
-        }
-        let expected_len = cipher.len() - overhead;
-        if plain.len() < expected_len {
-            return Err(ArgumentError::new("The output buffer is insufficient."));
-        }
-
-        let mut opened = self.decrypt_into(cipher, nonce)?;
-        plain[..expected_len].copy_from_slice(&opened);
-        crate::memzero(&mut opened);
-        Ok(expected_len)
-    }
-
     /// Encrypts with an explicit nonce and returns raw ciphertext (`mac || ciphertext`, no nonce
     /// prefix).
     ///
     /// # Errors
     ///
     /// Returns an `ArgumentError` on length overflow, or a `CryptoError` if encryption fails.
-    pub fn encrypt_into(&self, plain: &[u8], nonce: &Nonce) -> Result<Vec<u8>> {
+    pub fn encrypt(&self, plain: &[u8], nonce: &Nonce) -> Result<Vec<u8>> {
         plain
             .len()
             .checked_add(CryptoBox::MAC_BYTES)
@@ -556,7 +511,7 @@ impl CryptoBox {
     ///
     /// Returns a `CryptoError` if `cipher` is shorter than [`Self::MAC_BYTES`] or
     /// authentication/decryption fails.
-    pub fn decrypt_into(&self, cipher: &[u8], nonce: &Nonce) -> Result<Vec<u8>> {
+    pub fn decrypt(&self, cipher: &[u8], nonce: &Nonce) -> Result<Vec<u8>> {
         if cipher.len() < CryptoBox::MAC_BYTES {
             return Err(CryptoError::new(format!(
                 "Cipher text length {} is smaller than required overhead {}",
@@ -569,23 +524,48 @@ impl CryptoBox {
             .map_err(|_| CryptoError::new("Data decryption failed"))
     }
 
-    /// Encrypts `message` anonymously for `receiver`, as a sealed box, into `cipher`: only the
-    /// receiver can open it, and it does not tell who sent it.
+    /// Encrypts `plain` with an explicit `nonce` into `cipher`, returning bytes written.
     ///
     /// # Errors
     ///
     /// Returns an `ArgumentError` if `cipher` is too small or the length overflows, or a
     /// `CryptoError` if encryption fails.
-    pub fn encrypt_sealed(message: &[u8], cipher: &mut [u8], receiver: &PublicKey) -> Result<usize> {
-        let expected_len = message
+    pub fn encrypt_into(&self, plain: &[u8], cipher: &mut [u8], nonce: &Nonce) -> Result<usize> {
+        let expected_len = plain
             .len()
-            .checked_add(Self::SEAL_BYTES)
-            .ok_or_else(|| ArgumentError::new("Message length overflow"))?;
+            .checked_add(CryptoBox::MAC_BYTES)
+            .ok_or_else(|| ArgumentError::new("Plaintext length overflow"))?;
         if cipher.len() < expected_len {
             return Err(ArgumentError::new("The output buffer is insufficient."));
         }
-        let sealed = Self::encrypt_sealed_into(message, receiver)?;
+
+        let sealed = self.encrypt(plain, nonce)?;
         cipher[..expected_len].copy_from_slice(&sealed);
+        Ok(expected_len)
+    }
+
+    /// Decrypts `cipher` with an explicit `nonce` into `plain`, returning bytes written.
+    ///
+    /// # Errors
+    ///
+    /// Returns an `ArgumentError` if `plain` is too small, or a `CryptoError` if `cipher` is
+    /// shorter than [`Self::MAC_BYTES`] or authentication fails.
+    pub fn decrypt_into(&self, cipher: &[u8], plain: &mut [u8], nonce: &Nonce) -> Result<usize> {
+        let overhead = CryptoBox::MAC_BYTES;
+        if cipher.len() < overhead {
+            return Err(CryptoError::new(format!(
+                "Cipher text length {} is smaller than required overhead {overhead}",
+                cipher.len(),
+            )));
+        }
+        let expected_len = cipher.len() - overhead;
+        if plain.len() < expected_len {
+            return Err(ArgumentError::new("The output buffer is insufficient."));
+        }
+
+        let mut opened = self.decrypt(cipher, nonce)?;
+        plain[..expected_len].copy_from_slice(&opened);
+        crate::memzero(&mut opened);
         Ok(expected_len)
     }
 
@@ -594,7 +574,7 @@ impl CryptoBox {
     /// # Errors
     ///
     /// Returns an `ArgumentError` on length overflow, or a `CryptoError` if encryption fails.
-    pub fn encrypt_sealed_into(message: &[u8], receiver: &PublicKey) -> Result<Vec<u8>> {
+    pub fn encrypt_sealed(message: &[u8], receiver: &PublicKey) -> Result<Vec<u8>> {
         message
             .len()
             .checked_add(Self::SEAL_BYTES)
@@ -604,13 +584,56 @@ impl CryptoBox {
             .map_err(|_| CryptoError::new("Sealed-box encryption failed"))
     }
 
+    /// Encrypts `message` anonymously for `receiver`, as a sealed box, into `cipher`: only the
+    /// receiver can open it, and it does not tell who sent it.
+    ///
+    /// # Errors
+    ///
+    /// Returns an `ArgumentError` if `cipher` is too small or the length overflows, or a
+    /// `CryptoError` if encryption fails.
+    pub fn encrypt_sealed_into(
+        message: &[u8],
+        cipher: &mut [u8],
+        receiver: &PublicKey,
+    ) -> Result<usize> {
+        let expected_len = message
+            .len()
+            .checked_add(Self::SEAL_BYTES)
+            .ok_or_else(|| ArgumentError::new("Message length overflow"))?;
+        if cipher.len() < expected_len {
+            return Err(ArgumentError::new("The output buffer is insufficient."));
+        }
+        let sealed = Self::encrypt_sealed(message, receiver)?;
+        cipher[..expected_len].copy_from_slice(&sealed);
+        Ok(expected_len)
+    }
+
+    /// Opens a sealed box with the receiver's public and private key.
+    ///
+    /// # Errors
+    ///
+    /// Returns a `CryptoError` if `cipher` is shorter than [`Self::SEAL_BYTES`] or
+    /// authentication/decryption fails.
+    pub fn decrypt_sealed(cipher: &[u8], pk: &PublicKey, sk: &PrivateKey) -> Result<Vec<u8>> {
+        if cipher.len() < Self::SEAL_BYTES {
+            return Err(CryptoError::new(format!(
+                "Sealed box length {} is smaller than the required overhead {}",
+                cipher.len(),
+                Self::SEAL_BYTES
+            )));
+        }
+        crate::ensure_init();
+        cbox::open_sealed_box(cipher, &pk.0, &sk.0)
+            .map_err(|_| CryptoError::new("Sealed-box decryption failed"))
+    }
+
     /// Opens a sealed box with the receiver's public and private key, into `plain`.
     ///
     /// # Errors
     ///
     /// Returns an `ArgumentError` if `plain` is too small, or a `CryptoError` if `cipher` is
     /// shorter than [`Self::SEAL_BYTES`] or decryption fails.
-    pub fn decrypt_sealed(
+    pub fn decrypt_sealed_into(
         cipher: &[u8],
         plain: &mut [u8],
         pk: &PublicKey,
@@ -627,29 +650,10 @@ impl CryptoBox {
         if plain.len() < expected_len {
             return Err(ArgumentError::new("The output buffer is insufficient."));
         }
-        let mut opened = Self::decrypt_sealed_into(cipher, pk, sk)?;
+        let mut opened = Self::decrypt_sealed(cipher, pk, sk)?;
         plain[..expected_len].copy_from_slice(&opened);
         crate::memzero(&mut opened);
         Ok(expected_len)
-    }
-
-    /// Opens a sealed box with the receiver's public and private key.
-    ///
-    /// # Errors
-    ///
-    /// Returns a `CryptoError` if `cipher` is shorter than [`Self::SEAL_BYTES`] or
-    /// authentication/decryption fails.
-    pub fn decrypt_sealed_into(cipher: &[u8], pk: &PublicKey, sk: &PrivateKey) -> Result<Vec<u8>> {
-        if cipher.len() < Self::SEAL_BYTES {
-            return Err(CryptoError::new(format!(
-                "Sealed box length {} is smaller than the required overhead {}",
-                cipher.len(),
-                Self::SEAL_BYTES
-            )));
-        }
-        crate::ensure_init();
-        cbox::open_sealed_box(cipher, &pk.0, &sk.0)
-            .map_err(|_| CryptoError::new("Sealed-box decryption failed"))
     }
 }
 
@@ -664,70 +668,13 @@ impl TryFrom<(&PublicKey, &PrivateKey)> for CryptoBox {
 // One-shot and sealed-box free functions
 // ---------------------------------------------------------------------------
 
-/// Encrypts `plain` with an explicit `nonce` and key pair into `cipher`, returning bytes written.
-///
-/// # Errors
-///
-/// Returns an `ArgumentError` if `cipher` is too small or the length overflows, or a
-/// `CryptoError` if encryption fails.
-pub fn encrypt(
-    plain: &[u8],
-    cipher: &mut [u8],
-    nonce: &Nonce,
-    pk: &PublicKey,
-    sk: &PrivateKey,
-) -> Result<usize> {
-    let expected_len = plain
-        .len()
-        .checked_add(CryptoBox::MAC_BYTES)
-        .ok_or_else(|| ArgumentError::new("Plaintext length overflow"))?;
-    if cipher.len() < expected_len {
-        return Err(ArgumentError::new("The output buffer is insufficient."));
-    }
-
-    let sealed = encrypt_into(plain, nonce, pk, sk)?;
-    cipher[..expected_len].copy_from_slice(&sealed);
-    Ok(expected_len)
-}
-
-/// Decrypts `cipher` with an explicit `nonce` and key pair into `plain`, returning bytes written.
-///
-/// # Errors
-///
-/// Returns an `ArgumentError` if `plain` is too small, or a `CryptoError` if `cipher` is shorter
-/// than [`CryptoBox::MAC_BYTES`] or decryption fails.
-pub fn decrypt(
-    cipher: &[u8],
-    plain: &mut [u8],
-    nonce: &Nonce,
-    pk: &PublicKey,
-    sk: &PrivateKey,
-) -> Result<usize> {
-    let overhead = CryptoBox::MAC_BYTES;
-    if cipher.len() < overhead {
-        return Err(CryptoError::new(format!(
-            "Cipher text length {} is smaller than required overhead {overhead}",
-            cipher.len(),
-        )));
-    }
-    let expected_len = cipher.len() - overhead;
-    if plain.len() < expected_len {
-        return Err(ArgumentError::new("The output buffer is insufficient."));
-    }
-
-    let mut opened = decrypt_into(cipher, nonce, pk, sk)?;
-    plain[..expected_len].copy_from_slice(&opened);
-    crate::memzero(&mut opened);
-    Ok(expected_len)
-}
-
 /// Encrypts with an explicit nonce and returns raw ciphertext (`mac || ciphertext`, no nonce
 /// prefix).
 ///
 /// # Errors
 ///
 /// Returns an `ArgumentError` on length overflow, or a `CryptoError` if encryption fails.
-pub fn encrypt_into(
+pub fn encrypt(
     plain: &[u8],
     nonce: &Nonce,
     pk: &PublicKey,
@@ -748,7 +695,7 @@ pub fn encrypt_into(
 ///
 /// Returns a `CryptoError` if `cipher` is shorter than [`CryptoBox::MAC_BYTES`] or
 /// authentication/decryption fails.
-pub fn decrypt_into(
+pub fn decrypt(
     cipher: &[u8],
     nonce: &Nonce,
     pk: &PublicKey,
@@ -766,14 +713,61 @@ pub fn decrypt_into(
         .map_err(|_| CryptoError::new("Data decryption failed"))
 }
 
-/// Encrypts `message` anonymously for `receiver`, as a sealed box, into `cipher`.
+/// Encrypts `plain` with an explicit `nonce` and key pair into `cipher`, returning bytes written.
 ///
 /// # Errors
 ///
 /// Returns an `ArgumentError` if `cipher` is too small or the length overflows, or a
 /// `CryptoError` if encryption fails.
-pub fn encrypt_sealed(message: &[u8], cipher: &mut [u8], receiver: &PublicKey) -> Result<usize> {
-    CryptoBox::encrypt_sealed(message, cipher, receiver)
+pub fn encrypt_into(
+    plain: &[u8],
+    cipher: &mut [u8],
+    nonce: &Nonce,
+    pk: &PublicKey,
+    sk: &PrivateKey,
+) -> Result<usize> {
+    let expected_len = plain
+        .len()
+        .checked_add(CryptoBox::MAC_BYTES)
+        .ok_or_else(|| ArgumentError::new("Plaintext length overflow"))?;
+    if cipher.len() < expected_len {
+        return Err(ArgumentError::new("The output buffer is insufficient."));
+    }
+
+    let sealed = encrypt(plain, nonce, pk, sk)?;
+    cipher[..expected_len].copy_from_slice(&sealed);
+    Ok(expected_len)
+}
+
+/// Decrypts `cipher` with an explicit `nonce` and key pair into `plain`, returning bytes written.
+///
+/// # Errors
+///
+/// Returns an `ArgumentError` if `plain` is too small, or a `CryptoError` if `cipher` is shorter
+/// than [`CryptoBox::MAC_BYTES`] or decryption fails.
+pub fn decrypt_into(
+    cipher: &[u8],
+    plain: &mut [u8],
+    nonce: &Nonce,
+    pk: &PublicKey,
+    sk: &PrivateKey,
+) -> Result<usize> {
+    let overhead = CryptoBox::MAC_BYTES;
+    if cipher.len() < overhead {
+        return Err(CryptoError::new(format!(
+            "Cipher text length {} is smaller than required overhead {overhead}",
+            cipher.len(),
+        )));
+    }
+    let expected_len = cipher.len() - overhead;
+    if plain.len() < expected_len {
+        return Err(ArgumentError::new("The output buffer is insufficient."));
+    }
+
+    let mut opened = decrypt(cipher, nonce, pk, sk)?;
+    plain[..expected_len].copy_from_slice(&opened);
+    crate::memzero(&mut opened);
+    Ok(expected_len)
 }
 
 /// Encrypts `message` anonymously for `receiver`, as a sealed box.
@@ -781,23 +775,22 @@ pub fn encrypt_sealed(message: &[u8], cipher: &mut [u8], receiver: &PublicKey) -
 /// # Errors
 ///
 /// Returns an `ArgumentError` on length overflow, or a `CryptoError` if encryption fails.
-pub fn encrypt_sealed_into(message: &[u8], receiver: &PublicKey) -> Result<Vec<u8>> {
-    CryptoBox::encrypt_sealed_into(message, receiver)
+pub fn encrypt_sealed(message: &[u8], receiver: &PublicKey) -> Result<Vec<u8>> {
+    CryptoBox::encrypt_sealed(message, receiver)
 }
 
-/// Opens a sealed box with the receiver's public and private key, into `plain`.
+/// Encrypts `message` anonymously for `receiver`, as a sealed box, into `cipher`.
 ///
 /// # Errors
 ///
-/// Returns an `ArgumentError` if `plain` is too small, or a `CryptoError` if `cipher` is shorter
-/// than [`CryptoBox::SEAL_BYTES`] or decryption fails.
-pub fn decrypt_sealed(
-    cipher: &[u8],
-    plain: &mut [u8],
-    pk: &PublicKey,
-    sk: &PrivateKey,
+/// Returns an `ArgumentError` if `cipher` is too small or the length overflows, or a
+/// `CryptoError` if encryption fails.
+pub fn encrypt_sealed_into(
+    message: &[u8],
+    cipher: &mut [u8],
+    receiver: &PublicKey,
 ) -> Result<usize> {
-    CryptoBox::decrypt_sealed(cipher, plain, pk, sk)
+    CryptoBox::encrypt_sealed_into(message, cipher, receiver)
 }
 
 /// Opens a sealed box with the receiver's public and private key.
@@ -806,6 +799,21 @@ pub fn decrypt_sealed(
 ///
 /// Returns a `CryptoError` if `cipher` is shorter than [`CryptoBox::SEAL_BYTES`] or
 /// authentication/decryption fails.
-pub fn decrypt_sealed_into(cipher: &[u8], pk: &PublicKey, sk: &PrivateKey) -> Result<Vec<u8>> {
-    CryptoBox::decrypt_sealed_into(cipher, pk, sk)
+pub fn decrypt_sealed(cipher: &[u8], pk: &PublicKey, sk: &PrivateKey) -> Result<Vec<u8>> {
+    CryptoBox::decrypt_sealed(cipher, pk, sk)
+}
+
+/// Opens a sealed box with the receiver's public and private key, into `plain`.
+///
+/// # Errors
+///
+/// Returns an `ArgumentError` if `plain` is too small, or a `CryptoError` if `cipher` is shorter
+/// than [`CryptoBox::SEAL_BYTES`] or decryption fails.
+pub fn decrypt_sealed_into(
+    cipher: &[u8],
+    plain: &mut [u8],
+    pk: &PublicKey,
+    sk: &PrivateKey,
+) -> Result<usize> {
+    CryptoBox::decrypt_sealed_into(cipher, plain, pk, sk)
 }

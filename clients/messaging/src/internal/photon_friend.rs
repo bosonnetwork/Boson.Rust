@@ -84,7 +84,7 @@ impl PhotonFriend {
         let encoded = self.contact.serialize();
         let encrypted = context
             .borrow_mut()
-            .encrypt_into(encoded.as_slice())
+            .encrypt(encoded.as_slice())
             .unwrap();
 
         Ok(OpaqueContact::new(

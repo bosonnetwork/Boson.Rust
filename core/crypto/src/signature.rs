@@ -20,9 +20,8 @@
 
 //! Ed25519 signatures, as the Java SDK makes them: a whole message is signed at once.
 //!
-//! Sign with [`PrivateKey::sign`] / [`PrivateKey::sign_into`] and verify with
-//! [`PublicKey::verify`], or use [`Signature`], which groups the signature size and the same
-//! operations as the Java SDK's `Signature` does.
+//! Sign with [`PrivateKey::sign`] and verify with [`PublicKey::verify`], or use [`Signature`],
+//! which groups the signature size and the same operations as the Java SDK's `Signature` does.
 //!
 //! There is deliberately no streaming signer: libsodium's multi-part API computes Ed25519ph, and
 //! Ed25519ph(m) is not Ed25519(SHA512(m)), so its signatures would not verify with the Java SDK.
@@ -157,15 +156,6 @@ impl PrivateKey {
         crate::ensure_init();
         sign::sign_detached(data, &self.0)
             .map_err(|e| CryptoError::new(format!("Signing failed: {e}")))
-    }
-
-    /// Signs `data` and returns the detached signature bytes.
-    ///
-    /// # Errors
-    ///
-    /// Returns a `CryptoError` if signing fails.
-    pub fn sign_into(&self, data: &[u8]) -> Result<Vec<u8>> {
-        self.sign(data).map(|sig| sig.to_vec())
     }
 
     /// Encodes this private key as Base58.
@@ -643,15 +633,6 @@ impl Signature {
         key.sign(message)
     }
 
-    /// Signs `message` with `key`.
-    ///
-    /// # Errors
-    ///
-    /// Returns a `CryptoError` if signing fails.
-    pub fn sign_into(message: &[u8], key: &PrivateKey) -> Result<Vec<u8>> {
-        key.sign_into(message)
-    }
-
     /// Verifies `signature` of `message` with `key`.
     #[must_use]
     pub fn verify(message: &[u8], signature: &[u8], key: &PublicKey) -> bool {
@@ -666,15 +647,6 @@ impl Signature {
 /// Returns a `CryptoError` if signing fails.
 pub fn sign(data: &[u8], sk: &PrivateKey) -> Result<[u8; Signature::BYTES]> {
     sk.sign(data)
-}
-
-/// Signs `data` in one shot.
-///
-/// # Errors
-///
-/// Returns a `CryptoError` if signing fails.
-pub fn sign_into(data: &[u8], sk: &PrivateKey) -> Result<Vec<u8>> {
-    sk.sign_into(data)
 }
 
 /// Verifies a one-shot signature of `data`.

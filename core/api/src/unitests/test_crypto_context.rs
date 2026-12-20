@@ -76,25 +76,25 @@ fn test_from_sk() {
 
     assert_ne!(ctx1.id(), ctx2.id());
 
-    // testing encrypt_into and decrypt_into methods
-    let result = ctx2.encrypt_into(plain);
+    // testing encrypt and decrypt methods
+    let result = ctx2.encrypt(plain);
     assert!(result.is_ok());
 
     let cipher = result.unwrap();
-    let result = ctx1.decrypt_into(&cipher);
+    let result = ctx1.decrypt(&cipher);
     assert!(result.is_ok());
 
     let decrypted = result.unwrap();
     assert_eq!(plain, decrypted.as_slice());
 
     ctx1.reset_nonce();
-    // testing encrypt and decrypt methods
+    // testing encrypt_into and decrypt_into methods
     let mut cipher = vec![0u8; plain.len() + CryptoContext::OVERHEAD];
-    let result = ctx2.encrypt(plain, &mut cipher);
+    let result = ctx2.encrypt_into(plain, &mut cipher);
     assert!(result.is_ok());
     assert_eq!(result.unwrap(), cipher.len());
 
-    let result = ctx1.decrypt_into(&cipher);
+    let result = ctx1.decrypt(&cipher);
     assert!(result.is_ok());
 
     let decrypted = result.unwrap();
@@ -102,7 +102,7 @@ fn test_from_sk() {
 
     ctx1.reset_nonce();
     let mut decrypted = vec![0u8; cipher.len() - CryptoContext::OVERHEAD];
-    let result = ctx1.decrypt(&cipher, &mut decrypted);
+    let result = ctx1.decrypt_into(&cipher, &mut decrypted);
     assert!(result.is_ok());
     assert_eq!(result.unwrap(), decrypted.len());
     assert_eq!(plain, decrypted.as_slice());
@@ -115,25 +115,25 @@ fn test_from_cryptobox() {
 
     assert_ne!(ctx1.id(), ctx2.id());
 
-    // testing encrypt_into and decrypt_into methods
-    let result = ctx2.encrypt_into(plain);
+    // testing encrypt and decrypt methods
+    let result = ctx2.encrypt(plain);
     assert!(result.is_ok());
 
     let cipher = result.unwrap();
-    let result = ctx1.decrypt_into(&cipher);
+    let result = ctx1.decrypt(&cipher);
     assert!(result.is_ok());
 
     let decrypted = result.unwrap();
     assert_eq!(plain, decrypted.as_slice());
 
     ctx1.reset_nonce();
-    // testing encrypt and decrypt methods
+    // testing encrypt_into and decrypt_into methods
     let mut cipher = vec![0u8; plain.len() + CryptoContext::OVERHEAD];
-    let result = ctx2.encrypt(plain, &mut cipher);
+    let result = ctx2.encrypt_into(plain, &mut cipher);
     assert!(result.is_ok());
     assert_eq!(result.unwrap(), cipher.len());
 
-    let result = ctx1.decrypt_into(&cipher);
+    let result = ctx1.decrypt(&cipher);
     assert!(result.is_ok());
 
     let decrypted = result.unwrap();
@@ -141,7 +141,7 @@ fn test_from_cryptobox() {
 
     ctx1.reset_nonce();
     let mut decrypted = vec![0u8; cipher.len() - CryptoContext::OVERHEAD];
-    let result = ctx1.decrypt(&cipher, &mut decrypted);
+    let result = ctx1.decrypt_into(&cipher, &mut decrypted);
     assert!(result.is_ok());
     assert_eq!(result.unwrap(), decrypted.len());
     assert_eq!(plain, decrypted.as_slice());
@@ -151,11 +151,11 @@ fn test_from_cryptobox() {
 fn test_decrypt_tampered_ciphertext() {
     let (ctx1, mut ctx2) = create_contexts_from_sk();
     let plain = b"Hello, World!";
-    let mut cipher = ctx2.encrypt_into(plain).unwrap();
+    let mut cipher = ctx2.encrypt(plain).unwrap();
     let last = cipher.len() - 1;
     cipher[last] ^= 0x01;
 
-    let result = ctx1.decrypt_into(&cipher);
+    let result = ctx1.decrypt(&cipher);
     assert!(result.is_err());
 }
 
@@ -163,10 +163,10 @@ fn test_decrypt_tampered_ciphertext() {
 fn test_decrypt_short_ciphertext() {
     let (ctx1, _) = create_contexts_from_sk();
     // Ciphertext shorter than CryptoContext::OVERHEAD (40) must return error, not panic
-    assert!(ctx1.decrypt_into(&[]).is_err());
-    assert!(ctx1.decrypt_into(&[0u8; 10]).is_err());
-    assert!(ctx1.decrypt_into(&[0u8; 39]).is_err());
+    assert!(ctx1.decrypt(&[]).is_err());
+    assert!(ctx1.decrypt(&[0u8; 10]).is_err());
+    assert!(ctx1.decrypt(&[0u8; 39]).is_err());
 
     let mut out = [0u8; 10];
-    assert!(ctx1.decrypt(&[0u8; 20], &mut out).is_err());
+    assert!(ctx1.decrypt_into(&[0u8; 20], &mut out).is_err());
 }

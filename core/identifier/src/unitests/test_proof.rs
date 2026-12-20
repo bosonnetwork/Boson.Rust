@@ -65,7 +65,7 @@ mod tests {
         let vm_id = format!("did:boson:{subject}#default");
         let data = b"hello boson protocol";
 
-        let sig = identity.sign_into(data).unwrap();
+        let sig = identity.sign(data).unwrap();
         let valid_proof = Proof::new(
             ProofType::Ed25519Signature2020,
             SystemTime::now(),

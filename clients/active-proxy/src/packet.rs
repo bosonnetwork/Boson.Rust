@@ -180,7 +180,7 @@ impl Auth {
 
         secret[pos..].copy_from_slice(&padding);
 
-        let cipher = crypto_context.encrypt_into(&secret)?;
+        let cipher = crypto_context.encrypt(&secret)?;
 
         let size = Self::BYTES + padding.len();
         let mut packet = Vec::with_capacity(size);
@@ -210,7 +210,7 @@ impl Auth {
 
         let cipher = &packet[pos..];
         let secret = identity
-            .decrypt_into(&device_id, cipher)
+            .decrypt(&device_id, cipher)
             .map_err(|e| MalformedError::new(format!("failed to decrypt packet: {e}")))?;
 
         if secret.len() < Self::SECRET_BYTES {
@@ -344,7 +344,7 @@ impl AuthAck {
 
         secret[pos..].copy_from_slice(&padding);
 
-        let cipher = crypto_context.encrypt_into(&secret)?;
+        let cipher = crypto_context.encrypt(&secret)?;
 
         let size = HEADER_BYTES + cipher.len();
         let mut packet = Vec::with_capacity(size);
@@ -361,7 +361,7 @@ impl AuthAck {
 
         let cipher = &packet[HEADER_BYTES..];
         let secret = crypto_context
-            .decrypt_into(cipher)
+            .decrypt(cipher)
             .map_err(|e| MalformedError::new(format!("failed to decrypt packet: {e}")))?;
 
         if secret.len() < Self::MIN_SECRET_BYTES {
@@ -471,7 +471,7 @@ impl Attach {
 
         secret[pos..].copy_from_slice(&padding);
 
-        let cipher = crypto_context.encrypt_into(&secret)?;
+        let cipher = crypto_context.encrypt(&secret)?;
 
         let size = Self::BYTES + padding.len();
         let mut packet = Vec::with_capacity(size);
@@ -501,7 +501,7 @@ impl Attach {
 
         let cipher = &packet[pos..];
         let secret = identity
-            .decrypt_into(&device_id, cipher)
+            .decrypt(&device_id, cipher)
             .map_err(|e| MalformedError::new(format!("failed to decrypt packet: {e}")))?;
 
         if secret.len() < Self::SECRET_BYTES {
@@ -623,7 +623,7 @@ impl Connect {
 
         secret[pos..].copy_from_slice(&padding);
 
-        let cipher = crypto_context.encrypt_into(&secret)?;
+        let cipher = crypto_context.encrypt(&secret)?;
 
         let size = Self::BYTES + padding.len();
         let mut packet = Vec::with_capacity(size);
@@ -640,7 +640,7 @@ impl Connect {
 
         let cipher = &packet[HEADER_BYTES..];
         let secret = crypto_context
-            .decrypt_into(cipher)
+            .decrypt(cipher)
             .map_err(|e| MalformedError::new(format!("failed to decrypt packet: {e}")))?;
 
         if secret.len() < Self::SECRET_BYTES {
@@ -775,7 +775,7 @@ impl Data {
     }
 
     pub(crate) fn encode(&self, crypto_context: &mut CryptoContext) -> Result<Vec<u8>> {
-        let cipher = crypto_context.encrypt_into(&self.data)?;
+        let cipher = crypto_context.encrypt(&self.data)?;
 
         let size = HEADER_BYTES + cipher.len();
         let mut packet = Vec::with_capacity(size);
@@ -792,7 +792,7 @@ impl Data {
 
         let cipher = &packet[HEADER_BYTES..];
         let data = crypto_context
-            .decrypt_into(cipher)
+            .decrypt(cipher)
             .map_err(|e| MalformedError::new(format!("failed to decrypt packet: {e}")))?;
 
         Ok(Self { data })
@@ -842,7 +842,7 @@ impl Error {
 
         secret[pos..].copy_from_slice(&padding);
 
-        let cipher = crypto_context.encrypt_into(&secret)?;
+        let cipher = crypto_context.encrypt(&secret)?;
 
         let size = HEADER_BYTES + cipher.len();
         let mut packet = Vec::with_capacity(size);
@@ -859,7 +859,7 @@ impl Error {
 
         let cipher = &packet[HEADER_BYTES..];
         let secret = crypto_context
-            .decrypt_into(cipher)
+            .decrypt(cipher)
             .map_err(|e| MalformedError::new(format!("failed to decrypt packet: {e}")))?;
 
         if secret.len() < Self::MIN_SECRET_BYTES {

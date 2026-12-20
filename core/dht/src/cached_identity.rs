@@ -69,32 +69,32 @@ impl Identity for CachedIdentity {
         &self.id
     }
 
-    fn sign(&self, data: &[u8], signature: &mut [u8]) -> Result<usize> {
-        self.identity.sign(data, signature)
+    fn sign(&self, data: &[u8]) -> Result<Vec<u8>> {
+        self.identity.sign(data)
     }
 
-    fn sign_into(&self, data: &[u8]) -> Result<Vec<u8>> {
-        self.identity.sign_into(data)
+    fn sign_into(&self, data: &[u8], signature: &mut [u8]) -> Result<usize> {
+        self.identity.sign_into(data, signature)
     }
 
     fn verify(&self, data: &[u8], signature: &[u8]) -> Result<bool> {
         self.identity.verify(data, signature)
     }
 
-    fn encrypt(&self, receiver: &Id, data: &[u8], cipher: &mut [u8]) -> Result<usize> {
-        self.context(receiver)?.lock().unwrap().encrypt(data, cipher)
+    fn encrypt(&self, receiver: &Id, plain: &[u8]) -> Result<Vec<u8>> {
+        self.context(receiver)?.lock().unwrap().encrypt(plain)
     }
 
-    fn encrypt_into(&self, receiver: &Id, plain: &[u8]) -> Result<Vec<u8>> {
-        self.context(receiver)?.lock().unwrap().encrypt_into(plain)
+    fn encrypt_into(&self, receiver: &Id, data: &[u8], cipher: &mut [u8]) -> Result<usize> {
+        self.context(receiver)?.lock().unwrap().encrypt_into(data, cipher)
     }
 
-    fn decrypt(&self, sender: &Id, data: &[u8], plain: &mut [u8]) -> Result<usize> {
-        self.context(sender)?.lock().unwrap().decrypt(data, plain)
+    fn decrypt(&self, sender: &Id, cipher: &[u8]) -> Result<Vec<u8>> {
+        self.context(sender)?.lock().unwrap().decrypt(cipher)
     }
 
-    fn decrypt_into(&self, sender: &Id, cipher: &[u8]) -> Result<Vec<u8>> {
-        self.context(sender)?.lock().unwrap().decrypt_into(cipher)
+    fn decrypt_into(&self, sender: &Id, data: &[u8], plain: &mut [u8]) -> Result<usize> {
+        self.context(sender)?.lock().unwrap().decrypt_into(data, plain)
     }
 
     fn encrypt_with_nonce(
@@ -102,9 +102,8 @@ impl Identity for CachedIdentity {
         receiver: &Id,
         nonce: &[u8],
         data: &[u8],
-        cipher: &mut [u8],
-    ) -> Result<usize> {
-        self.identity.encrypt_with_nonce(receiver, nonce, data, cipher)
+    ) -> Result<Vec<u8>> {
+        self.identity.encrypt_with_nonce(receiver, nonce, data)
     }
 
     fn decrypt_with_nonce(
@@ -112,9 +111,8 @@ impl Identity for CachedIdentity {
         sender: &Id,
         nonce: &[u8],
         data: &[u8],
-        plain: &mut [u8],
-    ) -> Result<usize> {
-        self.identity.decrypt_with_nonce(sender, nonce, data, plain)
+    ) -> Result<Vec<u8>> {
+        self.identity.decrypt_with_nonce(sender, nonce, data)
     }
 
     fn encrypt_with_nonce_into(
@@ -122,8 +120,9 @@ impl Identity for CachedIdentity {
         receiver: &Id,
         nonce: &[u8],
         data: &[u8],
-    ) -> Result<Vec<u8>> {
-        self.identity.encrypt_with_nonce_into(receiver, nonce, data)
+        cipher: &mut [u8],
+    ) -> Result<usize> {
+        self.identity.encrypt_with_nonce_into(receiver, nonce, data, cipher)
     }
 
     fn decrypt_with_nonce_into(
@@ -131,8 +130,9 @@ impl Identity for CachedIdentity {
         sender: &Id,
         nonce: &[u8],
         data: &[u8],
-    ) -> Result<Vec<u8>> {
-        self.identity.decrypt_with_nonce_into(sender, nonce, data)
+        plain: &mut [u8],
+    ) -> Result<usize> {
+        self.identity.decrypt_with_nonce_into(sender, nonce, data, plain)
     }
 
     fn create_crypto_context(&self, id: &Id) -> Result<CryptoContext> {
