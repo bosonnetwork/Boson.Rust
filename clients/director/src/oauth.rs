@@ -19,7 +19,6 @@
 // SOFTWARE.
 
 use std::{
-    error::Error as StdError,
     fmt,
     sync::{
         atomic::{AtomicBool, Ordering},
@@ -33,7 +32,7 @@ use serde_json::{json, Value};
 use url::Url;
 
 use boson_api::{
-    errors::{ArgumentError, MalformedError, NetworkError, Result, StateError},
+    errors::{ArgumentError, Error, MalformedError, NetworkError, Result, StateError},
     signature::KeyPair,
     Id,
 };
@@ -305,7 +304,7 @@ fn parse_error_message(text: &str) -> String {
     trimmed.to_owned()
 }
 
-fn response_error(status: u16, message: String) -> Box<dyn StdError> {
+fn response_error(status: u16, message: String) -> Error {
     match status {
         400 => InvalidRequestError::new(message),
         401 => UnauthorizedError::new(message),

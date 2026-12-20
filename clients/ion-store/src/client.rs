@@ -40,7 +40,7 @@ use sha2::{Digest, Sha256};
 use url::Url;
 
 use boson_api::{
-    errors::{ArgumentError, NetworkError, Result, StateError},
+    errors::{ArgumentError, Error, NetworkError, Result, StateError},
     Id,
 };
 use boson_crypto::secret_stream;
@@ -507,7 +507,7 @@ fn header_value<'a>(headers: &'a HeaderMap, name: &str) -> Option<&'a str> {
     headers.get(name).and_then(|value| value.to_str().ok())
 }
 
-fn network_error(error: reqwest::Error) -> Box<dyn std::error::Error> {
+fn network_error(error: reqwest::Error) -> Error {
     IonStoreError::new(ErrorKind::Unknown, 0, -1, error.to_string()).into()
 }
 

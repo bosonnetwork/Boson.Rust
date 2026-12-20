@@ -32,8 +32,7 @@ use crate::create_random_bytes;
    - try_from(&[u8])
    - size()
    - as_bytes()
-   - clear()
-   - sign(data, signature) -> Result(usize)
+   - sign(data) -> Result<[u8; Signature::BYTES]>
    - sign_into(data) -> Result<Vec<u8>>
 */
 
@@ -43,7 +42,7 @@ mod tests {
 
     #[test]
     fn test_sk_from_str1() {
-        let sk: Result<PrivateKey, Error> = "0xa3218958b88d86dead1a58b439a22c161e0573022738b570210b123dc0b046faec6f3cd4ed1e6801ebf33fd60c07cf9924ef01d829f3f5af7377f054bff31501".try_into();
+        let sk: Result<PrivateKey, Error> = "0xa3218958b88d86dead1a58b439a22c161e0573022738b570210b123dc0b046fa87882aa50be1c29254aef7a59cd367132016c2489200300044485102f82622d3".try_into();
         assert_eq!(sk.is_ok(), true);
         let sk = sk.unwrap();
         assert_eq!(sk.size(), PrivateKey::BYTES);
@@ -78,7 +77,7 @@ mod tests {
 
     #[test]
     fn test_sk_tryfrom_bytes() {
-        let bytes = create_random_bytes(PrivateKey::BYTES);
+        let bytes = KeyPair::random().private_key().as_bytes().to_vec();
         let sk = PrivateKey::try_from(bytes.as_slice());
         assert_eq!(sk.is_ok(), true);
         assert_eq!(sk.as_ref().unwrap().size(), PrivateKey::BYTES);
@@ -86,36 +85,22 @@ mod tests {
     }
 
     #[test]
-    fn test_sk_clear() {
-        let bytes = create_random_bytes(PrivateKey::BYTES);
-        let sk = PrivateKey::try_from(bytes.as_slice());
-        assert_eq!(sk.is_ok(), true);
-        let zero_bytes = vec![0u8; PrivateKey::BYTES];
-
-        let mut sk = sk.unwrap();
-        sk.clear();
-        assert_eq!(sk.size(), PrivateKey::BYTES);
-        assert_eq!(sk.as_bytes(), zero_bytes);
-    }
-
-    #[test]
     fn test_sk_sign() {
         let plain = create_random_bytes(256);
-        let bytes = create_random_bytes(PrivateKey::BYTES);
+        let bytes = KeyPair::random().private_key().as_bytes().to_vec();
         let sk = PrivateKey::try_from(bytes.as_slice());
         assert_eq!(sk.is_ok(), true);
 
-        let mut sig = vec![0u8; Signature::BYTES];
         let sk = sk.unwrap();
-        let rc = sk.sign(&plain, &mut sig.as_mut());
+        let rc = sk.sign(&plain);
         assert_eq!(rc.is_ok(), true);
-        assert_eq!(rc.unwrap(), Signature::BYTES);
+        assert_eq!(rc.unwrap().len(), Signature::BYTES);
     }
 
     #[test]
     fn test_sk_sign_into() {
         let plain = create_random_bytes(256);
-        let bytes = create_random_bytes(PrivateKey::BYTES);
+        let bytes = KeyPair::random().private_key().as_bytes().to_vec();
         let sk = PrivateKey::try_from(bytes.as_slice());
         assert_eq!(sk.is_ok(), true);
 
@@ -132,29 +117,15 @@ mod tests {
         - try_from(&[u8])
         - size()
         - as_bytes()
-        - clear()
-        - verify(data, signature) -> Result<()>
+        - verify(data, signature) -> bool
     */
     #[test]
     fn test_pk_tryfrom_bytes() {
         let bytes = create_random_bytes(PublicKey::BYTES);
-        let pk = PublicKey::try_from(bytes.as_ref());
+        let pk = PublicKey::try_from(bytes.as_slice());
         assert_eq!(pk.is_ok(), true);
         assert_eq!(pk.as_ref().unwrap().size(), PublicKey::BYTES);
         assert_eq!(pk.as_ref().unwrap().as_bytes(), bytes);
-    }
-
-    #[test]
-    fn test_pk_clear() {
-        let bytes = create_random_bytes(PublicKey::BYTES);
-        let pk = PublicKey::try_from(bytes.as_slice());
-        assert_eq!(pk.is_ok(), true);
-        let zero_bytes = vec![0u8; PublicKey::BYTES];
-
-        let mut pk = pk.unwrap();
-        pk.clear();
-        assert_eq!(pk.size(), PublicKey::BYTES);
-        assert_eq!(pk.as_bytes(), zero_bytes);
     }
 
     #[test]
@@ -168,8 +139,7 @@ mod tests {
         let sig = rc.unwrap();
         assert_eq!(sig.len(), Signature::BYTES);
 
-        let rc = kp.public_key().verify(&plain, &sig);
-        assert_eq!(rc.is_ok(), true);
+        assert!(kp.public_key().verify(&plain, &sig));
     }
 
     #[test]
@@ -183,8 +153,7 @@ mod tests {
         let sig = rc.unwrap();
         assert_eq!(sig.len(), Signature::BYTES);
 
-        let rc = kp.public_key().verify(&plain, &sig);
-        assert_eq!(rc.is_ok(), true);
+        assert!(kp.public_key().verify(&plain, &sig));
     }
 
     #[test]
@@ -192,7 +161,7 @@ mod tests {
         let kp = KeyPair::new();
         let id: Id = kp.public_key().into();
         let pk = id.to_signature_key();
-        assert_eq!(kp.to_public_key(), pk);
+        assert_eq!(kp.into_public_key(), pk);
     }
 
     /*
@@ -204,32 +173,32 @@ mod tests {
     - random()
     - try_from_seed(&[u8])
     - private_key()
-    - to_private_key()
+    - into_private_key()
     - public_key()
-    - to_pubic_key()
-    - clear()
+    - into_public_key()
+    - into_keys()
     */
 
     #[test]
     fn test_keypair_tryfrom_bytes() {
-        let bytes = create_random_bytes(PrivateKey::BYTES);
+        let bytes = KeyPair::random().private_key().as_bytes().to_vec();
         let sk = PrivateKey::try_from(bytes.as_slice());
         assert_eq!(sk.is_ok(), true);
 
         let kp = KeyPair::try_from(sk.unwrap().as_bytes());
         assert_eq!(kp.is_ok(), true);
         let kp = kp.unwrap();
-        assert_eq!(kp.private_key().clone(), kp.to_private_key());
-        assert_eq!(kp.public_key().clone(), kp.to_public_key());
+        assert_eq!(kp.private_key().clone(), kp.clone().into_private_key());
+        assert_eq!(kp.public_key().clone(), kp.into_public_key());
     }
 
     #[test]
     fn test_keypair_tryfrom_sk1() {
-        let bytes = create_random_bytes(PrivateKey::BYTES);
+        let bytes = KeyPair::random().private_key().as_bytes().to_vec();
         let sk = PrivateKey::try_from(bytes.as_slice());
         let kp = KeyPair::from(sk.unwrap());
-        assert_eq!(kp.private_key().clone(), kp.to_private_key());
-        assert_eq!(kp.public_key().clone(), kp.to_public_key());
+        assert_eq!(kp.private_key().clone(), kp.clone().into_private_key());
+        assert_eq!(kp.public_key().clone(), kp.into_public_key());
     }
 
     #[test]
@@ -243,21 +212,21 @@ mod tests {
         assert_eq!(sk.size(), PrivateKey::BYTES);
         assert_eq!(sk.as_bytes().len(), PrivateKey::BYTES);
         assert_eq!(sk.as_bytes(), kp.private_key().as_bytes());
-        assert_eq!(sk.as_bytes(), kp.to_private_key().as_bytes());
+        assert_eq!(sk.as_bytes(), kp.into_private_key().as_bytes());
     }
 
     #[test]
     fn test_keypair_new() {
         let kp = KeyPair::new();
-        assert_eq!(kp.private_key().clone(), kp.to_private_key());
-        assert_eq!(kp.public_key().clone(), kp.to_public_key());
+        assert_eq!(kp.private_key().clone(), kp.clone().into_private_key());
+        assert_eq!(kp.public_key().clone(), kp.into_public_key());
     }
 
     #[test]
     fn test_keypair_random() {
         let kp = KeyPair::random();
-        assert_eq!(kp.private_key().clone(), kp.to_private_key());
-        assert_eq!(kp.public_key().clone(), kp.to_public_key());
+        assert_eq!(kp.private_key().clone(), kp.clone().into_private_key());
+        assert_eq!(kp.public_key().clone(), kp.into_public_key());
     }
 
     #[test]
@@ -266,62 +235,51 @@ mod tests {
         let kp = KeyPair::try_from_seed(bytes.as_slice());
         assert_eq!(kp.is_ok(), true);
         let kp = kp.unwrap();
-        assert_eq!(kp.private_key().clone(), kp.to_private_key());
-        assert_eq!(kp.public_key().clone(), kp.to_public_key());
-    }
-
-    #[test]
-    fn test_keypair_clear() {
-        let mut kp = KeyPair::random();
-        let zero_bytes = vec![0u8; 256];
-
-        kp.clear();
-        assert_eq!(*kp.public_key().as_bytes(), zero_bytes[..PublicKey::BYTES]);
-        assert_eq!(
-            *kp.private_key().as_bytes(),
-            zero_bytes[..PrivateKey::BYTES]
-        );
+        assert_eq!(kp.private_key().clone(), kp.clone().into_private_key());
+        assert_eq!(kp.public_key().clone(), kp.into_public_key());
     }
 
     /*
     * Signature APIs (as the Java SDK's Signature)
     - BYTES
-    - sign(message, sig, sk) -> Result<usize>
+    - sign(message, sk) -> Result<[u8; Signature::BYTES]>
     - sign_into(message, sk) -> Result<Vec<u8>>
-    - verify(message, sig, pk) -> Result<bool>
+    - verify(message, sig, pk) -> bool
     */
     #[test]
     fn test_signature() {
         let kp = KeyPair::random();
         let data = create_random_bytes(224);
 
-        let mut sig_data = vec![0u8; Signature::BYTES];
-        let rc = Signature::sign(&data, sig_data.as_mut_slice(), kp.private_key());
+        let rc = Signature::sign(&data, kp.private_key());
         assert_eq!(rc.is_ok(), true);
-        assert_eq!(rc.unwrap(), Signature::BYTES);
-        assert_eq!(Signature::sign_into(&data, kp.private_key()).unwrap(), sig_data);
+        let sig_data = rc.unwrap();
+        assert_eq!(sig_data.len(), Signature::BYTES);
+        assert_eq!(
+            Signature::sign_into(&data, kp.private_key()).unwrap().as_slice(),
+            sig_data.as_slice()
+        );
 
-        assert_eq!(Signature::verify(&data, &sig_data, kp.public_key()).unwrap(), true);
-        assert_eq!(Signature::verify(&data[1..], &sig_data, kp.public_key()).unwrap(), false);
+        assert!(Signature::verify(&data, &sig_data, kp.public_key()));
+        assert!(!Signature::verify(&data[1..], &sig_data, kp.public_key()));
     }
 
     /**
      Glogal APIs.
-    - sign(data, sig, sk) -> Result<usize>
+    - sign(data, sk) -> Result<[u8; Signature::BYTES]>
     - sign_into(data, sk) -> Result<Vec<u8>>
-    - verify(data, sig, pk) -> Result<()>
+    - verify(data, sig, pk) -> bool
     */
     #[test]
     fn test_signature_sign() {
         let kp = KeyPair::random();
         let data = create_random_bytes(256);
-        let mut sig = vec![0u8; Signature::BYTES];
-        let rc = signature::sign(&data, sig.as_mut(), kp.private_key());
+        let rc = signature::sign(&data, kp.private_key());
         assert_eq!(rc.is_ok(), true);
-        assert_eq!(rc.unwrap(), sig.len());
+        let sig = rc.unwrap();
+        assert_eq!(sig.len(), Signature::BYTES);
 
-        let rc = signature::verify(&data, &sig, kp.public_key());
-        assert_eq!(rc.is_ok(), true);
+        assert!(signature::verify(&data, &sig, kp.public_key()));
     }
 
     #[test]
@@ -334,7 +292,6 @@ mod tests {
         let sig = rc.unwrap();
         assert_eq!(sig.len(), Signature::BYTES);
 
-        let rc = signature::verify(&data, &sig, kp.public_key());
-        assert_eq!(rc.is_ok(), true);
+        assert!(signature::verify(&data, &sig, kp.public_key()));
     }
 }

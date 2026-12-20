@@ -170,9 +170,7 @@ impl Vouch {
             &self.to_sign_data(),
             &self.signature[..],
             &self.holder.to_signature_key(),
-        )
-        .unwrap_or(false)
-            && self.credentials.iter().all(Credential::is_genuine)
+        ) && self.credentials.iter().all(Credential::is_genuine)
     }
 
     pub fn validate(&self) -> Result<()> {

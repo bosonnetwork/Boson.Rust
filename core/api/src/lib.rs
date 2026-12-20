@@ -32,7 +32,7 @@ pub mod peer_info;
 pub mod value;
 pub mod version;
 
-pub use boson_crypto::{cryptobox, key_derivation, random, signature};
+pub use boson_crypto::{cryptobox, hash, key_derivation, random, signature};
 
 pub use crate::{
     cryptobox::CryptoBox,

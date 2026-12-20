@@ -444,7 +444,7 @@ impl PeerInfo {
             );
 
             let pk = nodeid.to_signature_key();
-            if !signature::verify(&digest, node_sig, &pk).unwrap_or(false) {
+            if !signature::verify(&digest, node_sig, &pk) {
                 return false;
             }
         } else {
@@ -462,7 +462,6 @@ impl PeerInfo {
         );
 
         signature::verify(&digest, &self.sig, &self.pk.to_signature_key())
-            .unwrap_or(false)
     }
 
     fn digest(

@@ -18,14 +18,25 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
+//! Public-key (Curve25519) authenticated encryption, mirroring the Java SDK's `CryptoBox`.
+//!
+//! A [`CryptoBox`] instance holds a precomputed shared key (`crypto_box_beforenm`) for a
+//! sender/receiver pair; its [`encrypt`](CryptoBox::encrypt) and [`decrypt`](CryptoBox::decrypt)
+//! methods perform per-message `afternm` operations. One-shot [`encrypt`] / [`decrypt`] and
+//! anonymous sealed-box [`encrypt_sealed`] / [`decrypt_sealed`] helpers are also provided.
+
+use std::{
+    fmt,
+    hash::{Hash, Hasher},
+};
+
 use libsodium_rs::{
     crypto_box as cbox,
+    crypto_hash::sha512,
     crypto_scalarmult::curve25519,
-    crypto_sign as sign,
     utils,
 };
 use static_assertions::const_assert;
-use std::fmt;
 
 use crate::{
     errors::{ArgumentError, CryptoError},
@@ -40,27 +51,65 @@ const_assert!(CryptoBox::SYMMETRIC_KEY_BYTES == cbox::BEFORENMBYTES);
 const_assert!(CryptoBox::MAC_BYTES == cbox::MACBYTES);
 const_assert!(CryptoBox::SEAL_BYTES == cbox::SEALBYTES);
 
-#[derive(Clone, PartialEq, Eq)]
-pub struct PrivateKey([u8; Self::BYTES]);
+/// A Curve25519 (`crypto_box`) private key (32 bytes).
+///
+/// The inner [`libsodium_rs::crypto_box::SecretKey`] zeroes key material automatically on `Drop`.
+#[derive(Clone)]
+pub struct PrivateKey(cbox::SecretKey);
+
+impl PartialEq for PrivateKey {
+    fn eq(&self, other: &Self) -> bool {
+        crate::constant_time_eq(self.0.as_bytes(), other.0.as_bytes())
+    }
+}
+
+impl Eq for PrivateKey {}
 
 impl PrivateKey {
+    /// Length in bytes of a Curve25519 private key.
     pub const BYTES: usize = 32;
 
+    fn from_secret_bytes(bytes: &mut [u8; Self::BYTES]) -> Self {
+        let key = cbox::SecretKey::from_bytes(bytes)
+            .expect("32-byte array matches crypto_box::SECRETKEYBYTES");
+        crate::memzero(bytes);
+        Self(key)
+    }
+
+    /// Derives a Curve25519 private key from a 32-byte seed (`crypto_box_seed_keypair`).
+    ///
+    /// # Errors
+    ///
+    /// Returns an `ArgumentError` if `seed` is not [`KeyPair::SEED_BYTES`] bytes long.
+    pub fn from_seed(seed: &[u8]) -> Result<Self> {
+        if seed.len() != KeyPair::SEED_BYTES {
+            return Err(ArgumentError::new(format!(
+                "Invalid seed size {}, should be {}",
+                seed.len(),
+                KeyPair::SEED_BYTES
+            )));
+        }
+
+        // Matches libsodium crypto_box_seed_keypair and Java BouncyCastleCryptoProvider:
+        // secret key = SHA-512(seed)[0..32], avoiding an unused scalarmult_base.
+        crate::ensure_init();
+        let mut digest = sha512::hash(seed);
+        let key = cbox::SecretKey::from_bytes(&digest[..Self::BYTES])
+            .expect("SHA-512 digest prefix matches crypto_box::SECRETKEYBYTES");
+        crate::memzero(&mut digest);
+        Ok(Self(key))
+    }
+
+    /// Returns the length in bytes of this private key ([`Self::BYTES`]).
+    #[must_use]
     pub const fn size(&self) -> usize {
         Self::BYTES
     }
 
-    pub const fn as_bytes(&self) -> &[u8] {
-        self.0.as_slice()
-    }
-
-    pub fn clear(&mut self) {
-        crate::memzero(&mut self.0);
-    }
-
-    /// This key as a libsodium-rs key.
-    fn raw(&self) -> cbox::SecretKey {
-        cbox::SecretKey::from(self.0)
+    /// Returns the raw bytes of this private key.
+    #[must_use]
+    pub fn as_bytes(&self) -> &[u8] {
+        self.0.as_bytes().as_slice()
     }
 }
 
@@ -74,28 +123,23 @@ impl TryFrom<&[u8]> for PrivateKey {
                 Self::BYTES
             )));
         }
-        Ok(Self(bytes.try_into().unwrap()))
+        let key = cbox::SecretKey::from_bytes(bytes)
+            .expect("validated slice matches crypto_box::SECRETKEYBYTES");
+        Ok(Self(key))
     }
 }
 
 impl TryFrom<&signature::PrivateKey> for PrivateKey {
     type Error = Error;
     fn try_from(sk: &signature::PrivateKey) -> Result<Self> {
-        sign::ed25519_sk_to_curve25519(&sk.raw())
-            .map(Self)
-            .map_err(|_| CryptoError::new("converts Ed25519 key to x25519 key failed.").into())
-    }
-}
-
-impl Drop for PrivateKey {
-    fn drop(&mut self) {
-        self.clear();
+        let mut bytes = sk.to_curve25519()?;
+        Ok(Self::from_secret_bytes(&mut bytes))
     }
 }
 
 impl AsRef<[u8]> for PrivateKey {
     fn as_ref(&self) -> &[u8] {
-        self.0.as_slice()
+        self.as_bytes()
     }
 }
 
@@ -112,166 +156,191 @@ impl fmt::Debug for PrivateKey {
     }
 }
 
+/// A Curve25519 (`crypto_box`) public key (32 bytes).
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct PublicKey(pub(crate) [u8; Self::BYTES]);
+pub struct PublicKey(cbox::PublicKey);
+
+impl Hash for PublicKey {
+    fn hash<H: Hasher>(&self, state: &mut H) {
+        self.0.as_bytes().hash(state);
+    }
+}
 
 impl PublicKey {
+    /// Length in bytes of a Curve25519 public key.
     pub const BYTES: usize = 32;
 
+    /// Returns the length in bytes of this public key ([`Self::BYTES`]).
+    #[must_use]
     pub const fn size(&self) -> usize {
         Self::BYTES
     }
 
-    pub const fn as_bytes(&self) -> &[u8] {
-        self.0.as_slice()
-    }
-
-    pub fn clear(&mut self) {
-        crate::memzero(&mut self.0);
-    }
-
-    /// This key as a libsodium-rs key.
-    fn raw(&self) -> cbox::PublicKey {
-        cbox::PublicKey::from(self.0)
+    /// Returns the raw bytes of this public key.
+    #[must_use]
+    pub fn as_bytes(&self) -> &[u8] {
+        self.0.as_bytes().as_slice()
     }
 }
 
 impl TryFrom<&[u8]> for PublicKey {
     type Error = Error;
     fn try_from(bytes: &[u8]) -> Result<Self> {
-        if bytes.len() != Self::BYTES {
-            return Err(ArgumentError::new(format!(
+        let bytes: [u8; Self::BYTES] = bytes.try_into().map_err(|_| {
+            ArgumentError::new(format!(
                 "Incorrect public key size {}, expected {}",
                 bytes.len(),
                 Self::BYTES
-            )));
-        }
-        Ok(Self(bytes.try_into().unwrap()))
+            ))
+        })?;
+        Ok(Self(cbox::PublicKey::from_bytes_exact(bytes)))
     }
 }
 
 impl TryFrom<&signature::PublicKey> for PublicKey {
     type Error = Error;
     fn try_from(pk: &signature::PublicKey) -> Result<Self> {
-        sign::ed25519_pk_to_curve25519(&pk.raw())
-            .map(Self)
-            .map_err(|_| CryptoError::new("converts Ed25519 key to x25519 key failed.").into())
-    }
-}
-
-impl Drop for PublicKey {
-    fn drop(&mut self) {
-        self.clear();
+        pk.to_curve25519()
+            .map(|bytes| Self(cbox::PublicKey::from_bytes_exact(bytes)))
     }
 }
 
 impl AsRef<[u8]> for PublicKey {
     fn as_ref(&self) -> &[u8] {
-        self.0.as_slice()
+        self.as_bytes()
     }
 }
 
 impl fmt::Display for PublicKey {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "{}", hex::encode(self.0))?;
-        Ok(())
+        write!(f, "0x{}", hex::encode(self.as_bytes()))
     }
 }
 
+/// A 24-byte `crypto_box` nonce.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Nonce([u8; Self::BYTES]);
+pub struct Nonce(cbox::Nonce);
+
+impl Hash for Nonce {
+    fn hash<H: Hasher>(&self, state: &mut H) {
+        self.0.as_bytes().hash(state);
+    }
+}
 
 impl Nonce {
+    /// Length in bytes of a `crypto_box` nonce.
     pub const BYTES: usize = 24;
 
+    /// Generates a cryptographically secure random nonce.
+    #[must_use]
     pub fn random() -> Self {
-        Nonce(crate::random_array::<{ Self::BYTES }>())
+        crate::ensure_init();
+        Nonce(cbox::Nonce::generate())
     }
 
+    /// Generates a cryptographically secure random nonce (alias for [`Self::random`]).
+    #[must_use]
     pub fn generate() -> Self {
         Self::random()
     }
 
-    pub fn increment(&mut self) -> &Self {
-        // sodium_increment: little-endian, despite the wrapper's name.
-        utils::increment_le(&mut self.0);
+    /// Creates an all-zero nonce, matching the Java SDK's `CryptoBox.Nonce.zero()`.
+    #[must_use]
+    pub const fn zero() -> Self {
+        Self(cbox::Nonce::from_bytes_exact([0u8; Self::BYTES]))
+    }
+
+    /// Increments this nonce in place as a little-endian integer (`sodium_increment`).
+    pub fn increment(&mut self) -> &mut Self {
+        crate::ensure_init();
+        utils::increment_le(self.0.as_bytes_mut());
         self
     }
 
+    /// Returns a new nonce incremented by one as a little-endian integer, without mutating `self`
+    /// (matching the Java SDK's immutable `CryptoBox.Nonce.increment()`).
+    #[must_use]
+    pub fn next(&self) -> Self {
+        let mut next = self.clone();
+        next.increment();
+        next
+    }
+
+    /// Returns the length in bytes of this nonce ([`Self::BYTES`]).
+    #[must_use]
     pub const fn size(&self) -> usize {
         Self::BYTES
     }
 
-    pub const fn as_bytes(&self) -> &[u8] {
-        self.0.as_slice()
-    }
-
-    pub fn clear(&mut self) {
-        crate::memzero(&mut self.0)
-    }
-
-    /// This nonce as a libsodium-rs nonce.
-    fn raw(&self) -> cbox::Nonce {
-        cbox::Nonce::from_bytes_exact(self.0)
+    /// Returns the raw bytes of this nonce.
+    #[must_use]
+    pub fn as_bytes(&self) -> &[u8] {
+        self.0.as_bytes().as_slice()
     }
 }
 
 impl TryFrom<&[u8]> for Nonce {
     type Error = Error;
     fn try_from(bytes: &[u8]) -> Result<Self> {
-        if bytes.len() != Self::BYTES {
-            return Err(ArgumentError::new(format!(
-                "Incorrect nonce key size {}, expected {}",
+        let bytes: [u8; Self::BYTES] = bytes.try_into().map_err(|_| {
+            ArgumentError::new(format!(
+                "Incorrect nonce size {}, expected {}",
                 bytes.len(),
                 Self::BYTES
-            )));
-        }
-        Ok(Self(bytes.try_into().unwrap()))
-    }
-}
-
-impl Drop for Nonce {
-    fn drop(&mut self) {
-        self.clear();
+            ))
+        })?;
+        Ok(Self(cbox::Nonce::from_bytes_exact(bytes)))
     }
 }
 
 impl AsRef<[u8]> for Nonce {
     fn as_ref(&self) -> &[u8] {
-        self.0.as_slice()
+        self.as_bytes()
     }
 }
 
-impl std::fmt::Display for Nonce {
+impl fmt::Display for Nonce {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "{}", hex::encode(self.0))?;
-        Ok(())
+        write!(f, "0x{}", hex::encode(self.as_bytes()))
     }
 }
 
-#[derive(Debug, Clone)]
+/// A Curve25519 (`crypto_box`) key pair.
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct KeyPair(PrivateKey, PublicKey);
 
 impl KeyPair {
+    /// Length in bytes of a Curve25519 seed.
     pub const SEED_BYTES: usize = 32;
 
+    /// Generates a new random Curve25519 key pair.
+    // `Default` is intentionally omitted so key generation never happens implicitly via CSPRNG.
+    #[allow(clippy::new_without_default)]
+    #[must_use]
     pub fn new() -> Self {
+        Self::random()
+    }
+
+    /// Generates a new random Curve25519 key pair using libsodium's CSPRNG.
+    #[must_use]
+    pub fn random() -> Self {
         crate::ensure_init();
         let (pk, sk) = cbox::KeyPair::generate().into_tuple();
-        Self(PrivateKey(sk.into()), PublicKey(pk.into()))
+        Self(PrivateKey(sk), PublicKey(pk))
     }
 
-    pub fn random() -> Self {
-        let mut seed = crate::random_array::<{ Self::SEED_BYTES }>();
-        let keypair = Self::try_from_seed(&seed).expect("X25519 key generation never fails");
-        crate::memzero(&mut seed);
-        keypair
-    }
-
+    /// Generates a new random Curve25519 key pair (alias for [`Self::random`]).
+    #[must_use]
     pub fn generate() -> Self {
         Self::random()
     }
 
+    /// Deterministically derives a Curve25519 key pair from a 32-byte `seed`.
+    ///
+    /// # Errors
+    ///
+    /// Returns an `ArgumentError` if `seed` is not [`Self::SEED_BYTES`] bytes long, or a
+    /// `CryptoError` if key generation fails.
     pub fn try_from_seed(seed: &[u8]) -> Result<Self> {
         if seed.len() != KeyPair::SEED_BYTES {
             return Err(ArgumentError::new(format!(
@@ -281,54 +350,64 @@ impl KeyPair {
             )));
         }
 
+        crate::ensure_init();
         let (pk, sk) = cbox::KeyPair::from_seed(seed)
             .map_err(|e| CryptoError::new(format!("X25519 key generation failed: {e}")))?
             .into_tuple();
-        Ok(Self(PrivateKey(sk.into()), PublicKey(pk.into())))
+        Ok(Self(PrivateKey(sk), PublicKey(pk)))
     }
 
+    /// Returns a reference to the private key.
+    #[must_use]
     pub const fn private_key(&self) -> &PrivateKey {
         &self.0
     }
 
-    pub fn to_private_key(&self) -> PrivateKey {
-        self.0.clone()
+    /// Consumes this key pair and returns its private key without cloning.
+    #[must_use]
+    pub fn into_private_key(self) -> PrivateKey {
+        self.0
     }
 
+    /// Returns a reference to the public key.
+    #[must_use]
     pub const fn public_key(&self) -> &PublicKey {
         &self.1
     }
 
-    pub fn to_public_key(&self) -> PublicKey {
-        self.1.clone()
+    /// Consumes this key pair and returns its public key without cloning.
+    #[must_use]
+    pub fn into_public_key(self) -> PublicKey {
+        self.1
     }
 
-    pub fn clear(&mut self) {
-        self.0.clear();
-        self.1.clear();
+    /// Consumes this key pair and returns `(private_key, public_key)` without cloning.
+    #[must_use]
+    pub fn into_keys(self) -> (PrivateKey, PublicKey) {
+        (self.0, self.1)
     }
 }
 
 impl TryFrom<&[u8]> for KeyPair {
     type Error = Error;
     fn try_from(sk: &[u8]) -> Result<Self> {
-        if sk.len() != PrivateKey::BYTES {
-            return Err(ArgumentError::new(format!(
-                "Invalid private key size {}, expected: {}",
-                sk.len(),
-                PrivateKey::BYTES
-            )));
-        }
+        let sk = PrivateKey::try_from(sk)?;
+        Ok(Self::from(sk))
+    }
+}
 
-        Ok(Self::from(&PrivateKey::try_from(sk)?))
+impl From<PrivateKey> for KeyPair {
+    fn from(sk: PrivateKey) -> Self {
+        crate::ensure_init();
+        let pk = curve25519::scalarmult_base(sk.as_bytes())
+            .expect("X25519 public key derivation never fails");
+        KeyPair(sk, PublicKey(cbox::PublicKey::from_bytes_exact(pk)))
     }
 }
 
 impl From<&PrivateKey> for KeyPair {
     fn from(sk: &PrivateKey) -> Self {
-        let pk = curve25519::scalarmult_base(sk.as_bytes())
-            .expect("X25519 public key derivation never fails");
-        KeyPair(sk.clone(), PublicKey(pk))
+        Self::from(sk.clone())
     }
 }
 
@@ -336,13 +415,7 @@ impl From<&signature::KeyPair> for KeyPair {
     fn from(kp: &signature::KeyPair) -> Self {
         let sk = PrivateKey::try_from(kp.private_key())
             .expect("Ed25519 to X25519 key conversion never fails");
-        Self::from(&sk)
-    }
-}
-
-impl Drop for KeyPair {
-    fn drop(&mut self) {
-        self.clear();
+        Self::from(sk)
     }
 }
 
@@ -358,8 +431,12 @@ impl AsRef<PublicKey> for KeyPair {
     }
 }
 
+/// Precomputed shared symmetric key for `crypto_box` (`beforenm` / `afternm`).
+///
+/// The inner [`libsodium_rs::crypto_box::PrecomputedKey`] zeroes key material automatically on
+/// `Drop`.
 #[derive(Clone)]
-pub struct CryptoBox([u8; Self::SYMMETRIC_KEY_BYTES]);
+pub struct CryptoBox(cbox::PrecomputedKey);
 
 impl fmt::Debug for CryptoBox {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -368,92 +445,171 @@ impl fmt::Debug for CryptoBox {
 }
 
 impl CryptoBox {
+    /// Length in bytes of the precomputed shared key.
     pub const SYMMETRIC_KEY_BYTES: usize = 32;
+    /// Length in bytes of the precomputed shared key (Java `CryptoBox.KEY_BYTES` alias).
+    pub const KEY_BYTES: usize = Self::SYMMETRIC_KEY_BYTES;
+    /// Length in bytes of the Poly1305 authentication tag.
     pub const MAC_BYTES: usize = 16;
-    /// The bytes a sealed box adds to the message.
+    /// The bytes a sealed box adds to the message (32-byte ephemeral public key + 16-byte MAC).
     pub const SEAL_BYTES: usize = 48;
 
+    /// Precomputes the shared key for a peer's public key and our own private key
+    /// (`crypto_box_beforenm`), matching Java's `CryptoBox.fromKeys(pk, sk)`.
+    ///
+    /// # Errors
+    ///
+    /// Returns a `CryptoError` if key agreement fails.
+    pub fn from_keys(pk: &PublicKey, sk: &PrivateKey) -> Result<Self> {
+        crate::ensure_init();
+        let key = cbox::beforenm(&pk.0, &sk.0).map_err(|_| {
+            CryptoError::new("Compute symmetric key failed, wrong public key or private key")
+        })?;
+        Ok(Self(key))
+    }
+
+    /// Returns the length in bytes of the precomputed shared key ([`Self::SYMMETRIC_KEY_BYTES`]).
+    #[must_use]
     pub const fn size(&self) -> usize {
         Self::SYMMETRIC_KEY_BYTES
     }
 
-    pub const fn as_bytes(&self) -> &[u8] {
-        self.0.as_slice()
+    /// Returns the raw bytes of the precomputed shared key held by this box, as produced by
+    /// libsodium `crypto_box_beforenm`.
+    ///
+    /// # Security
+    ///
+    /// The returned slice borrows the raw shared secret of the sender/receiver pair (zeroed
+    /// automatically when this `CryptoBox` is dropped). Treat it as sensitive key material: if you
+    /// copy it, wipe the copy once done, and prefer deriving purpose-specific subkeys from it (see
+    /// [`crate::key_derivation`]) over using it directly for anything other than this box's own
+    /// [`Self::encrypt`] / [`Self::decrypt`] operations.
+    #[must_use]
+    pub fn as_bytes(&self) -> &[u8] {
+        self.0.as_bytes().as_slice()
     }
 
-    pub fn clear(&mut self) {
-        crate::memzero(&mut self.0)
-    }
-
+    /// Encrypts `plain` with an explicit `nonce` into `cipher`, returning bytes written.
+    ///
+    /// # Errors
+    ///
+    /// Returns an `ArgumentError` if `cipher` is too small or the length overflows, or a
+    /// `CryptoError` if encryption fails.
     pub fn encrypt(&self, plain: &[u8], cipher: &mut [u8], nonce: &Nonce) -> Result<usize> {
-        let expected_len = plain.len() + CryptoBox::MAC_BYTES;
+        let expected_len = plain
+            .len()
+            .checked_add(CryptoBox::MAC_BYTES)
+            .ok_or_else(|| ArgumentError::new("Plaintext length overflow"))?;
         if cipher.len() < expected_len {
-            return Err(ArgumentError::new(format!(
-                "The input buffer is insufficient."
-            )));
+            return Err(ArgumentError::new("The output buffer is insufficient."));
         }
 
-        let sealed = cbox::seal_afternm(plain, &nonce.raw(), &self.raw())
-            .map_err(|_| CryptoError::new("Data encryption failed"))?;
+        let sealed = self.encrypt_into(plain, nonce)?;
         cipher[..expected_len].copy_from_slice(&sealed);
         Ok(expected_len)
     }
 
+    /// Decrypts `cipher` with an explicit `nonce` into `plain`, returning bytes written.
+    ///
+    /// # Errors
+    ///
+    /// Returns an `ArgumentError` if `plain` is too small, or a `CryptoError` if `cipher` is
+    /// shorter than [`Self::MAC_BYTES`] or authentication fails.
     pub fn decrypt(&self, cipher: &[u8], plain: &mut [u8], nonce: &Nonce) -> Result<usize> {
         let overhead = CryptoBox::MAC_BYTES;
         if cipher.len() < overhead {
-            return Err(ArgumentError::new(format!(
-                "Cipher text length {} is smaller than required overhead {}",
+            return Err(CryptoError::new(format!(
+                "Cipher text length {} is smaller than required overhead {overhead}",
                 cipher.len(),
-                overhead
             )));
         }
         let expected_len = cipher.len() - overhead;
         if plain.len() < expected_len {
-            return Err(ArgumentError::new(format!(
-                "The input buffer is insufficient."
-            )));
+            return Err(ArgumentError::new("The output buffer is insufficient."));
         }
 
-        let opened = cbox::open_afternm(cipher, &nonce.raw(), &self.raw())
-            .map_err(|_| CryptoError::new("Data decryption failed"))?;
+        let mut opened = self.decrypt_into(cipher, nonce)?;
         plain[..expected_len].copy_from_slice(&opened);
+        crate::memzero(&mut opened);
         Ok(expected_len)
     }
 
-    /// Encrypts with an explicit nonce and returns raw ciphertext (no nonce prefix).
+    /// Encrypts with an explicit nonce and returns raw ciphertext (`mac || ciphertext`, no nonce
+    /// prefix).
+    ///
+    /// # Errors
+    ///
+    /// Returns an `ArgumentError` on length overflow, or a `CryptoError` if encryption fails.
     pub fn encrypt_into(&self, plain: &[u8], nonce: &Nonce) -> Result<Vec<u8>> {
-        let mut cipher = vec![0u8; plain.len() + Self::MAC_BYTES];
-        self.encrypt(plain, &mut cipher, nonce).map(|_| cipher)
+        plain
+            .len()
+            .checked_add(CryptoBox::MAC_BYTES)
+            .ok_or_else(|| ArgumentError::new("Plaintext length overflow"))?;
+        crate::ensure_init();
+        cbox::seal_afternm(plain, &nonce.0, &self.0)
+            .map_err(|_| CryptoError::new("Data encryption failed"))
     }
 
-    /// Decrypts raw ciphertext with an explicit nonce.
+    /// Decrypts raw ciphertext (`mac || ciphertext`) with an explicit nonce.
+    ///
+    /// # Errors
+    ///
+    /// Returns a `CryptoError` if `cipher` is shorter than [`Self::MAC_BYTES`] or
+    /// authentication/decryption fails.
     pub fn decrypt_into(&self, cipher: &[u8], nonce: &Nonce) -> Result<Vec<u8>> {
-        let mut plain = vec![0u8; cipher.len().saturating_sub(Self::MAC_BYTES)];
-        self.decrypt(cipher, &mut plain, nonce).map(|_| plain)
+        if cipher.len() < CryptoBox::MAC_BYTES {
+            return Err(CryptoError::new(format!(
+                "Cipher text length {} is smaller than required overhead {}",
+                cipher.len(),
+                CryptoBox::MAC_BYTES
+            )));
+        }
+        crate::ensure_init();
+        cbox::open_afternm(cipher, &nonce.0, &self.0)
+            .map_err(|_| CryptoError::new("Data decryption failed"))
     }
-    
+
     /// Encrypts `message` anonymously for `receiver`, as a sealed box, into `cipher`: only the
     /// receiver can open it, and it does not tell who sent it.
+    ///
+    /// # Errors
+    ///
+    /// Returns an `ArgumentError` if `cipher` is too small or the length overflows, or a
+    /// `CryptoError` if encryption fails.
     pub fn encrypt_sealed(message: &[u8], cipher: &mut [u8], receiver: &PublicKey) -> Result<usize> {
-        let expected_len = message.len() + Self::SEAL_BYTES;
+        let expected_len = message
+            .len()
+            .checked_add(Self::SEAL_BYTES)
+            .ok_or_else(|| ArgumentError::new("Message length overflow"))?;
         if cipher.len() < expected_len {
             return Err(ArgumentError::new("The output buffer is insufficient."));
         }
-        crate::ensure_init();
-        let sealed = cbox::seal_box(message, &receiver.raw())
-            .map_err(|_| CryptoError::new("Sealed-box encryption failed"))?;
+        let sealed = Self::encrypt_sealed_into(message, receiver)?;
         cipher[..expected_len].copy_from_slice(&sealed);
         Ok(expected_len)
     }
 
     /// Encrypts `message` anonymously for `receiver`, as a sealed box.
+    ///
+    /// # Errors
+    ///
+    /// Returns an `ArgumentError` on length overflow, or a `CryptoError` if encryption fails.
     pub fn encrypt_sealed_into(message: &[u8], receiver: &PublicKey) -> Result<Vec<u8>> {
-        let mut cipher = vec![0u8; message.len() + Self::SEAL_BYTES];
-        Self::encrypt_sealed(message, &mut cipher, receiver).map(|_| cipher)
+        message
+            .len()
+            .checked_add(Self::SEAL_BYTES)
+            .ok_or_else(|| ArgumentError::new("Message length overflow"))?;
+        crate::ensure_init();
+        cbox::seal_box(message, &receiver.0)
+            .map_err(|_| CryptoError::new("Sealed-box encryption failed"))
     }
 
     /// Opens a sealed box with the receiver's public and private key, into `plain`.
+    ///
+    /// # Errors
+    ///
+    /// Returns an `ArgumentError` if `plain` is too small, or a `CryptoError` if `cipher` is
+    /// shorter than [`Self::SEAL_BYTES`] or decryption fails.
     pub fn decrypt_sealed(
         cipher: &[u8],
         plain: &mut [u8],
@@ -471,101 +627,185 @@ impl CryptoBox {
         if plain.len() < expected_len {
             return Err(ArgumentError::new("The output buffer is insufficient."));
         }
-        let opened = cbox::open_sealed_box(cipher, &pk.raw(), &sk.raw())
-            .map_err(|_| CryptoError::new("Sealed-box decryption failed"))?;
+        let mut opened = Self::decrypt_sealed_into(cipher, pk, sk)?;
         plain[..expected_len].copy_from_slice(&opened);
+        crate::memzero(&mut opened);
         Ok(expected_len)
     }
 
     /// Opens a sealed box with the receiver's public and private key.
+    ///
+    /// # Errors
+    ///
+    /// Returns a `CryptoError` if `cipher` is shorter than [`Self::SEAL_BYTES`] or
+    /// authentication/decryption fails.
     pub fn decrypt_sealed_into(cipher: &[u8], pk: &PublicKey, sk: &PrivateKey) -> Result<Vec<u8>> {
-        let mut plain = vec![0u8; cipher.len().saturating_sub(Self::SEAL_BYTES)];
-        Self::decrypt_sealed(cipher, &mut plain, pk, sk).map(|_| plain)
-    }
-
-    /// The shared key as a libsodium-rs key.
-    fn raw(&self) -> cbox::PrecomputedKey {
-        cbox::PrecomputedKey::from(self.0)
+        if cipher.len() < Self::SEAL_BYTES {
+            return Err(CryptoError::new(format!(
+                "Sealed box length {} is smaller than the required overhead {}",
+                cipher.len(),
+                Self::SEAL_BYTES
+            )));
+        }
+        crate::ensure_init();
+        cbox::open_sealed_box(cipher, &pk.0, &sk.0)
+            .map_err(|_| CryptoError::new("Sealed-box decryption failed"))
     }
 }
 
 impl TryFrom<(&PublicKey, &PrivateKey)> for CryptoBox {
     type Error = Error;
     fn try_from(kp: (&PublicKey, &PrivateKey)) -> Result<Self> {
-        let key = cbox::beforenm(&kp.0.raw(), &kp.1.raw()).map_err(|_| {
-            CryptoError::new("Compute symmetric key failed, wrong public key or private key")
-        })?;
-        Ok(CryptoBox(key.into()))
-    }
-}
-
-impl Drop for CryptoBox {
-    fn drop(&mut self) {
-        self.clear();
+        Self::from_keys(kp.0, kp.1)
     }
 }
 
 // ---------------------------------------------------------------------------
-// Nonce-supplied variants (the nonce is carried separately by the caller)
+// One-shot and sealed-box free functions
 // ---------------------------------------------------------------------------
-pub fn encrypt(plain: &[u8], cipher: &mut [u8], nonce: &Nonce,
-    pk: &PublicKey, sk: &PrivateKey) -> Result<usize> {
 
-    let expected_len = plain.len() + CryptoBox::MAC_BYTES;
+/// Encrypts `plain` with an explicit `nonce` and key pair into `cipher`, returning bytes written.
+///
+/// # Errors
+///
+/// Returns an `ArgumentError` if `cipher` is too small or the length overflows, or a
+/// `CryptoError` if encryption fails.
+pub fn encrypt(
+    plain: &[u8],
+    cipher: &mut [u8],
+    nonce: &Nonce,
+    pk: &PublicKey,
+    sk: &PrivateKey,
+) -> Result<usize> {
+    let expected_len = plain
+        .len()
+        .checked_add(CryptoBox::MAC_BYTES)
+        .ok_or_else(|| ArgumentError::new("Plaintext length overflow"))?;
     if cipher.len() < expected_len {
-        return Err(ArgumentError::new(format!(
-            "The input buffer is insufficient."
-        )));
+        return Err(ArgumentError::new("The output buffer is insufficient."));
     }
 
-    let sealed = cbox::seal(plain, &nonce.raw(), &pk.raw(), &sk.raw())
-        .map_err(|_| CryptoError::new("Data encryption failed"))?;
+    let sealed = encrypt_into(plain, nonce, pk, sk)?;
     cipher[..expected_len].copy_from_slice(&sealed);
     Ok(expected_len)
 }
 
-pub fn decrypt(cipher: &[u8], plain: &mut [u8], nonce: &Nonce,
-        pk: &PublicKey, sk: &PrivateKey) -> Result<usize> {
-
+/// Decrypts `cipher` with an explicit `nonce` and key pair into `plain`, returning bytes written.
+///
+/// # Errors
+///
+/// Returns an `ArgumentError` if `plain` is too small, or a `CryptoError` if `cipher` is shorter
+/// than [`CryptoBox::MAC_BYTES`] or decryption fails.
+pub fn decrypt(
+    cipher: &[u8],
+    plain: &mut [u8],
+    nonce: &Nonce,
+    pk: &PublicKey,
+    sk: &PrivateKey,
+) -> Result<usize> {
     let overhead = CryptoBox::MAC_BYTES;
     if cipher.len() < overhead {
-        return Err(ArgumentError::new(format!(
-            "Cipher text length {} is smaller than required overhead {}",
+        return Err(CryptoError::new(format!(
+            "Cipher text length {} is smaller than required overhead {overhead}",
             cipher.len(),
-            overhead
         )));
     }
     let expected_len = cipher.len() - overhead;
     if plain.len() < expected_len {
-        return Err(ArgumentError::new(format!(
-            "The input buffer is insufficient."
-        )));
+        return Err(ArgumentError::new("The output buffer is insufficient."));
     }
 
-    let opened = cbox::open(cipher, &nonce.raw(), &pk.raw(), &sk.raw())
-        .map_err(|_| CryptoError::new("Data decryption failed"))?;
+    let mut opened = decrypt_into(cipher, nonce, pk, sk)?;
     plain[..expected_len].copy_from_slice(&opened);
+    crate::memzero(&mut opened);
     Ok(expected_len)
 }
 
-/// Encrypts with an explicit nonce and returns raw ciphertext (no nonce prefix).
+/// Encrypts with an explicit nonce and returns raw ciphertext (`mac || ciphertext`, no nonce
+/// prefix).
+///
+/// # Errors
+///
+/// Returns an `ArgumentError` on length overflow, or a `CryptoError` if encryption fails.
 pub fn encrypt_into(
     plain: &[u8],
     nonce: &Nonce,
     pk: &PublicKey,
     sk: &PrivateKey,
 ) -> Result<Vec<u8>> {
-    let mut cipher = vec![0u8; plain.len() + CryptoBox::MAC_BYTES];
-    encrypt(plain, &mut cipher, nonce, pk, sk).map(|_| cipher)
+    plain
+        .len()
+        .checked_add(CryptoBox::MAC_BYTES)
+        .ok_or_else(|| ArgumentError::new("Plaintext length overflow"))?;
+    crate::ensure_init();
+    cbox::seal(plain, &nonce.0, &pk.0, &sk.0)
+        .map_err(|_| CryptoError::new("Data encryption failed"))
 }
 
-/// Decrypts raw ciphertext with an explicit nonce.
+/// Decrypts raw ciphertext (`mac || ciphertext`) with an explicit nonce.
+///
+/// # Errors
+///
+/// Returns a `CryptoError` if `cipher` is shorter than [`CryptoBox::MAC_BYTES`] or
+/// authentication/decryption fails.
 pub fn decrypt_into(
     cipher: &[u8],
     nonce: &Nonce,
     pk: &PublicKey,
     sk: &PrivateKey,
 ) -> Result<Vec<u8>> {
-    let mut plain = vec![0u8; cipher.len().saturating_sub(CryptoBox::MAC_BYTES)];
-    decrypt(cipher, &mut plain, nonce, pk, sk).map(|_| plain)
+    if cipher.len() < CryptoBox::MAC_BYTES {
+        return Err(CryptoError::new(format!(
+            "Cipher text length {} is smaller than required overhead {}",
+            cipher.len(),
+            CryptoBox::MAC_BYTES
+        )));
+    }
+    crate::ensure_init();
+    cbox::open(cipher, &nonce.0, &pk.0, &sk.0)
+        .map_err(|_| CryptoError::new("Data decryption failed"))
+}
+
+/// Encrypts `message` anonymously for `receiver`, as a sealed box, into `cipher`.
+///
+/// # Errors
+///
+/// Returns an `ArgumentError` if `cipher` is too small or the length overflows, or a
+/// `CryptoError` if encryption fails.
+pub fn encrypt_sealed(message: &[u8], cipher: &mut [u8], receiver: &PublicKey) -> Result<usize> {
+    CryptoBox::encrypt_sealed(message, cipher, receiver)
+}
+
+/// Encrypts `message` anonymously for `receiver`, as a sealed box.
+///
+/// # Errors
+///
+/// Returns an `ArgumentError` on length overflow, or a `CryptoError` if encryption fails.
+pub fn encrypt_sealed_into(message: &[u8], receiver: &PublicKey) -> Result<Vec<u8>> {
+    CryptoBox::encrypt_sealed_into(message, receiver)
+}
+
+/// Opens a sealed box with the receiver's public and private key, into `plain`.
+///
+/// # Errors
+///
+/// Returns an `ArgumentError` if `plain` is too small, or a `CryptoError` if `cipher` is shorter
+/// than [`CryptoBox::SEAL_BYTES`] or decryption fails.
+pub fn decrypt_sealed(
+    cipher: &[u8],
+    plain: &mut [u8],
+    pk: &PublicKey,
+    sk: &PrivateKey,
+) -> Result<usize> {
+    CryptoBox::decrypt_sealed(cipher, plain, pk, sk)
+}
+
+/// Opens a sealed box with the receiver's public and private key.
+///
+/// # Errors
+///
+/// Returns a `CryptoError` if `cipher` is shorter than [`CryptoBox::SEAL_BYTES`] or
+/// authentication/decryption fails.
+pub fn decrypt_sealed_into(cipher: &[u8], pk: &PublicKey, sk: &PrivateKey) -> Result<Vec<u8>> {
+    CryptoBox::decrypt_sealed_into(cipher, pk, sk)
 }

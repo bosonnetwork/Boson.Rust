@@ -70,11 +70,11 @@ fn context_pair() -> (CryptoContext, CryptoContext) {
     let server = cryptobox::KeyPair::random();
     let client_ctx = CryptoContext::new(
         Id::random(),
-        cryptobox::CryptoBox::try_from((&server.to_public_key(), client.private_key())).unwrap(),
+        cryptobox::CryptoBox::try_from((server.public_key(), client.private_key())).unwrap(),
     );
     let server_ctx = CryptoContext::new(
         Id::random(),
-        cryptobox::CryptoBox::try_from((&client.to_public_key(), server.private_key())).unwrap(),
+        cryptobox::CryptoBox::try_from((client.public_key(), server.private_key())).unwrap(),
     );
     (client_ctx, server_ctx)
 }

@@ -20,7 +20,6 @@
 
 use reqwest::{self, Method, StatusCode};
 use serde_json::{json, Value};
-use std::error::Error as StdError;
 use std::path::Path;
 use std::sync::{
     atomic::{AtomicBool, Ordering},
@@ -30,7 +29,7 @@ use url::Url;
 
 use boson_api::{
     cryptobox,
-    errors::{IOError, MalformedError, NetworkError, Result, StateError},
+    errors::{Error, IOError, MalformedError, NetworkError, Result, StateError},
     signature, Id,
 };
 use boson_crypto::pow::registration::{self, Proof};
@@ -1616,7 +1615,7 @@ fn parse_error_message(text: &str) -> String {
     trimmed.to_owned()
 }
 
-fn response_error(status: u16, message: String) -> Box<dyn StdError> {
+fn response_error(status: u16, message: String) -> Error {
     match status {
         400 => InvalidRequestError::new(message),
         401 => UnauthorizedError::new(message),

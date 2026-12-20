@@ -18,7 +18,10 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
-use crate::random::{random_bytes_secure, secure_bytes, secure_u32, secure_uniform};
+use crate::random::{
+    random_array_secure, random_bytes_secure, secure_array, secure_bytes, secure_fill, secure_u32,
+    secure_uniform,
+};
 
 #[test]
 fn uniform_stays_below_its_bound() {
@@ -37,7 +40,17 @@ fn values_vary() {
     let values: std::collections::HashSet<u32> = (0..64).map(|_| secure_u32()).collect();
     assert!(values.len() > 60);
     assert_ne!(secure_bytes(32), secure_bytes(32));
+    assert_ne!(secure_array::<32>(), secure_array::<32>());
+
+    let mut filled = [0u8; 32];
+    secure_fill(&mut filled);
+    assert_ne!(filled, [0u8; 32]);
+
+    let mut arr = [0u8; 32];
+    random_array_secure(&mut arr);
+    assert_ne!(arr, [0u8; 32]);
 
     let mut empty = [0u8; 0];
+    secure_fill(&mut empty);
     random_bytes_secure(&mut empty);
 }

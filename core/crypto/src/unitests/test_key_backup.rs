@@ -98,6 +98,27 @@ fn row_number_is_dropped_only_where_the_rows_put_one() {
 }
 
 #[test]
+fn non_canonical_row_number_tokens_are_not_stripped() {
+    let f = fixture();
+    for bad_token in ["01", "001", "+1"] {
+        let mut words = key_backup::groups(&f.base58);
+        words.insert(0, bad_token.to_string());
+        assert!(
+            key_backup::parse(&words.join(" ")).is_err(),
+            "token {bad_token:?} must not be stripped as row number 1"
+        );
+    }
+    for bad_token in ["06", "+6"] {
+        let mut words = key_backup::groups(&f.base58);
+        words.insert(5, bad_token.to_string());
+        assert!(
+            key_backup::parse(&words.join(" ")).is_err(),
+            "token {bad_token:?} must not be stripped as row number 6"
+        );
+    }
+}
+
+#[test]
 fn bare_key_reads_in_base58_and_in_hex() {
     let f = fixture();
     let key = f.keypair.private_key();
@@ -164,8 +185,8 @@ fn right_groups_verify_spaces_ignored_case_kept() {
 fn groups_are_numbered_from_one_as_the_rows_show_them() {
     let f = fixture();
     let c = Challenge::new(3, 15);
-    assert_eq!(c.number(c.first()), 4);
-    assert_eq!(c.number(c.second()), 16);
+    assert_eq!(Challenge::number(c.first()), 4);
+    assert_eq!(Challenge::number(c.second()), 16);
     assert_eq!(key_backup::groups(&f.base58)[5], key_backup::rows(&f.base58)[1].groups()[0]);
     assert_eq!(Challenge::new(3, 15), c);
 }

@@ -23,7 +23,7 @@ use serde::Deserialize;
 use serde::de::DeserializeOwned;
 use serde_cbor::Value as CborValue;
 
-use boson_api::{Id, Result};
+use boson_api::{Error, Id, Result};
 use crate::errors::EncodingError;
 use crate::internal::{
     ChannelInfo,
@@ -179,7 +179,7 @@ struct RawResponse {
 }
 
 impl TryFrom<RawResponse> for RpcResponse {
-    type Error = Box<dyn std::error::Error>;
+    type Error = Error;
 
     fn try_from(raw: RawResponse) -> StdResult<Self, Self::Error> {
         if raw.id < 0 {

@@ -232,7 +232,7 @@ mod tests {
     #[test]
     fn test_try_from_signature_publickey() {
         let kp = signature::KeyPair::random();
-        let sig_pk = kp.to_public_key();
+        let sig_pk = kp.public_key().clone();
         let enc_pk: cryptobox::PublicKey = kp.public_key().try_into().unwrap();
 
         let id = Id::from(&sig_pk);

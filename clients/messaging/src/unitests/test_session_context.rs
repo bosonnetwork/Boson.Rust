@@ -78,7 +78,7 @@ fn signs_data() {
         assert!(!context
             .verify(b"message", &user.sign_into(b"message").unwrap())
             .unwrap());
-        assert!(context.verify(b"message", &[0; 1]).is_err());
+        assert!(!context.verify(b"message", &[0; 1]).unwrap());
     }
 }
 

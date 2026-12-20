@@ -475,7 +475,7 @@ impl ProxySession {
         let connected = self.connected.get();
         if !connected {
             let kp = cryptobox::KeyPair::random();
-            let pk = kp.to_public_key();
+            let pk = kp.public_key().clone();
             *self.client_session_keypair.borrow_mut() = Some(kp);
 
             let user_id = self.user_id().clone();
@@ -493,7 +493,7 @@ impl ProxySession {
                 return None;
             };
 
-            let session_pk = kp.to_public_key();
+            let session_pk = kp.public_key().clone();
             task::spawn_local(async move {
                 let _ = connection
                     .send_attach(device_id, session_pk, device_sig)

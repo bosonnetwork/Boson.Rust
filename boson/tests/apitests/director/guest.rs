@@ -330,29 +330,23 @@ async fn guest_recovery_and_enrollment_flows() {
         expected_user_message.extend_from_slice(request_id.as_bytes());
         expected_user_message.extend_from_slice(expected_user_id.as_bytes());
         expected_user_message.extend_from_slice(&nonce);
-        assert!(server_user_key
-            .public_key()
-            .verify(
-                &expected_user_message,
-                &base64::engine::general_purpose::URL_SAFE_NO_PAD
-                    .decode(body["userSig"].as_str().unwrap())
-                    .unwrap(),
-            )
-            .unwrap());
+        assert!(server_user_key.public_key().verify(
+            &expected_user_message,
+            &base64::engine::general_purpose::URL_SAFE_NO_PAD
+                .decode(body["userSig"].as_str().unwrap())
+                .unwrap(),
+        ));
         let mut expected_device_message = b"boson:sig:1:enroll-claim".to_vec();
         expected_device_message.extend_from_slice(node_id.as_bytes());
         expected_device_message.extend_from_slice(request_id.as_bytes());
         expected_device_message.extend_from_slice(expected_device_id.as_bytes());
         expected_device_message.extend_from_slice(&nonce);
-        assert!(server_device_key
-            .public_key()
-            .verify(
-                &expected_device_message,
-                &base64::engine::general_purpose::URL_SAFE_NO_PAD
-                    .decode(body["deviceSig"].as_str().unwrap())
-                    .unwrap(),
-            )
-            .unwrap());
+        assert!(server_device_key.public_key().verify(
+            &expected_device_message,
+            &base64::engine::general_purpose::URL_SAFE_NO_PAD
+                .decode(body["deviceSig"].as_str().unwrap())
+                .unwrap(),
+        ));
         respond(
             &mut stream,
             "201 Created",

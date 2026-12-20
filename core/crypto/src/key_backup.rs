@@ -28,7 +28,7 @@
 //!
 //! A private key is never a Boson string: it is shown and scanned as bare Base58.
 
-use std::fmt;
+use std::fmt::{self, Write as _};
 
 use rand::RngExt;
 
@@ -54,11 +54,13 @@ pub struct Row {
 
 impl Row {
     /// The number of the row's first group, 1-based.
-    pub fn number(&self) -> usize {
+    #[must_use]
+    pub const fn number(&self) -> usize {
         self.number
     }
 
     /// The groups of this row.
+    #[must_use]
     pub fn groups(&self) -> &[String] {
         &self.groups
     }
@@ -80,22 +82,27 @@ pub struct Challenge {
 
 impl Challenge {
     /// A challenge for the groups at `first` and `second`, 0-based.
-    pub fn new(first: usize, second: usize) -> Self {
+    #[must_use]
+    pub const fn new(first: usize, second: usize) -> Self {
         Self { first, second }
     }
 
     /// The first group asked for, 0-based.
-    pub fn first(&self) -> usize {
+    #[must_use]
+    pub const fn first(&self) -> usize {
         self.first
     }
 
     /// The second group asked for, 0-based.
-    pub fn second(&self) -> usize {
+    #[must_use]
+    pub const fn second(&self) -> usize {
         self.second
     }
 
-    /// The number the user sees for a group ("Group 7"), as the rows of the key count them.
-    pub fn number(&self, group: usize) -> usize {
+    /// The 1-based number the user sees for a 0-based `group` ("Group 7"), as the rows of the key
+    /// count them.
+    #[must_use]
+    pub const fn number(group: usize) -> usize {
         group + 1
     }
 }
@@ -113,8 +120,23 @@ pub fn encode(private_key: &signature::PrivateKey) -> String {
 
 /// The key split into groups of [`GROUP_SIZE`] characters, the last one possibly shorter.
 pub fn groups(base58: &str) -> Vec<String> {
+    if base58.is_ascii() {
+        return base58
+            .as_bytes()
+            .chunks(GROUP_SIZE)
+            .map(|chunk| {
+                // Every chunk of an ASCII string is valid UTF-8.
+                std::str::from_utf8(chunk)
+                    .expect("ASCII chunks are always valid UTF-8")
+                    .to_owned()
+            })
+            .collect();
+    }
     let chars: Vec<char> = base58.chars().collect();
-    chars.chunks(GROUP_SIZE).map(|group| group.iter().collect()).collect()
+    chars
+        .chunks(GROUP_SIZE)
+        .map(|group| group.iter().collect())
+        .collect()
 }
 
 /// The key in rows of [`ROW_SIZE`] groups, numbered 1, 6, 11, ... by their first group.
@@ -144,11 +166,12 @@ pub fn grid_lines(base58: &str) -> Vec<String> {
 /// The key file, exactly as the user portal writes it, so either can read the other's: the key on
 /// its `privateKey:` line (the only line either reads), and below it the same key in numbered
 /// groups, for checking or copying it by hand.
+#[must_use]
 pub fn key_file_text(private_key_base58: &str, user_id: &str) -> String {
     let mut text = String::with_capacity(512);
     text.push_str("Boson User Identity Key\n\n");
-    text.push_str(&format!("{PRIVATE_KEY_LINE} {private_key_base58}\n"));
-    text.push_str(&format!("publicKey:  {user_id}\n\n"));
+    let _ = writeln!(text, "{PRIVATE_KEY_LINE} {private_key_base58}");
+    let _ = writeln!(text, "publicKey:  {user_id}\n");
     text.push_str("The private key in numbered groups of four, to check or copy by hand:\n\n");
     for line in grid_lines(private_key_base58) {
         text.push_str(&line);
@@ -177,22 +200,27 @@ pub fn parse(text: &str) -> Result<signature::PrivateKey> {
         return Err(ArgumentError::new("Empty key"));
     }
 
-    let bytes = decode(&value)?;
+    let mut bytes = decode(&value)?;
     if bytes.len() != signature::PrivateKey::BYTES {
+        let len = bytes.len();
+        crate::memzero(&mut bytes);
         return Err(ArgumentError::new(format!(
-            "A user key is {} bytes, not {}",
+            "A user key is {} bytes, not {len}",
             signature::PrivateKey::BYTES,
-            bytes.len()
         )));
     }
 
     // The key is seed || public key. Boson builds the pair from the seed alone, so check here that
     // the public half is the seed's own: a damaged backup must not pass for a different identity.
-    let derived = signature::KeyPair::try_from_seed(&bytes[..signature::KeyPair::SEED_BYTES])?;
-    if derived.public_key().as_bytes() != &bytes[signature::KeyPair::SEED_BYTES..] {
-        return Err(ArgumentError::new("The key's two halves don't belong together"));
-    }
-    Ok(derived.to_private_key())
+    let result = signature::KeyPair::try_from_seed(&bytes[..signature::KeyPair::SEED_BYTES])
+        .and_then(|derived| {
+            if derived.public_key().as_bytes() != &bytes[signature::KeyPair::SEED_BYTES..] {
+                return Err(ArgumentError::new("The key's two halves don't belong together"));
+            }
+            Ok(derived.into_private_key())
+        });
+    crate::memzero(&mut bytes);
+    result
 }
 
 // A 64-byte key is 128 hex characters; its Base58 is about 88, so the length tells them apart.
@@ -202,12 +230,12 @@ fn decode(value: &str) -> Result<Vec<u8>> {
         .or_else(|| value.strip_prefix("0X"))
         .unwrap_or(value);
     if hex.len() == 128 && hex.chars().all(|c| c.is_ascii_hexdigit()) {
-        return hex::decode(hex).map_err(|_| ArgumentError::new("Not a Base58 or hex key").into());
+        return hex::decode(hex).map_err(|_| ArgumentError::new("Not a Base58 or hex key"));
     }
 
     bs58::decode(value)
         .into_vec()
-        .map_err(|_| ArgumentError::new("Not a Base58 or hex key").into())
+        .map_err(|_| ArgumentError::new("Not a Base58 or hex key"))
 }
 
 // The words of a typed key, without the numbers of its rows if it was copied from the grid: a word is
@@ -224,7 +252,11 @@ fn without_row_numbers(text: &str) -> Vec<&str> {
     let mut groups = 0;
     for (i, word) in words.iter().enumerate() {
         let at_row_start = groups % ROW_SIZE == 0 && i < words.len() - 1;
-        if at_row_start && word.chars().count() < GROUP_SIZE && *word == (groups + 1).to_string() {
+        if at_row_start
+            && word.chars().count() < GROUP_SIZE
+            && !word.starts_with(['+', '0'])
+            && word.parse::<usize>().ok() == Some(groups + 1)
+        {
             continue;
         }
         kept.push(*word);
@@ -258,16 +290,17 @@ pub fn challenge_with<R: rand::Rng + ?Sized>(base58: &str, random: &mut R) -> Re
 }
 
 /// Whether the two answers match the challenged groups. Base58 is case-sensitive; spaces are ignored.
+#[must_use]
 pub fn verify(base58: &str, challenge: &Challenge, first_answer: &str, second_answer: &str) -> bool {
     let groups = groups(base58);
     let answered = |index: usize, answer: &str| {
-        groups.get(index).is_some_and(|group| *group == clean(answer))
+        groups.get(index).is_some_and(|group| {
+            group
+                .chars()
+                .eq(answer.chars().filter(|c| !c.is_whitespace()))
+        })
     };
     answered(challenge.first, first_answer) && answered(challenge.second, second_answer)
-}
-
-fn clean(text: &str) -> String {
-    text.chars().filter(|c| !c.is_whitespace()).collect()
 }
 
 // Java's String.trim() and regex \s, so text splits into the same words as in the Java SDK.

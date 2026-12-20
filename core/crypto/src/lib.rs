@@ -19,13 +19,10 @@
 // SOFTWARE.
 
 //! Boson cryptography: Ed25519 signatures, X25519 key agreement, crypto box, secret streams,
-//! hashing, key derivation, password hashing, key backup and registration proof of work.
-
-// Migrated code that is not documented yet. Remove this allow as the crate is brought in line
-// with the workspace lints.
-#![allow(missing_docs)]
+//! SHA-256 hashing, key derivation, key backup, random generation, and registration proof of work.
 
 pub mod cryptobox;
+pub mod hash;
 pub mod key_backup;
 pub mod key_derivation;
 pub mod pow;
@@ -36,6 +33,7 @@ pub mod signature;
 #[cfg(test)]
 mod unitests {
     mod test_cryptobox;
+    mod test_hash;
     mod test_key_backup;
     mod test_key_derivation;
     mod test_pow;
@@ -44,11 +42,14 @@ mod unitests {
     mod test_signature;
 }
 
+/// Error types returned by `boson-crypto` operations.
 pub mod errors {
     mod argument_error;
     mod crypto_error;
 
-    pub type Error = Box<dyn std::error::Error>;
+    /// Thread-safe boxed error type used across Boson crates.
+    pub type Error = Box<dyn std::error::Error + Send + Sync + 'static>;
+    /// Standard result alias using [`Error`].
     pub type Result<T> = std::result::Result<T, Error>;
 
     pub use {argument_error::ArgumentError, crypto_error::CryptoError};
@@ -56,8 +57,10 @@ pub mod errors {
 
 pub use errors::{Error, Result};
 
-/// Initializes libsodium. The functions of this crate that use its random generator call it
-/// themselves, so applications need not; calling it early only moves the one-time cost.
+/// Initializes libsodium.
+///
+/// The functions of this crate that call into libsodium invoke this automatically, so applications
+/// need not call it explicitly; calling it early only moves the one-time initialization cost.
 pub fn init() -> Result<()> {
     static INIT: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
     if !*INIT.get_or_init(|| libsodium_rs::ensure_init().is_ok()) {
@@ -76,19 +79,19 @@ pub(crate) fn memzero(bytes: &mut [u8]) {
     libsodium_rs::utils::memzero(bytes);
 }
 
-#[doc(hidden)]
-pub fn random_array<const N: usize>() -> [u8; N] {
-    ensure_init();
-    let mut bytes = [0u8; N];
-    libsodium_rs::random::fill_bytes(&mut bytes);
-    bytes
+/// Compares two byte slices in constant time with respect to their contents.
+pub(crate) fn constant_time_eq(a: &[u8], b: &[u8]) -> bool {
+    libsodium_rs::utils::memcmp(a, b)
 }
 
-#[allow(unused)]
 #[doc(hidden)]
+#[must_use]
+pub fn random_array<const N: usize>() -> [u8; N] {
+    random::secure_array::<N>()
+}
+
+#[doc(hidden)]
+#[must_use]
 pub fn random_bytes(len: usize) -> Vec<u8> {
-    ensure_init();
-    let mut bytes = vec![0u8; len];
-    libsodium_rs::random::fill_bytes(&mut bytes);
-    bytes
+    random::secure_bytes(len)
 }

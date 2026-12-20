@@ -180,8 +180,7 @@ impl HybridTrustManager {
         }
         let message = binding.signed_message(cert.public_key().raw);
         let valid = signature::PublicKey::try_from(binding.public_key.as_slice())
-            .and_then(|key| key.verify(&message, &binding.signature))
-            .unwrap_or(false);
+            .is_ok_and(|key| key.verify(&message, &binding.signature));
         if !valid {
             return Err(Error::InvalidCertificate(CertificateError::BadSignature));
         }

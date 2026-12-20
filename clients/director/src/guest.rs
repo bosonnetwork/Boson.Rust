@@ -19,7 +19,6 @@
 // SOFTWARE.
 
 use std::{
-    error::Error as StdError,
     fmt,
     sync::atomic::{AtomicBool, Ordering},
     time::{SystemTime, UNIX_EPOCH},
@@ -34,7 +33,7 @@ use url::Url;
 
 use boson_api::{
     cryptobox,
-    errors::{ArgumentError, MalformedError, NetworkError, Result, StateError},
+    errors::{ArgumentError, Error, MalformedError, NetworkError, Result, StateError},
     random_array,
     signature::{KeyPair as SignKeyPair, PrivateKey as SignPrivateKey},
     Id,
@@ -540,7 +539,7 @@ impl GuestClient {
         let status = response.status();
         if !status.is_success() {
             let text = response.text().await.unwrap_or_default();
-            return Err(guest_response_error(status, &text).into());
+            return Err(guest_response_error(status, &text));
         }
         if status == StatusCode::NO_CONTENT {
             return serde_json::from_value(Value::Null)
@@ -580,7 +579,7 @@ struct EnrollmentStatus {
     state: String,
 }
 
-fn guest_response_error(status: StatusCode, text: &str) -> Box<dyn StdError> {
+fn guest_response_error(status: StatusCode, text: &str) -> Error {
     let message = parse_error_message(text);
     match status.as_u16() {
         400 => InvalidRequestError::new(message),
@@ -616,7 +615,7 @@ fn parse_error_message(text: &str) -> String {
     trimmed.to_owned()
 }
 
-fn network_error(error: reqwest::Error) -> Box<dyn StdError> {
+fn network_error(error: reqwest::Error) -> Error {
     NetworkError::new(error.to_string()).into()
 }
 

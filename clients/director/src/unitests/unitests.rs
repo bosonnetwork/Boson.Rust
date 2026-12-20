@@ -88,6 +88,6 @@ fn device_auth_signature_uses_unpadded_base64url() {
         .unwrap();
 
     assert!(!signature.contains('='));
-    assert!(key.public_key().verify(&nonce, &decoded).unwrap());
+    assert!(key.public_key().verify(&nonce, &decoded));
     assert_eq!(base64url(&[0xff, 0xee]), "_-4");
 }

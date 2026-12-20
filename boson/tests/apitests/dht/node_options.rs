@@ -90,7 +90,7 @@ mod tests {
 
     #[test]
     fn test_default_options() {
-        let sk = KeyPair::random().to_private_key();
+        let sk = KeyPair::random().into_private_key();
         let options = NodeOptions::new(sk.clone());
 
         assert_eq!(options.private_key(), &sk);
@@ -106,7 +106,7 @@ mod tests {
 
     #[test]
     fn test_parse_options() {
-        let private_key = KeyPair::random().to_private_key();
+        let private_key = KeyPair::random().into_private_key();
         let content = yaml(&private_key.to_hexstr(), "parse-data", "parse.db", "parse.log");
         let config = ConfigFile::new(&content);
         let content = fs::read_to_string(config.path()).unwrap();
@@ -133,7 +133,7 @@ mod tests {
 
     #[test]
     fn test_options_with_funs() {
-        let sk = KeyPair::random().to_private_key();
+        let sk = KeyPair::random().into_private_key();
         let bootstrap = NodeInfo::new(Id::random(), "127.0.0.1:39013".parse().unwrap());
 
         let options = NodeOptions::new(sk.clone())
@@ -161,8 +161,8 @@ mod tests {
 
     #[test]
     fn test_load_then_overridden() {
-        let loaded_key = KeyPair::random().to_private_key();
-        let replacement_key = KeyPair::random().to_private_key();
+        let loaded_key = KeyPair::random().into_private_key();
+        let replacement_key = KeyPair::random().into_private_key();
         let config = ConfigFile::new(&yaml(&loaded_key.to_hexstr(), "loaded-data", "loaded.db", "loaded.log"));
         let replacement_bootstrap = NodeInfo::new(Id::random(), "127.0.0.1:39015".parse().unwrap());
 
@@ -194,7 +194,7 @@ mod tests {
     #[test]
     #[serial]
     fn test_load_expands_environment_variables() {
-        let private_key = KeyPair::random().to_private_key();
+        let private_key = KeyPair::random().into_private_key();
         let private_key_value = private_key.to_hexstr();
         let variables = [
             ("BOSON_OPTIONS_TEST_PRIVATE_KEY", private_key_value.as_str()),

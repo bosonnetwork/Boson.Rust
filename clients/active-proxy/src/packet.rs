@@ -192,11 +192,11 @@ impl Auth {
     }
 
     pub(crate) fn verify(&self, challenge: &[u8]) -> Result<bool> {
-        signature::verify(
+        Ok(signature::verify(
             challenge,
             &self.device_sig,
             &self.device_id.to_signature_key(),
-        )
+        ))
     }
 
     pub(crate) fn decode(packet: &[u8], identity: &dyn Identity) -> Result<Self> {
@@ -483,11 +483,11 @@ impl Attach {
     }
 
     pub(crate) fn verify(&self, challenge: &[u8]) -> Result<bool> {
-        signature::verify(
+        Ok(signature::verify(
             challenge,
             &self.device_sig,
             &self.device_id.to_signature_key(),
-        )
+        ))
     }
 
     pub(crate) fn decode(packet: &[u8], identity: &dyn Identity) -> Result<Self> {

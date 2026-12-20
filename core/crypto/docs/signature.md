@@ -6,12 +6,12 @@ The `signature` module wraps libsodium Ed25519 signing primitives and provides t
 
 | Type | Size | Purpose |
 | --- | ---: | --- |
-| `PrivateKey` | 64 bytes | Ed25519 private key used to sign data. |
+| `PrivateKey` | 64 bytes | Ed25519 private key (`seed \|\| public key`) used to sign data. |
 | `PublicKey` | 32 bytes | Ed25519 public key used to verify signatures. |
 | `KeyPair` | private + public | Convenience wrapper for an Ed25519 private/public key pair. |
-| `Signature` | 64 bytes output | Streaming signature state and final signature verification/signing helper. |
+| `Signature` | 64 bytes output | Namespace grouping `Signature::BYTES` and one-shot signing/verifying helpers. |
 
-`PrivateKey`, `PublicKey`, `KeyPair`, and `Signature` clear their internal byte buffers in `Drop`.
+`PrivateKey` (and therefore `KeyPair`) wraps `libsodium_rs::crypto_sign::SecretKey` and zeroes secret key material automatically on `Drop`. `PrivateKey` uses constant-time equality (`sodium_memcmp`) and validates that the embedded public key half matches the seed when parsed from raw bytes, hex, or Base58.
 
 ## Key creation and parsing
 
@@ -25,11 +25,11 @@ let public_key = keypair.public_key();
 let private_key = keypair.private_key();
 ```
 
-`PrivateKey` accepts:
+`PrivateKey` and `PublicKey` accept:
 
-- `0x`-prefixed hex strings.
-- Base58 strings without a `0x` prefix.
-- raw byte slices with exactly `PrivateKey::BYTES` bytes.
+- `0x`- or `0X`-prefixed hex strings (or bare hex via `try_from_hexstr`).
+- Base58 strings (via `FromStr` / `TryFrom<&str>` without `0x`, or `try_from_base58`).
+- Raw byte slices of exact key length (`PrivateKey::BYTES` or `PublicKey::BYTES`).
 
 ```rust
 use boson::signature::{KeyPair, PrivateKey};
@@ -38,60 +38,31 @@ let private_key = PrivateKey::try_from("0x...")?;
 let keypair = KeyPair::from(private_key);
 ```
 
-## One-shot signing
+## One-shot signing and verification
 
-Use the free functions when the entire payload is already available.
+Whole messages are signed at once (there is deliberately no streaming signer, as libsodium's multi-part API computes Ed25519ph, which is incompatible with the Java SDK's Ed25519 signatures).
 
 ```rust
 use boson::signature;
 
-let signature = signature::sign_into(b"hello", keypair.private_key())?;
-let verified = signature::verify(b"hello", &signature, keypair.public_key())?;
+let sig = signature::sign(b"hello", keypair.private_key())?;
+let verified = signature::verify(b"hello", &sig, keypair.public_key());
 assert!(verified);
 ```
 
-`PrivateKey::sign()` and `signature::sign()` require the destination signature buffer to be exactly `Signature::BYTES` bytes.
+`PrivateKey::sign()`, `Signature::sign()`, and `signature::sign()` return a fixed-size `[u8; Signature::BYTES]` without heap allocation (`sign_into()` returns `Vec<u8>`). `PublicKey::verify()` returns `false` for wrong-length signatures, matching the Java SDK's fail-closed behavior.
 
-## Streaming signing
+## Key derivation
 
-Use `Signature` when data is processed in chunks.
-
-```rust
-use boson::signature::Signature;
-
-let mut state = Signature::new();
-let signature = state
-    .reset()
-    .update(b"hello ")
-    .update(b"world")
-    .sign_into(keypair.private_key())?;
-```
-
-Verification uses the same chunking pattern.
+Subkeys can be derived from a `PrivateKey` or `KeyPair` using an 8-byte KDF context or a string context:
 
 ```rust
-let verified = Signature::new()
-    .reset()
-    .update(b"hello ")
-    .update(b"world")
-    .verify(&signature, keypair.public_key())?;
-assert!(verified);
-```
-
-## Relationship to `Id`
-
-A Boson `Id` can be created from a signature public key. This is the common pattern for deriving stable user, device, peer, and node IDs from Ed25519 identities.
-
-```rust
-use boson::Id;
-
-let id = Id::from(keypair.public_key());
+let child = keypair.derive_with_context(1, "boson-subkey")?;
 ```
 
 ## Error behavior
 
-The module returns repository-standard `Error` values:
+The module returns thread-safe `Error` values (`Box<dyn std::error::Error + Send + Sync + 'static>`):
 
-- `ArgumentError` for malformed input sizes or invalid encoded strings.
-- `CryptoError` for cryptographic operation failures or invalid signature buffer sizes.
-
+- `ArgumentError` for malformed input sizes, invalid encoded strings, or mismatched `seed || pk` halves.
+- `CryptoError` for cryptographic operation failures.

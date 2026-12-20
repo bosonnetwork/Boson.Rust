@@ -119,15 +119,12 @@ async fn test_register_user() {
         signing_message.extend_from_slice(&[7; 32]);
         signing_message.extend_from_slice(&pow_nonce);
         signing_message.extend_from_slice(&0u32.to_be_bytes());
-        assert!(expected_user_key
-            .public_key()
-            .verify(
-                &signing_message,
-                &base64::engine::general_purpose::URL_SAFE_NO_PAD
-                    .decode(user_sig)
-                    .unwrap(),
-            )
-            .unwrap());
+        assert!(expected_user_key.public_key().verify(
+            &signing_message,
+            &base64::engine::general_purpose::URL_SAFE_NO_PAD
+                .decode(user_sig)
+                .unwrap(),
+        ));
         respond(&mut stream, &json!({ "token": "new-access-token" })).await;
 
         let (mut stream, request) = accept_request(&listener).await;
@@ -204,7 +201,7 @@ async fn test_register_device() {
                     .expect("deviceSig must be a base64 string"),
             )
             .unwrap();
-        assert!(device_pk.verify(&nonce, &device_sig).unwrap());
+        assert!(device_pk.verify(&nonce, &device_sig));
 
         let user_sig = base64::engine::general_purpose::URL_SAFE_NO_PAD
             .decode(
@@ -215,7 +212,7 @@ async fn test_register_device() {
             .unwrap();
         let mut authorization = expected_device_id.as_bytes().to_vec();
         authorization.extend_from_slice(&nonce);
-        assert!(user_pk.verify(&authorization, &user_sig).unwrap());
+        assert!(user_pk.verify(&authorization, &user_sig));
 
         respond(&mut stream, &json!({})).await;
     });
@@ -554,7 +551,7 @@ async fn test_oauth_session_bind_and_refresh() {
             .into_vec()
             .unwrap();
         assert_eq!(public_key, user_public_key.as_bytes());
-        assert!(user_public_key.verify(&[3u8; 32], &signature).unwrap());
+        assert!(user_public_key.verify(&[3u8; 32], &signature));
         respond(
             &mut stream,
             &json!({ "userId": user_id.to_base58(), "token": "bound-token" }),
