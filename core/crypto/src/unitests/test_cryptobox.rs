@@ -37,10 +37,10 @@ fn precomputed_roundtrip() {
     let a2b = CryptoBox::try_from((bob.public_key(), alice.private_key())).unwrap();
     let b2a = CryptoBox::try_from((alice.public_key(), bob.private_key())).unwrap();
 
-    let cipher = a2b.encrypt_into(b"hello bob", &nonce).unwrap();
-    assert_eq!(b2a.decrypt_into(&cipher, &nonce).unwrap(), b"hello bob");
+    let cipher = a2b.encrypt(b"hello bob", &nonce).unwrap();
+    assert_eq!(b2a.decrypt(&cipher, &nonce).unwrap(), b"hello bob");
     let zero = Nonce::zero();
-    assert!(b2a.decrypt_into(&cipher, &zero).is_err());
+    assert!(b2a.decrypt(&cipher, &zero).is_err());
     assert_eq!(a2b.as_bytes().len(), CryptoBox::SYMMETRIC_KEY_BYTES);
     assert_eq!(CryptoBox::KEY_BYTES, CryptoBox::SYMMETRIC_KEY_BYTES);
 }
@@ -52,28 +52,28 @@ fn one_shot_matches_precomputed() {
     let nonce = Nonce::random();
 
     let cipher =
-        cryptobox::encrypt_into(b"msg", &nonce, bob.public_key(), alice.private_key()).unwrap();
+        cryptobox::encrypt(b"msg", &nonce, bob.public_key(), alice.private_key()).unwrap();
     let plain =
-        cryptobox::decrypt_into(&cipher, &nonce, alice.public_key(), bob.private_key()).unwrap();
+        cryptobox::decrypt(&cipher, &nonce, alice.public_key(), bob.private_key()).unwrap();
     assert_eq!(plain, b"msg");
 
     let b2a = CryptoBox::try_from((alice.public_key(), bob.private_key())).unwrap();
-    assert_eq!(b2a.decrypt_into(&cipher, &nonce).unwrap(), b"msg");
+    assert_eq!(b2a.decrypt(&cipher, &nonce).unwrap(), b"msg");
 }
 
 #[test]
 fn sealed_box_roundtrip() {
     let bob = KeyPair::random();
-    let cipher = CryptoBox::encrypt_sealed_into(b"anon", bob.public_key()).unwrap();
+    let cipher = CryptoBox::encrypt_sealed(b"anon", bob.public_key()).unwrap();
     assert_eq!(cipher.len(), b"anon".len() + CryptoBox::SEAL_BYTES);
     let plain =
-        CryptoBox::decrypt_sealed_into(&cipher, bob.public_key(), bob.private_key()).unwrap();
+        CryptoBox::decrypt_sealed(&cipher, bob.public_key(), bob.private_key()).unwrap();
     assert_eq!(plain, b"anon");
 
     let eve = KeyPair::random();
-    assert!(CryptoBox::decrypt_sealed_into(&cipher, eve.public_key(), eve.private_key()).is_err());
+    assert!(CryptoBox::decrypt_sealed(&cipher, eve.public_key(), eve.private_key()).is_err());
     assert!(
-        CryptoBox::decrypt_sealed_into(&cipher[..10], bob.public_key(), bob.private_key()).is_err()
+        CryptoBox::decrypt_sealed(&cipher[..10], bob.public_key(), bob.private_key()).is_err()
     );
 }
 
@@ -82,21 +82,21 @@ fn sealed_box_into_buffers() {
     let bob = KeyPair::random();
     let mut cipher = [0u8; 4 + CryptoBox::SEAL_BYTES];
     assert_eq!(
-        CryptoBox::encrypt_sealed(b"anon", &mut cipher, bob.public_key()).unwrap(),
+        CryptoBox::encrypt_sealed_into(b"anon", &mut cipher, bob.public_key()).unwrap(),
         cipher.len()
     );
     let mut plain = [0u8; 4];
     assert_eq!(
-        CryptoBox::decrypt_sealed(&cipher, &mut plain, bob.public_key(), bob.private_key())
+        CryptoBox::decrypt_sealed_into(&cipher, &mut plain, bob.public_key(), bob.private_key())
             .unwrap(),
         4
     );
     assert_eq!(&plain, b"anon");
 
     let mut short = [0u8; 10];
-    assert!(CryptoBox::encrypt_sealed(b"anon", &mut short, bob.public_key()).is_err());
+    assert!(CryptoBox::encrypt_sealed_into(b"anon", &mut short, bob.public_key()).is_err());
     assert!(
-        CryptoBox::decrypt_sealed(&cipher, &mut [0u8; 3], bob.public_key(), bob.private_key())
+        CryptoBox::decrypt_sealed_into(&cipher, &mut [0u8; 3], bob.public_key(), bob.private_key())
             .is_err()
     );
 }
@@ -123,9 +123,9 @@ fn ed25519_to_curve25519_agrees_both_sides() {
     let nonce = Nonce::random();
 
     let cipher =
-        cryptobox::encrypt_into(b"x25519", &nonce, bob.public_key(), alice.private_key()).unwrap();
+        cryptobox::encrypt(b"x25519", &nonce, bob.public_key(), alice.private_key()).unwrap();
     let plain =
-        cryptobox::decrypt_into(&cipher, &nonce, alice.public_key(), bob.private_key()).unwrap();
+        cryptobox::decrypt(&cipher, &nonce, alice.public_key(), bob.private_key()).unwrap();
     assert_eq!(plain, b"x25519");
 }
 
@@ -172,8 +172,8 @@ fn from_keys_into_keys_and_nonce_next() {
     expected[0] = 1;
     assert_eq!(next_nonce.as_bytes(), &expected);
 
-    let cipher = box_ab.encrypt_into(b"hello", &next_nonce).unwrap();
-    assert_eq!(box_ba.decrypt_into(&cipher, &next_nonce).unwrap(), b"hello");
+    let cipher = box_ab.encrypt(b"hello", &next_nonce).unwrap();
+    assert_eq!(box_ba.decrypt(&cipher, &next_nonce).unwrap(), b"hello");
 
     let expected_pk = alice.public_key().clone();
     let expected_sk = alice.private_key().clone();
@@ -191,19 +191,19 @@ fn from_keys_into_keys_and_nonce_next() {
 #[test]
 fn module_level_sealed_box_functions_roundtrip() {
     let bob = KeyPair::random();
-    let cipher = cryptobox::encrypt_sealed_into(b"secret", bob.public_key()).unwrap();
+    let cipher = cryptobox::encrypt_sealed(b"secret", bob.public_key()).unwrap();
     let plain =
-        cryptobox::decrypt_sealed_into(&cipher, bob.public_key(), bob.private_key()).unwrap();
+        cryptobox::decrypt_sealed(&cipher, bob.public_key(), bob.private_key()).unwrap();
     assert_eq!(plain, b"secret");
 
     let mut cipher_buf = [0u8; 6 + CryptoBox::SEAL_BYTES];
     assert_eq!(
-        cryptobox::encrypt_sealed(b"secret", &mut cipher_buf, bob.public_key()).unwrap(),
+        cryptobox::encrypt_sealed_into(b"secret", &mut cipher_buf, bob.public_key()).unwrap(),
         cipher_buf.len()
     );
     let mut plain_buf = [0u8; 6];
     assert_eq!(
-        cryptobox::decrypt_sealed(&cipher_buf, &mut plain_buf, bob.public_key(), bob.private_key())
+        cryptobox::decrypt_sealed_into(&cipher_buf, &mut plain_buf, bob.public_key(), bob.private_key())
             .unwrap(),
         6
     );
@@ -219,16 +219,16 @@ fn short_ciphertext_returns_crypto_error() {
 
     let short = [0u8; CryptoBox::MAC_BYTES - 1];
     let mut out = [0u8; 16];
-    assert!(a2b.decrypt_into(&short, &nonce).unwrap_err().downcast_ref::<CryptoError>().is_some());
-    assert!(a2b.decrypt(&short, &mut out, &nonce).unwrap_err().downcast_ref::<CryptoError>().is_some());
+    assert!(a2b.decrypt(&short, &nonce).unwrap_err().downcast_ref::<CryptoError>().is_some());
+    assert!(a2b.decrypt_into(&short, &mut out, &nonce).unwrap_err().downcast_ref::<CryptoError>().is_some());
     assert!(
-        cryptobox::decrypt_into(&short, &nonce, bob.public_key(), alice.private_key())
+        cryptobox::decrypt(&short, &nonce, bob.public_key(), alice.private_key())
             .unwrap_err()
             .downcast_ref::<CryptoError>()
             .is_some()
     );
     assert!(
-        cryptobox::decrypt(&short, &mut out, &nonce, bob.public_key(), alice.private_key())
+        cryptobox::decrypt_into(&short, &mut out, &nonce, bob.public_key(), alice.private_key())
             .unwrap_err()
             .downcast_ref::<CryptoError>()
             .is_some()
@@ -236,25 +236,25 @@ fn short_ciphertext_returns_crypto_error() {
 
     let short_seal = [0u8; CryptoBox::SEAL_BYTES - 1];
     assert!(
-        CryptoBox::decrypt_sealed_into(&short_seal, bob.public_key(), bob.private_key())
+        CryptoBox::decrypt_sealed(&short_seal, bob.public_key(), bob.private_key())
             .unwrap_err()
             .downcast_ref::<CryptoError>()
             .is_some()
     );
     assert!(
-        CryptoBox::decrypt_sealed(&short_seal, &mut out, bob.public_key(), bob.private_key())
+        CryptoBox::decrypt_sealed_into(&short_seal, &mut out, bob.public_key(), bob.private_key())
             .unwrap_err()
             .downcast_ref::<CryptoError>()
             .is_some()
     );
     assert!(
-        cryptobox::decrypt_sealed_into(&short_seal, bob.public_key(), bob.private_key())
+        cryptobox::decrypt_sealed(&short_seal, bob.public_key(), bob.private_key())
             .unwrap_err()
             .downcast_ref::<CryptoError>()
             .is_some()
     );
     assert!(
-        cryptobox::decrypt_sealed(&short_seal, &mut out, bob.public_key(), bob.private_key())
+        cryptobox::decrypt_sealed_into(&short_seal, &mut out, bob.public_key(), bob.private_key())
             .unwrap_err()
             .downcast_ref::<CryptoError>()
             .is_some()

@@ -324,15 +324,15 @@ fn bench_codec() {
         let v = std::hint::black_box(plain.to_vec());
         std::hint::black_box(&v);
     });
-    time_mbps("encrypt_into (alloc+crypto+copies)", CHUNK, iters, || {
-        std::hint::black_box(client.encrypt_into(&plain).unwrap());
+    time_mbps("encrypt (alloc+crypto+copies)", CHUNK, iters, || {
+        std::hint::black_box(client.encrypt(&plain).unwrap());
     });
     time_mbps("Data::encode (full send path)", CHUNK, iters, || {
         std::hint::black_box(packet::Data::new(plain.to_vec()).encode(&mut client).unwrap());
     });
-    let cipher = client.encrypt_into(&plain).unwrap();
-    time_mbps("decrypt_into (alloc+crypto+copies)", CHUNK, iters, || {
+    let cipher = client.encrypt(&plain).unwrap();
+    time_mbps("decrypt (alloc+crypto+copies)", CHUNK, iters, || {
         server.reset_nonce();
-        std::hint::black_box(server.decrypt_into(&cipher).unwrap());
+        std::hint::black_box(server.decrypt(&cipher).unwrap());
     });
 }

@@ -174,7 +174,7 @@ impl PhotonChannel {
         identity: &boson_api::CryptoIdentity
     ) -> Result<OpaqueContact> {
         let encoded = self.serialize();
-        let encrypted = identity.encrypt_into(identity.id(), &encoded)?;
+        let encrypted = identity.encrypt(identity.id(), &encoded)?;
         Ok(OpaqueContact::new(
             self.contact.id,
             self.contact.revision,

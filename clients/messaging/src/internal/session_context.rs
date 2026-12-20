@@ -66,7 +66,7 @@ impl SessionContextFactory {
         let session_key = {
             let self_context = self.self_context.borrow();
             self_context.reset_nonce();
-            self_context.decrypt_into(encrypted)
+            self_context.decrypt(encrypted)
                 .map_err(|error| StateError::new(
                     format!("Failed to decrypt contact session key: {error}")
                 ))?
@@ -191,42 +191,41 @@ impl Identity for SessionContext {
         self.session_identity.id()
     }
 
-    fn sign(&self, data: &[u8], sig: &mut [u8]) -> Result<usize> {
-        self.session_identity.sign(data, sig)
+    fn sign(&self, data: &[u8]) -> Result<Vec<u8>> {
+        self.session_identity.sign(data)
+    }
+
+    fn sign_into(&self, data: &[u8], sig: &mut [u8]) -> Result<usize> {
+        self.session_identity.sign_into(data, sig)
     }
 
     fn verify(&self, data: &[u8], sig: &[u8]) -> Result<bool> {
         self.session_identity.verify(data, sig)
     }
 
-    fn sign_into(&self, data: &[u8]) -> Result<Vec<u8>> {
-        self.session_identity.sign_into(data)
+    fn encrypt(&self, rec: &Id, plain: &[u8]) -> Result<Vec<u8>> {
+        self.session_identity.encrypt(rec, plain)
     }
 
-    fn encrypt(&self, recipient: &Id, plain: &[u8], cipher: &mut [u8]) -> Result<usize> {
-        self.session_identity.encrypt(recipient, plain, cipher)
+    fn decrypt(&self, sender: &Id, cipher: &[u8]) -> Result<Vec<u8>> {
+        self.session_identity.decrypt(sender, cipher)
     }
 
-    fn decrypt(&self, sender: &Id, cipher: &[u8], plain: &mut [u8]) -> Result<usize> {
-        self.session_identity.decrypt(sender, cipher, plain)
+    fn encrypt_into(&self, recipient: &Id, plain: &[u8], cipher: &mut [u8]) -> Result<usize> {
+        self.session_identity.encrypt_into(recipient, plain, cipher)
     }
 
-    fn encrypt_into(&self, rec: &Id, plain: &[u8]) -> Result<Vec<u8>> {
-        self.session_identity.encrypt_into(rec, plain)
-    }
-
-    fn decrypt_into(&self, sender: &Id, cipher: &[u8]) -> Result<Vec<u8>> {
-        self.session_identity.decrypt_into(sender, cipher)
+    fn decrypt_into(&self, sender: &Id, cipher: &[u8], plain: &mut [u8]) -> Result<usize> {
+        self.session_identity.decrypt_into(sender, cipher, plain)
     }
 
     fn encrypt_with_nonce(
         &self,
-        recipient: &Id,
+        rec: &Id,
         nonce: &[u8],
         plain: &[u8],
-        cipher: &mut [u8],
-    ) -> Result<usize> {
-        self.session_identity.encrypt_with_nonce(recipient, nonce, plain, cipher)
+    ) -> Result<Vec<u8>> {
+        self.session_identity.encrypt_with_nonce(rec, nonce, plain)
     }
 
     fn decrypt_with_nonce(
@@ -234,18 +233,18 @@ impl Identity for SessionContext {
         sender: &Id,
         nonce: &[u8],
         cipher: &[u8],
-        plain: &mut [u8],
-    ) -> Result<usize> {
-        self.session_identity.decrypt_with_nonce(sender, nonce, cipher, plain)
+    ) -> Result<Vec<u8>> {
+        self.session_identity.decrypt_with_nonce(sender, nonce, cipher)
     }
 
     fn encrypt_with_nonce_into(
         &self,
-        rec: &Id,
+        recipient: &Id,
         nonce: &[u8],
         plain: &[u8],
-    ) -> Result<Vec<u8>> {
-        self.session_identity.encrypt_with_nonce_into(rec, nonce, plain)
+        cipher: &mut [u8],
+    ) -> Result<usize> {
+        self.session_identity.encrypt_with_nonce_into(recipient, nonce, plain, cipher)
     }
 
     fn decrypt_with_nonce_into(
@@ -253,8 +252,9 @@ impl Identity for SessionContext {
         sender: &Id,
         nonce: &[u8],
         cipher: &[u8],
-    ) -> Result<Vec<u8>> {
-        self.session_identity.decrypt_with_nonce_into(sender, nonce, cipher)
+        plain: &mut [u8],
+    ) -> Result<usize> {
+        self.session_identity.decrypt_with_nonce_into(sender, nonce, cipher, plain)
     }
 
     fn create_crypto_context(&self, id: &Id) -> Result<CryptoContext> {

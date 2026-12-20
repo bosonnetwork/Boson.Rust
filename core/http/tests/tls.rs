@@ -91,12 +91,12 @@ fn issuer_alt_names(uris: &[String]) -> Vec<u8> {
 }
 
 fn current_binding(identity: &IdentityKey, spki: &[u8]) -> String {
-    let signature = identity.private_key().sign_into(&tls::cert_binding_message(spki)).unwrap();
+    let signature = identity.private_key().sign(&tls::cert_binding_message(spki)).unwrap();
     format!("boson:certbind:1:{}:{}", identity.public_key().to_base58(), URL_SAFE_NO_PAD.encode(signature))
 }
 
 fn legacy_binding(identity: &IdentityKey, spki: &[u8]) -> String {
-    let signature = identity.private_key().sign_into(spki).unwrap();
+    let signature = identity.private_key().sign(spki).unwrap();
     format!("boson:ed25519:{}:{}", identity.public_key().to_base58(), URL_SAFE_NO_PAD.encode(signature))
 }
 

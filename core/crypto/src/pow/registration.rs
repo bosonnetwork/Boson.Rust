@@ -85,5 +85,5 @@ pub fn sign(
         pow_nonce,
         effort,
     );
-    signer.private_key().sign_into(&message)
+    signer.private_key().sign(&message).map(|sig| sig.to_vec())
 }

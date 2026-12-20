@@ -194,7 +194,7 @@ impl HiggsValue {
             sequence_number,
         };
         let digest = value.signing_digest();
-        let prepared = signature::sign_into(&digest, keypair.private_key())?;
+        let prepared = signature::sign(&digest, keypair.private_key())?.to_vec();
         value.signature = Some(prepared);
         Ok(value)
     }
@@ -444,7 +444,7 @@ fn sign_cwt(
         Cbor::Bytes(payload.clone()),
     ]))
     .map_err(|error| ArgumentError::new(format!("CWT signing input failed: {error}")))?;
-    let signature = issuer_key.private_key().sign_into(&signing_data)?;
+    let signature = issuer_key.private_key().sign(&signing_data)?.to_vec();
 
     let mut token = vec![0xd2];
     token.extend(

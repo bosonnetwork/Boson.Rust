@@ -87,7 +87,7 @@ impl ClientEngine {
     pub(super) fn password(&self) -> Result<String> {
         let nonce = boson_api::random_bytes(16);
         let signature = self.device_identity
-            .sign_into(&nonce)
+            .sign(&nonce)
             .map_err(|error| AuthenticationError::new(error.to_string()))?;
 
         let mut proof = Vec::with_capacity(nonce.len() + signature.len());

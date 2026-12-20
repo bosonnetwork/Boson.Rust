@@ -121,7 +121,11 @@ impl Identity for CryptoIdentity {
         &self.id
     }
 
-    fn sign(&self, data: &[u8], sig: &mut [u8]) -> Result<usize> {
+    fn sign(&self, data: &[u8]) -> Result<Vec<u8>> {
+        self.signature_key.private_key().sign(data).map(|sig| sig.to_vec())
+    }
+
+    fn sign_into(&self, data: &[u8], sig: &mut [u8]) -> Result<usize> {
         if sig.len() != Signature::BYTES {
             return Err(ArgumentError::new(format!(
                 "Incorrect signature length {}, expected {}",
@@ -138,18 +142,31 @@ impl Identity for CryptoIdentity {
         Ok(signature::verify(data, sig, self.signature_key.public_key()))
     }
 
-    fn sign_into(&self, data: &[u8]) -> Result<Vec<u8>> {
-        self.signature_key.private_key().sign_into(data)
+    fn encrypt(&self, rec: &Id, plain: &[u8]) -> Result<Vec<u8>> {
+        let mut cipher = vec![0u8; plain.len() + Self::OVERHEAD_PADDED_NONCE];
+        self.encrypt_into(rec, plain, &mut cipher).map(|_| cipher)
     }
 
-    fn encrypt(&self, recipient: &Id, plain: &[u8], cipher: &mut [u8]) -> Result<usize> {
+    fn decrypt(&self, sender: &Id, cipher: &[u8]) -> Result<Vec<u8>> {
+        if cipher.len() <= Self::OVERHEAD_PADDED_NONCE {
+            return Err(ArgumentError::new(format!(
+                "Ciphertext length {} must be longer than the overhead {}",
+                cipher.len(),
+                Self::OVERHEAD_PADDED_NONCE
+            )));
+        }
+        let mut plain = vec![0u8; cipher.len() - Self::OVERHEAD_PADDED_NONCE];
+        self.decrypt_into(sender, cipher, &mut plain).map(|_| plain)
+    }
+
+    fn encrypt_into(&self, recipient: &Id, plain: &[u8], cipher: &mut [u8]) -> Result<usize> {
         if cipher.len() < plain.len() + Self::OVERHEAD_PADDED_NONCE {
             return Err(ArgumentError::new("The output buffer is insufficient."));
         }
         let nonce = Nonce::random();
         cipher[..Nonce::BYTES].copy_from_slice(nonce.as_bytes());
 
-        let written = self.encrypt_with_nonce(
+        let written = self.encrypt_with_nonce_into(
             recipient,
             nonce.as_bytes(),
             plain,
@@ -158,12 +175,7 @@ impl Identity for CryptoIdentity {
         Ok(Nonce::BYTES + written)
     }
 
-    fn encrypt_into(&self, rec: &Id, plain: &[u8]) -> Result<Vec<u8>> {
-        let mut cipher = vec![0u8; plain.len() + Self::OVERHEAD_PADDED_NONCE];
-        self.encrypt(rec, plain, &mut cipher).map(|_| cipher)
-    }
-
-    fn decrypt(&self, sender: &Id, cipher: &[u8], plain: &mut [u8]) -> Result<usize> {
+    fn decrypt_into(&self, sender: &Id, cipher: &[u8], plain: &mut [u8]) -> Result<usize> {
         if cipher.len() <= Self::OVERHEAD_PADDED_NONCE {
             return Err(ArgumentError::new(format!(
                 "Ciphertext length {} must be longer than the overhead {}",
@@ -179,22 +191,39 @@ impl Identity for CryptoIdentity {
             )));
         }
         let nonce = &cipher[..Nonce::BYTES];
-        self.decrypt_with_nonce(sender, nonce, &cipher[Nonce::BYTES..], plain)
-    }
-
-    fn decrypt_into(&self, sender: &Id, cipher: &[u8]) -> Result<Vec<u8>> {
-        if cipher.len() <= Self::OVERHEAD_PADDED_NONCE {
-            return Err(ArgumentError::new(format!(
-                "Ciphertext length {} must be longer than the overhead {}",
-                cipher.len(),
-                Self::OVERHEAD_PADDED_NONCE
-            )));
-        }
-        let mut plain = vec![0u8; cipher.len() - Self::OVERHEAD_PADDED_NONCE];
-        self.decrypt(sender, cipher, &mut plain).map(|_| plain)
+        self.decrypt_with_nonce_into(sender, nonce, &cipher[Nonce::BYTES..], plain)
     }
 
     fn encrypt_with_nonce(
+        &self,
+        rec: &Id,
+        nonce: &[u8],
+        plain: &[u8],
+    ) -> Result<Vec<u8>> {
+        let mut cipher = vec![0u8; plain.len() + Self::OVERHEAD_BASE];
+        self.encrypt_with_nonce_into(rec, nonce, plain, &mut cipher)
+            .map(|_| cipher)
+    }
+
+    fn decrypt_with_nonce(
+        &self,
+        sender: &Id,
+        nonce: &[u8],
+        cipher: &[u8],
+    ) -> Result<Vec<u8>> {
+        if cipher.len() <= Self::OVERHEAD_BASE {
+            return Err(ArgumentError::new(format!(
+                "Ciphertext length {} must be longer than the overhead {}",
+                cipher.len(),
+                Self::OVERHEAD_BASE
+            )));
+        }
+        let mut plain = vec![0u8; cipher.len() - Self::OVERHEAD_BASE];
+        self.decrypt_with_nonce_into(sender, nonce, cipher, &mut plain)
+            .map(|_| plain)
+    }
+
+    fn encrypt_with_nonce_into(
         &self,
         recipient: &Id,
         nonce: &[u8],
@@ -206,10 +235,11 @@ impl Identity for CryptoIdentity {
         }
 
         let nonce = Nonce::try_from(nonce)?;
-        self.crypto_box_for(recipient)?.encrypt(plain, cipher, &nonce)
+        self.crypto_box_for(recipient)?
+            .encrypt_into(plain, cipher, &nonce)
     }
 
-    fn decrypt_with_nonce(
+    fn decrypt_with_nonce_into(
         &self,
         sender: &Id,
         nonce: &[u8],
@@ -231,36 +261,8 @@ impl Identity for CryptoIdentity {
             )));
         }
         let nonce = Nonce::try_from(nonce)?;
-        self.crypto_box_for(sender)?.decrypt(cipher, plain, &nonce)
-    }
-
-    fn encrypt_with_nonce_into(
-        &self,
-        rec: &Id,
-        nonce: &[u8],
-        plain: &[u8],
-    ) -> Result<Vec<u8>> {
-        let mut cipher = vec![0u8; plain.len() + Self::OVERHEAD_BASE];
-        self.encrypt_with_nonce(rec, nonce, plain, &mut cipher)
-            .map(|_| cipher)
-    }
-
-    fn decrypt_with_nonce_into(
-        &self,
-        sender: &Id,
-        nonce: &[u8],
-        cipher: &[u8],
-    ) -> Result<Vec<u8>> {
-        if cipher.len() <= Self::OVERHEAD_BASE {
-            return Err(ArgumentError::new(format!(
-                "Ciphertext length {} must be longer than the overhead {}",
-                cipher.len(),
-                Self::OVERHEAD_BASE
-            )));
-        }
-        let mut plain = vec![0u8; cipher.len() - Self::OVERHEAD_BASE];
-        self.decrypt_with_nonce(sender, nonce, cipher, &mut plain)
-            .map(|_| plain)
+        self.crypto_box_for(sender)?
+            .decrypt_into(cipher, plain, &nonce)
     }
 
     fn create_crypto_context(&self, id: &Id) -> Result<CryptoContext> {

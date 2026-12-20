@@ -462,7 +462,7 @@ impl ProxySession {
         connection: &Rc<ProxyConnection>,
         challenge: &[u8],
     ) -> Option<Rc<RefCell<CryptoContext>>> {
-        let device_sig = match self.device_identity.sign_into(challenge) {
+        let device_sig = match self.device_identity.sign(challenge) {
             Ok(sig) => sig,
             Err(e) => {
                 error!("Session failed to sign the challenge: {e}");

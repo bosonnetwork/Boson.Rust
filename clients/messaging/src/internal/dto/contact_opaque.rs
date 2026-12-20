@@ -62,7 +62,7 @@ impl OpaqueContact {
 
         // 1. Decrypt: the envelope that was sealed for ourselves.
         let encoded = identity
-            .decrypt_into(identity.id(), &self.data)
+            .decrypt(identity.id(), &self.data)
             .map_err(|error| AuthenticationError::new(format!("Decrypting contact failed: {error}")))?;
 
         // 2. Decode: the CBOR bytes back into a document.

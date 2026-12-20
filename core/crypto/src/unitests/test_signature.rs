@@ -31,12 +31,12 @@ use crate::{
 fn sign_and_verify_roundtrip() {
     let kp = KeyPair::random();
     let msg = b"boson signature test";
-    let sig = kp.private_key().sign_into(msg).unwrap();
+    let sig = kp.private_key().sign(msg).unwrap();
     assert!(kp.public_key().verify(msg, &sig));
     assert!(!kp.public_key().verify(b"tampered", &sig));
     assert!(signature::verify(
         msg,
-        &signature::sign_into(msg, kp.private_key()).unwrap(),
+        &signature::sign(msg, kp.private_key()).unwrap(),
         kp.public_key()
     ));
 }
@@ -94,14 +94,10 @@ fn derive_is_deterministic_and_context_sensitive() {
 #[test]
 fn signature_matches_the_key_operations() {
     let kp = KeyPair::random();
-    let sig = Signature::sign_into(b"message", kp.private_key()).unwrap();
+    let sig = kp.private_key().sign(b"message").unwrap();
     assert_eq!(sig.len(), Signature::BYTES);
-    assert_eq!(sig, kp.private_key().sign_into(b"message").unwrap());
-
-    let sig_arr = kp.private_key().sign(b"message").unwrap();
-    assert_eq!(sig_arr.as_slice(), sig.as_slice());
-    assert_eq!(Signature::sign(b"message", kp.private_key()).unwrap(), sig_arr);
-    assert_eq!(signature::sign(b"message", kp.private_key()).unwrap(), sig_arr);
+    assert_eq!(Signature::sign(b"message", kp.private_key()).unwrap(), sig);
+    assert_eq!(signature::sign(b"message", kp.private_key()).unwrap(), sig);
 
     assert!(Signature::verify(b"message", &sig, kp.public_key()));
     assert!(!Signature::verify(b"tampered", &sig, kp.public_key()));

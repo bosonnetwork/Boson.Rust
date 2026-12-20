@@ -173,7 +173,7 @@ impl BosonIdentityObjectBuilder for CardBuilder {
 
         let signed_at = Some(Self::now());
         let unsigned = Card::signed(unsigned, signed_at, None);
-        let signature = self.identity.sign_into(&unsigned.to_sign_data())?;
+        let signature = self.identity.sign(&unsigned.to_sign_data())?;
         Ok(Card::signed(unsigned, signed_at, Some(signature)))
     }
 }

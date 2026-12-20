@@ -260,7 +260,7 @@ impl PeerInfo {
         let (node_id, node_sig) = if let Some(identity) = node_identity {
             let nodeid = identity.id().clone();
             let digest = Self::node_digest(pk.as_bytes(), &nodeid, fingerprint, seq);
-            let sig = identity.sign_into(digest.as_slice())?;
+            let sig = identity.sign(digest.as_slice())?;
             (Some(nodeid), Some(sig))
         } else {
             (None, None)
@@ -284,7 +284,7 @@ impl PeerInfo {
             node_sig,
             fingerprint,
             endpoint,
-            sig: peer.sign_into(digest.as_slice())?,
+            sig: peer.sign(digest.as_slice())?,
             extra,
         })
     }

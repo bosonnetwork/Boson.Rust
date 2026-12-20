@@ -203,7 +203,7 @@ impl OAuthClient {
             .map_err(|error| MalformedError::new(format!("invalid nonce: {error}")))?;
         let signature = user_key
             .private_key()
-            .sign_into(&nonce)
+            .sign(&nonce)
             .map_err(|error| MalformedError::new(error.to_string()))?;
         let mut body = json!({
             "publicKey": bs58::encode(user_key.public_key().as_bytes()).into_string(),

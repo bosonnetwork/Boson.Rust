@@ -285,7 +285,7 @@ impl ClientEngine {
         let session_sk = session_key.private_key().as_bytes().to_vec();
         let encrypted_sk = self.self_context
             .borrow_mut()
-            .encrypt_into(&session_sk)
+            .encrypt(&session_sk)
             .map_err(|e| StateError::new(
                 &format!("Encrypting session key failed {e}")))?;
 
@@ -370,7 +370,7 @@ impl ClientEngine {
         let key = session_key.as_slice();
         let encrypted_sk = self.self_context
             .borrow_mut()
-            .encrypt_into(key)
+            .encrypt(key)
             .map_err(|error| {
                 error!("Failed to encrypt session key for friend {}: {error}", user_id);
                 EncodingError::new(format!("Session key encryption failed: {error}"))
@@ -544,7 +544,7 @@ impl ClientEngine {
     pub(crate) async fn create_channel(&self, mut nci: NewChannelInfo) -> Result<PhotonChannel> {
         let encrypted_sk = self.self_context
             .borrow_mut()
-            .encrypt_into(nci.session_key())
+            .encrypt(nci.session_key())
             .unwrap();
 
         nci = nci.revised(encrypted_sk);
@@ -609,7 +609,7 @@ impl ClientEngine {
         }
 
         let session_sk = if ticket.is_named_ticket() {
-            self.user_identity.decrypt_into(
+            self.user_identity.decrypt(
                 ticket.inviter(),
                 ticket.session_key(),
             ).map_err(|_| ArgumentError::new("Invalid session key"))?
@@ -628,7 +628,7 @@ impl ClientEngine {
         self.self_context.borrow_mut().reset_nonce();
         let encrypted_sk = self.self_context
             .borrow_mut()
-            .encrypt_into(&session_sk)
+            .encrypt(&session_sk)
             .unwrap();
 
         let revised = ticket.revised(encrypted_sk); // TODO: do we need regenerate signature here ?
@@ -811,14 +811,14 @@ impl ClientEngine {
         self.self_context.borrow_mut().reset_nonce();
         let session_sk = self.self_context
             .borrow_mut()
-            .decrypt_into(channel.session_key())?;
+            .decrypt(channel.session_key())?;
         let session_kp = signature::KeyPair::try_from(session_sk.as_slice())
             .map_err(|error| EncodingError::new(
                 format!("Failed to create session key: {error}")))?;
         let session_id = Id::from(session_kp.public_key());
 
         let encrypted_sk = if let Some(ref invitee) = invitee {
-            self.user_identity.encrypt_into(invitee, session_sk.as_slice())?
+            self.user_identity.encrypt(invitee, session_sk.as_slice())?
         } else {
             session_sk
         };
@@ -904,14 +904,14 @@ impl ClientEngine {
             let current_session = self.ensure_session_context(&mut conversation)?;
             current_session
                 .tx_crypto_context()?
-                .encrypt_into(session_kp.private_key().as_bytes())?
+                .encrypt(session_kp.private_key().as_bytes())?
         };
         let session_id = Id::from(session_kp.public_key());
 
         self.self_context.borrow_mut().reset_nonce();
         let encrypted_sk = self.self_context
             .borrow_mut()
-            .encrypt_into(session_kp.private_key().as_ref())
+            .encrypt(session_kp.private_key().as_ref())
             .unwrap();
 
         let rotation = ChannelSessionKeyRotation::new(
@@ -1296,7 +1296,7 @@ impl ClientEngine {
         let encrypted = {
             let mut conversation = conversation.borrow_mut();
             let session = self.ensure_session_context(&mut conversation)?;
-            session.tx_crypto_context()?.encrypt_into(content_bytes)?
+            session.tx_crypto_context()?.encrypt(content_bytes)?
         };
 
         let (_, payload) = super::publish::seal_for(

@@ -71,7 +71,7 @@ mod tests {
 
     #[tokio::test]
     #[serial]
-    async fn test_encryption_into() {
+    async fn test_encryption() {
         let path1 = working_path("node1");
         let path2 = working_path("node2");
 
@@ -85,7 +85,7 @@ mod tests {
         }
 
         let plain = create_random_bytes(32);
-        let result = node1.encrypt_into(node2.id(), &plain);
+        let result = node1.encrypt(node2.id(), &plain);
         let cipher = match result {
             Ok(cipher) => {
                 assert!(true);
@@ -101,7 +101,7 @@ mod tests {
             }
         };
 
-        let result = node2.decrypt_into(node1.id(), &cipher);
+        let result = node2.decrypt(node1.id(), &cipher);
         match result {
             Ok(decrypted) => {
                 assert!(true);
@@ -125,7 +125,7 @@ mod tests {
 
     #[tokio::test]
     #[serial]
-    async fn test_encryption() {
+    async fn test_encryption_into() {
         let path1 = working_path("node1");
         let path2 = working_path("node2");
 
@@ -138,7 +138,7 @@ mod tests {
 
         let plain = create_random_bytes(32);
         let mut cipher = vec![0u8; 1024];
-        let result = node1.encrypt(node2.id(), &plain, &mut cipher);
+        let result = node1.encrypt_into(node2.id(), &plain, &mut cipher);
         let cipher_len = match result {
             Ok(cipher_len) => {
                 assert!(true);
@@ -155,7 +155,7 @@ mod tests {
         };
 
         let mut decrypted = vec![0u8; 1024];
-        let result = node2.decrypt(node1.id(), &cipher[..cipher_len], &mut decrypted);
+        let result = node2.decrypt_into(node1.id(), &cipher[..cipher_len], &mut decrypted);
         match result {
             Ok(decrypted_len) => {
                 assert!(true);
@@ -179,7 +179,7 @@ mod tests {
 
     #[tokio::test]
     #[serial]
-    async fn test_signinto() {
+    async fn test_sign() {
         let path1 = working_path("node1");
         let path2 = working_path("node2");
         let node1 = create_node(32222, &path1).unwrap();
@@ -190,7 +190,7 @@ mod tests {
         _ = r2.map_err(|e| panic!("Failed to start node2: {e}"));
 
         let data = create_random_bytes(32);
-        let result = node1.sign_into(&data);
+        let result = node1.sign(&data);
         let sig = match result {
             Ok(sig) => {
                 assert!(true);
@@ -218,7 +218,7 @@ mod tests {
 
     #[tokio::test]
     #[serial]
-    async fn test_sign() {
+    async fn test_sign_into() {
         let path1 = working_path("node1");
         let path2 = working_path("node2");
         let node1 = create_node(32222, &path1).unwrap();
@@ -230,7 +230,7 @@ mod tests {
 
         let data = create_random_bytes(32);
         let mut sig = vec![0u8; signature::Signature::BYTES];
-        let result = node2.sign(&data, &mut sig);
+        let result = node2.sign_into(&data, &mut sig);
         assert_eq!(result.is_ok(), true);
 
         let result = node2.verify(&data, &sig);

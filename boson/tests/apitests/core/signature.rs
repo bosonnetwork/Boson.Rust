@@ -33,7 +33,6 @@ use crate::create_random_bytes;
    - size()
    - as_bytes()
    - sign(data) -> Result<[u8; Signature::BYTES]>
-   - sign_into(data) -> Result<Vec<u8>>
 */
 
 #[cfg(test)]
@@ -97,21 +96,6 @@ mod tests {
         assert_eq!(rc.unwrap().len(), Signature::BYTES);
     }
 
-    #[test]
-    fn test_sk_sign_into() {
-        let plain = create_random_bytes(256);
-        let bytes = KeyPair::random().private_key().as_bytes().to_vec();
-        let sk = PrivateKey::try_from(bytes.as_slice());
-        assert_eq!(sk.is_ok(), true);
-
-        let sk = sk.unwrap();
-        let rc = sk.sign_into(&plain);
-        assert_eq!(rc.is_ok(), true);
-
-        let sig = rc.unwrap();
-        assert_eq!(sig.len(), Signature::BYTES);
-    }
-
     /*
     # PublicKey APIs.
         - try_from(&[u8])
@@ -133,7 +117,7 @@ mod tests {
         let kp = KeyPair::random();
 
         let plain = create_random_bytes(256);
-        let rc = kp.private_key().sign_into(&plain);
+        let rc = kp.private_key().sign(&plain);
         assert_eq!(rc.is_ok(), true);
 
         let sig = rc.unwrap();
@@ -147,7 +131,7 @@ mod tests {
         let kp = KeyPair::new();
 
         let plain = create_random_bytes(256);
-        let rc = kp.private_key().sign_into(&plain);
+        let rc = kp.private_key().sign(&plain);
         assert_eq!(rc.is_ok(), true);
 
         let sig = rc.unwrap();
@@ -243,7 +227,6 @@ mod tests {
     * Signature APIs (as the Java SDK's Signature)
     - BYTES
     - sign(message, sk) -> Result<[u8; Signature::BYTES]>
-    - sign_into(message, sk) -> Result<Vec<u8>>
     - verify(message, sig, pk) -> bool
     */
     #[test]
@@ -255,19 +238,14 @@ mod tests {
         assert_eq!(rc.is_ok(), true);
         let sig_data = rc.unwrap();
         assert_eq!(sig_data.len(), Signature::BYTES);
-        assert_eq!(
-            Signature::sign_into(&data, kp.private_key()).unwrap().as_slice(),
-            sig_data.as_slice()
-        );
 
         assert!(Signature::verify(&data, &sig_data, kp.public_key()));
         assert!(!Signature::verify(&data[1..], &sig_data, kp.public_key()));
     }
 
     /**
-     Glogal APIs.
+     Global APIs.
     - sign(data, sk) -> Result<[u8; Signature::BYTES]>
-    - sign_into(data, sk) -> Result<Vec<u8>>
     - verify(data, sig, pk) -> bool
     */
     #[test]
@@ -276,19 +254,6 @@ mod tests {
         let data = create_random_bytes(256);
         let rc = signature::sign(&data, kp.private_key());
         assert_eq!(rc.is_ok(), true);
-        let sig = rc.unwrap();
-        assert_eq!(sig.len(), Signature::BYTES);
-
-        assert!(signature::verify(&data, &sig, kp.public_key()));
-    }
-
-    #[test]
-    fn test_signature_sign_into() {
-        let kp = KeyPair::random();
-        let data = create_random_bytes(256);
-        let rc = signature::sign_into(&data, kp.private_key());
-        assert_eq!(rc.is_ok(), true);
-
         let sig = rc.unwrap();
         assert_eq!(sig.len(), Signature::BYTES);
 

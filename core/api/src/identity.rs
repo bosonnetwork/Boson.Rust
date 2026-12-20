@@ -29,11 +29,14 @@ pub trait Identity {
     /// Returns the identifier of this identity.
     fn id(&self) -> &Id;
 
+    /// Signs `data` and returns the 64-byte Ed25519 signature in a new vector.
+    fn sign(&self, data: &[u8]) -> Result<Vec<u8>>;
+
     /// Signs `data` with this identity's private signing key.
     ///
     /// Writes the 64-byte Ed25519 signature to `sig` and returns the number of
     /// bytes written.
-    fn sign(&self, data: &[u8], sig: &mut [u8]) -> Result<usize>;
+    fn sign_into(&self, data: &[u8], sig: &mut [u8]) -> Result<usize>;
 
     /// Verifies that `sig` is a valid signature over `data` for this identity.
     ///
@@ -41,47 +44,25 @@ pub trait Identity {
     /// signature.
     fn verify(&self, data: &[u8], sig: &[u8]) -> Result<bool>;
 
-    /// Signs `data` and returns the 64-byte Ed25519 signature in a new vector.
-    fn sign_into(&self, data: &[u8]) -> Result<Vec<u8>>;
+    /// Encrypts `plain` for `rec` and returns nonce-prefixed ciphertext in a new vector.
+    fn encrypt(&self, rec: &Id, plain: &[u8]) -> Result<Vec<u8>>;
+
+    /// Decrypts nonce-prefixed `cipher` from `sender` and returns the plaintext in a new vector.
+    fn decrypt(&self, sender: &Id, cipher: &[u8]) -> Result<Vec<u8>>;
 
     /// Encrypts `plain` for `recipient` using this identity's private encryption key.
     ///
     /// Prepends a random nonce to `cipher` and returns the number of bytes written.
-    fn encrypt(&self, recipient: &Id, plain: &[u8], cipher: &mut [u8]) -> Result<usize>;
+    fn encrypt_into(&self, recipient: &Id, plain: &[u8], cipher: &mut [u8]) -> Result<usize>;
 
     /// Decrypts `cipher` received from `sender` into `plain`.
     ///
-    /// The ciphertext must begin with the nonce written by [`Identity::encrypt`].
-    /// Returns the number of plaintext bytes written.
-    fn decrypt(&self, sender: &Id, cipher: &[u8], plain: &mut [u8]) -> Result<usize>;
-
-    /// Encrypts `plain` for `rec` and returns nonce-prefixed ciphertext in a new vector.
-    fn encrypt_into(&self, rec: &Id, plain: &[u8]) -> Result<Vec<u8>>;
-
-    /// Decrypts nonce-prefixed `cipher` from `sender` and returns the plaintext in a new vector.
-    fn decrypt_into(&self, sender: &Id, cipher: &[u8]) -> Result<Vec<u8>>;
-
-    fn encrypt_with_nonce(
-        &self,
-        recipient: &Id,
-        nonce: &[u8],
-        plain: &[u8],
-        cipher: &mut [u8]
-    ) -> Result<usize>;
-
-    /// Decrypts raw ciphertext produced by [`Identity::encrypt_with_nonce`].
-    ///
-    /// `cipher` must not contain a nonce prefix; pass the nonce explicitly.
-    fn decrypt_with_nonce(
-        &self,
-        sender: &Id,
-        nonce: &[u8],
-        cipher: &[u8],
-        plain: &mut [u8]
-    ) -> Result<usize>;
+    /// The ciphertext must begin with the nonce written by [`Identity::encrypt`] or
+    /// [`Identity::encrypt_into`]. Returns the number of plaintext bytes written.
+    fn decrypt_into(&self, sender: &Id, cipher: &[u8], plain: &mut [u8]) -> Result<usize>;
 
     /// Encrypts with a supplied nonce and returns raw ciphertext in a new vector.
-    fn encrypt_with_nonce_into(
+    fn encrypt_with_nonce(
         &self,
         rec: &Id,
         nonce: &[u8],
@@ -89,12 +70,32 @@ pub trait Identity {
     ) -> Result<Vec<u8>>;
 
     /// Decrypts raw ciphertext with a supplied nonce and returns the plaintext.
-    fn decrypt_with_nonce_into(
+    fn decrypt_with_nonce(
         &self,
         sender: &Id,
         nonce: &[u8],
         cipher: &[u8]
     ) -> Result<Vec<u8>>;
+
+    /// Encrypts `plain` with a supplied nonce into `cipher`, returning bytes written.
+    fn encrypt_with_nonce_into(
+        &self,
+        recipient: &Id,
+        nonce: &[u8],
+        plain: &[u8],
+        cipher: &mut [u8]
+    ) -> Result<usize>;
+
+    /// Decrypts raw ciphertext produced by [`Identity::encrypt_with_nonce`] into `plain`.
+    ///
+    /// `cipher` must not contain a nonce prefix; pass the nonce explicitly.
+    fn decrypt_with_nonce_into(
+        &self,
+        sender: &Id,
+        nonce: &[u8],
+        cipher: &[u8],
+        plain: &mut [u8]
+    ) -> Result<usize>;
 
     /// Creates a reusable encryption context for communication with the identity `id`.
     ///

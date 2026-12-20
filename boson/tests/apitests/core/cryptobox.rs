@@ -184,10 +184,10 @@ mod tests {
     - try_from(&PublicKey, &PrivateKey)
     - size()
     - as_bytes()
-    - encrypt(plain, cipher, nonce) -> Result<usize>
-    - encrypt_into(plain, nonce) -> Result<Vec<u8>>
-    - decrypt(cipher, plain, nonce) -> Result<usize>
-    - decrypt_into(cipher, nonce) -> Result<Vec<u8>>
+    - encrypt(plain, nonce) -> Result<Vec<u8>>
+    - encrypt_into(plain, cipher, nonce) -> Result<usize>
+    - decrypt(cipher, nonce) -> Result<Vec<u8>>
+    - decrypt_into(cipher, plain, nonce) -> Result<usize>
     */
     #[test]
     fn test_cryptbox_trait_from_skp() {
@@ -199,7 +199,7 @@ mod tests {
     }
 
     #[test]
-    fn test_cryptbox_encryption() {
+    fn test_cryptbox_encryption_into() {
         let kp1 = KeyPair::random();
         let kp2 = KeyPair::random();
         let bx1 = CryptoBox::try_from((kp1.public_key(), kp2.private_key()));
@@ -211,7 +211,7 @@ mod tests {
         let nonce = Nonce::random();
         let plain = create_random_bytes(32);
         let mut cipher = vec![0u8; 1024];
-        let result = bx1.encrypt(&plain, &mut cipher.as_mut_slice(), &nonce);
+        let result = bx1.encrypt_into(&plain, &mut cipher.as_mut_slice(), &nonce);
         assert_eq!(result.is_ok(), true);
         let cipher_len = result.unwrap();
         assert_eq!(
@@ -221,7 +221,7 @@ mod tests {
 
         let bx2 = bx2.unwrap();
         let mut decrypted = vec![0u8; 1024];
-        let result = bx2.decrypt(&cipher[..cipher_len], &mut decrypted.as_mut_slice(), &nonce);
+        let result = bx2.decrypt_into(&cipher[..cipher_len], &mut decrypted.as_mut_slice(), &nonce);
         assert_eq!(result.is_ok(), true);
         let decrypted_len = result.unwrap();
         assert_eq!(
@@ -233,7 +233,7 @@ mod tests {
     }
 
     #[test]
-    fn test_cryptbox_encryption_into() {
+    fn test_cryptbox_encryption() {
         let kp1 = KeyPair::random();
         let kp2 = KeyPair::random();
         let bx1 = CryptoBox::try_from((kp1.public_key(), kp2.private_key()));
@@ -244,7 +244,7 @@ mod tests {
         let bx = bx1.unwrap();
         let nonce = Nonce::random();
         let plain = create_random_bytes(32);
-        let result = bx.encrypt_into(&plain, &nonce);
+        let result = bx.encrypt(&plain, &nonce);
         assert_eq!(result.is_ok(), true);
         let cipher = result.unwrap();
         assert_eq!(
@@ -253,7 +253,7 @@ mod tests {
         );
 
         let bx = bx2.unwrap();
-        let result = bx.decrypt_into(&cipher, &nonce);
+        let result = bx.decrypt(&cipher, &nonce);
         assert_eq!(result.is_ok(), true);
         let decrypted = result.unwrap();
         assert_eq!(
@@ -265,20 +265,20 @@ mod tests {
     }
 
     /*
-    # Gobal APIs.
-    - encrypt(cipher, plain, nonce, pk, sk) -> Result<usize>
-    - encrypt_into(plain, nonce, pk, sk) -> Result<Vec<u8>>
-    - decrypt(plain, cipher, nonce, pk, sk) -> Result<usize>
-    - decrypt_into(cipher, nonce, pk, sk) -> Result<Vec<u8>>
+    # Global APIs.
+    - encrypt(plain, nonce, pk, sk) -> Result<Vec<u8>>
+    - encrypt_into(plain, cipher, nonce, pk, sk) -> Result<usize>
+    - decrypt(cipher, nonce, pk, sk) -> Result<Vec<u8>>
+    - decrypt_into(cipher, plain, nonce, pk, sk) -> Result<usize>
     */
     #[test]
-    fn test_encryption() {
+    fn test_encryption_into() {
         let kp1 = KeyPair::random();
         let kp2 = KeyPair::random();
         let nonce = Nonce::random();
         let plain = create_random_bytes(32);
         let mut cipher = vec![0u8; 1024];
-        let result = boson::cryptobox::encrypt(
+        let result = boson::cryptobox::encrypt_into(
             &plain,
             &mut cipher.as_mut(),
             &nonce,
@@ -293,7 +293,7 @@ mod tests {
         );
 
         let mut decrypted = vec![0u8; 1024];
-        let result = boson::cryptobox::decrypt(
+        let result = boson::cryptobox::decrypt_into(
             &cipher[..cipher_len],
             &mut decrypted.as_mut(),
             &nonce,
@@ -311,13 +311,13 @@ mod tests {
     }
 
     #[test]
-    fn test_encryption_into() {
+    fn test_encryption() {
         let kp1 = KeyPair::random();
         let kp2 = KeyPair::random();
         let nonce = Nonce::random();
         let plain = create_random_bytes(32);
         let result =
-            boson::cryptobox::encrypt_into(&plain, &nonce, kp1.public_key(), kp2.private_key());
+            boson::cryptobox::encrypt(&plain, &nonce, kp1.public_key(), kp2.private_key());
         assert_eq!(result.is_ok(), true);
         let cipher = result.unwrap();
         assert_eq!(
@@ -325,7 +325,7 @@ mod tests {
             plain.len() + CryptoBox::MAC_BYTES
         );
 
-        let result = boson::cryptobox::decrypt_into(&cipher, &nonce, kp2.public_key(), kp1.private_key());
+        let result = boson::cryptobox::decrypt(&cipher, &nonce, kp2.public_key(), kp1.private_key());
         assert_eq!(result.is_ok(), true);
         let decrypted = result.unwrap();
         assert_eq!(
@@ -344,7 +344,7 @@ mod tests {
         let nonce = Nonce::random();
         let plain = create_random_bytes(32);
         let mut cipher = vec![0u8; 1024];
-        let result = boson::cryptobox::encrypt(
+        let result = boson::cryptobox::encrypt_into(
             &plain,
             &mut cipher.as_mut(),
             &nonce,
@@ -363,7 +363,7 @@ mod tests {
         let bx = result.unwrap();
 
         let mut decrypted = vec![0u8; 1024];
-        let result = bx.decrypt(&cipher[..cipher_len], &mut decrypted.as_mut_slice(), &nonce);
+        let result = bx.decrypt_into(&cipher[..cipher_len], &mut decrypted.as_mut_slice(), &nonce);
         assert_eq!(result.is_ok(), true);
         let decrypted_len = result.unwrap();
         assert_eq!(
@@ -386,7 +386,7 @@ mod tests {
         assert_eq!(result.is_ok(), true);
         let bx = result.unwrap();
 
-        let result = bx.encrypt(&plain, &mut cipher.as_mut_slice(), &nonce);
+        let result = bx.encrypt_into(&plain, &mut cipher.as_mut_slice(), &nonce);
         assert_eq!(result.is_ok(), true);
         let cipher_len = result.unwrap();
         assert_eq!(
@@ -395,7 +395,7 @@ mod tests {
         );
 
         let mut decrypted = vec![0u8; 1024];
-        let result = boson::cryptobox::decrypt(
+        let result = boson::cryptobox::decrypt_into(
             &cipher[..cipher_len],
             &mut decrypted.as_mut(),
             &nonce,

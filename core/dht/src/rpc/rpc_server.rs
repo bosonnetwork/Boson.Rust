@@ -320,7 +320,7 @@ impl RpcServer {
 
         let rc = self
             .identity
-            .encrypt(msg.remote_id(), &data, &mut buf[Id::BYTES..]);
+            .encrypt_into(msg.remote_id(), &data, &mut buf[Id::BYTES..]);
         let encrypted = match rc {
             Ok(len) => len,
             Err(e) => return Err(CryptoError::new(format!("Failed to encrypt message: {e}"))),
@@ -420,7 +420,7 @@ impl RpcServer {
 
         // Decrypting message data.
         let identity = server.identity.clone();
-        let decrypted = match identity.decrypt_into(&from_id, &data[Id::BYTES..]) {
+        let decrypted = match identity.decrypt(&from_id, &data[Id::BYTES..]) {
             Ok(d) => d,
             Err(e) => {
                 warn!("Ignored invalid packet from {}: {e}", from);

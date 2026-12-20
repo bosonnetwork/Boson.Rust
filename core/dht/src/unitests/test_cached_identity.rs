@@ -88,7 +88,7 @@ mod tests {
         let cached = CachedIdentity::new(CryptoIdentity::random());
         let data = b"Hello, Boson!";
 
-        let sig = cached.sign_into(data).unwrap();
+        let sig = cached.sign(data).unwrap();
         let ok = cached.verify(data, &sig).unwrap();
         assert!(ok);
     }
@@ -99,7 +99,7 @@ mod tests {
         let data = b"Hello, Boson!";
         let tampered = b"Hello, World!";
 
-        let sig = cached.sign_into(data).unwrap();
+        let sig = cached.sign(data).unwrap();
         let ok = cached.verify(tampered, &sig).unwrap();
         assert!(!ok);
     }
@@ -110,7 +110,7 @@ mod tests {
         let bob = CachedIdentity::new(CryptoIdentity::random());
         let data = b"Hello, Boson!";
 
-        let sig = alice.sign_into(data).unwrap();
+        let sig = alice.sign(data).unwrap();
         // Bob's verify checks against Bob's own public key — should reject Alice's signature.
         let ok = bob.verify(data, &sig).unwrap();
         assert!(!ok);
@@ -122,8 +122,8 @@ mod tests {
         let bob = CachedIdentity::new(CryptoIdentity::random());
         let plain = b"Hello, Boson!";
 
-        let cipher = alice.encrypt_into(bob.id(), plain).unwrap();
-        let decrypted = bob.decrypt_into(alice.id(), &cipher).unwrap();
+        let cipher = alice.encrypt(bob.id(), plain).unwrap();
+        let decrypted = bob.decrypt(alice.id(), &cipher).unwrap();
 
         assert_eq!(plain.as_ref(), decrypted.as_slice());
     }
@@ -135,8 +135,8 @@ mod tests {
 
         for i in 0u8..5 {
             let plain = vec![i; 32];
-            let cipher = alice.encrypt_into(bob.id(), &plain).unwrap();
-            let decrypted = bob.decrypt_into(alice.id(), &cipher).unwrap();
+            let cipher = alice.encrypt(bob.id(), &plain).unwrap();
+            let decrypted = bob.decrypt(alice.id(), &cipher).unwrap();
             assert_eq!(plain, decrypted);
         }
     }

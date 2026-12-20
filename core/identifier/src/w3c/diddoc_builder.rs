@@ -255,7 +255,7 @@ impl BosonIdentityObjectBuilder for DIDDocumentBuilder {
         );
 
         let signed_at = Self::now();
-        let signature = self.identity.sign_into(
+        let signature = self.identity.sign(
             &Card::signed(unsigned.to_unsigned_boson_card(), Some(signed_at), None).to_sign_data(),
         )?;
         let proof = Proof::new(

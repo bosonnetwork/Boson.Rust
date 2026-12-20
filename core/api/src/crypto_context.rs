@@ -81,7 +81,12 @@ impl CryptoContext {
         nonce
     }
 
-    pub fn encrypt(&mut self, plain: &[u8], cipher: &mut [u8]) -> Result<usize> {
+    pub fn encrypt(&mut self, plain: &[u8]) -> Result<Vec<u8>> {
+        let mut cipher = vec![0u8; plain.len() + Self::OVERHEAD];
+        self.encrypt_into(plain, &mut cipher).map(|_| cipher)
+    }
+
+    pub fn encrypt_into(&mut self, plain: &[u8], cipher: &mut [u8]) -> Result<usize> {
         if cipher.len() < plain.len() + Self::OVERHEAD {
             return Err(CryptoError::new("The output buffer is insufficient"));
         }
@@ -90,16 +95,23 @@ impl CryptoContext {
         cipher[..Nonce::BYTES].copy_from_slice(nonce.as_bytes());
 
         let cipher  = &mut cipher[Nonce::BYTES..];
-        let written = self.crypto_box.encrypt(plain, cipher, &nonce)?;
+        let written = self.crypto_box.encrypt_into(plain, cipher, &nonce)?;
         Ok(Nonce::BYTES + written)
     }
 
-    pub fn encrypt_into(&mut self, plain: &[u8]) -> Result<Vec<u8>> {
-        let mut cipher = vec![0u8; plain.len() + Self::OVERHEAD];
-        self.encrypt(plain, &mut cipher).map(|_| cipher)
+    pub fn decrypt(&self, cipher: &[u8]) -> Result<Vec<u8>> {
+        if cipher.len() <= Self::OVERHEAD {
+            return Err(CryptoError::new(format!(
+                "Ciphertext length {} must be longer than the overhead {}",
+                cipher.len(),
+                Self::OVERHEAD
+            )));
+        }
+        let mut plain = vec![0u8; cipher.len() - Self::OVERHEAD];
+        self.decrypt_into(cipher, &mut plain).map(|_| plain)
     }
 
-    pub fn decrypt(&self, cipher: &[u8], plain: &mut [u8]) -> Result<usize> {
+    pub fn decrypt_into(&self, cipher: &[u8], plain: &mut [u8]) -> Result<usize> {
         if cipher.len() <= Self::OVERHEAD {
             return Err(CryptoError::new(format!(
                 "Ciphertext length {} must be longer than the overhead {}",
@@ -119,24 +131,12 @@ impl CryptoContext {
         *last_nonce = Some(nonce.clone());
 
         let cipher = &cipher[Nonce::BYTES..];
-        self.crypto_box.decrypt(cipher, plain, &nonce)
+        self.crypto_box.decrypt_into(cipher, plain, &nonce)
     }
 
     /// Clears the last peer nonce, allowing it to be received again.
     pub fn reset_nonce(&self) {
         *self.last_peer_nonce.lock().unwrap() = None;
-    }
-
-    pub fn decrypt_into(&self, cipher: &[u8]) -> Result<Vec<u8>> {
-        if cipher.len() <= Self::OVERHEAD {
-            return Err(CryptoError::new(format!(
-                "Ciphertext length {} must be longer than the overhead {}",
-                cipher.len(),
-                Self::OVERHEAD
-            )));
-        }
-        let mut plain = vec![0u8; cipher.len() - Self::OVERHEAD];
-        self.decrypt(cipher, &mut plain).map(|_| plain)
     }
 }
 

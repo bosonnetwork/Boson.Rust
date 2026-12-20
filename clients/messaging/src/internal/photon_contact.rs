@@ -171,7 +171,7 @@ impl PhotonContact {
     pub(crate) fn to_opaque(&self, identity: &boson_api::CryptoIdentity) -> Result<OpaqueContact> {
         let encoded = self.serialize();
         let encrypted = identity
-            .encrypt_into(identity.id(), &encoded)
+            .encrypt(identity.id(), &encoded)
             .unwrap();
 
         Ok(OpaqueContact::new(

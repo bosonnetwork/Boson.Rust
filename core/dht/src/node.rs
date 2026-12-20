@@ -872,32 +872,32 @@ impl Node {
         boson_api::locked!(self.storage).remove_peer(&peer_id, finger_print)
     }
 
-    pub fn sign(&self, data: &[u8], signature: &mut [u8]) -> Result<usize> {
-        Identity::sign(self, data, signature)
+    pub fn sign(&self, data: &[u8]) -> Result<Vec<u8>> {
+        Identity::sign(self, data)
     }
 
-    pub fn sign_into(&self, data: &[u8]) -> Result<Vec<u8>> {
-        Identity::sign_into(self, data)
+    pub fn sign_into(&self, data: &[u8], signature: &mut [u8]) -> Result<usize> {
+        Identity::sign_into(self, data, signature)
     }
 
     pub fn verify(&self, data: &[u8], signature: &[u8]) -> Result<bool> {
         Identity::verify(self, data, signature)
     }
 
-    pub fn encrypt(&self, receiver: &Id, data: &[u8], cipher: &mut [u8]) -> Result<usize> {
-        Identity::encrypt(self, receiver, data, cipher)
+    pub fn encrypt(&self, receiver: &Id, data: &[u8]) -> Result<Vec<u8>> {
+        Identity::encrypt(self, receiver, data)
     }
 
-    pub fn encrypt_into(&self, receiver: &Id, data: &[u8]) -> Result<Vec<u8>> {
-        Identity::encrypt_into(self, receiver, data)
+    pub fn encrypt_into(&self, receiver: &Id, data: &[u8], cipher: &mut [u8]) -> Result<usize> {
+        Identity::encrypt_into(self, receiver, data, cipher)
     }
 
-    pub fn decrypt(&self, sender: &Id, data: &[u8], plain: &mut [u8]) -> Result<usize> {
-        Identity::decrypt(self, sender, data, plain)
+    pub fn decrypt(&self, sender: &Id, data: &[u8]) -> Result<Vec<u8>> {
+        Identity::decrypt(self, sender, data)
     }
 
-    pub fn decrypt_into(&self, sender: &Id, data: &[u8]) -> Result<Vec<u8>> {
-        Identity::decrypt_into(self, sender, data)
+    pub fn decrypt_into(&self, sender: &Id, data: &[u8], plain: &mut [u8]) -> Result<usize> {
+        Identity::decrypt_into(self, sender, data, plain)
     }
 }
 
@@ -906,32 +906,32 @@ impl Identity for Node {
         self.identity.id()
     }
 
-    fn sign(&self, data: &[u8], signature: &mut [u8]) -> Result<usize> {
-        self.identity.sign(data, signature)
+    fn sign(&self, data: &[u8]) -> Result<Vec<u8>> {
+        self.identity.sign(data)
     }
 
-    fn sign_into(&self, data: &[u8]) -> Result<Vec<u8>> {
-        self.identity.sign_into(data)
+    fn sign_into(&self, data: &[u8], signature: &mut [u8]) -> Result<usize> {
+        self.identity.sign_into(data, signature)
     }
 
     fn verify(&self, data: &[u8], signature: &[u8]) -> Result<bool> {
         self.identity.verify(data, signature)
     }
 
-    fn encrypt(&self, receiver: &Id, data: &[u8], cipher: &mut [u8]) -> Result<usize> {
-        self.identity.encrypt(receiver, data, cipher)
+    fn encrypt(&self, receiver: &Id, data: &[u8]) -> Result<Vec<u8>> {
+        self.identity.encrypt(receiver, data)
     }
 
-    fn encrypt_into(&self, receiver: &Id, data: &[u8]) -> Result<Vec<u8>> {
-        self.identity.encrypt_into(receiver, data)
+    fn encrypt_into(&self, receiver: &Id, data: &[u8], cipher: &mut [u8]) -> Result<usize> {
+        self.identity.encrypt_into(receiver, data, cipher)
     }
 
-    fn decrypt(&self, sender: &Id, data: &[u8], plain: &mut [u8]) -> Result<usize> {
-        self.identity.decrypt(sender, data, plain)
+    fn decrypt(&self, sender: &Id, data: &[u8]) -> Result<Vec<u8>> {
+        self.identity.decrypt(sender, data)
     }
 
-    fn decrypt_into(&self, sender: &Id, data: &[u8]) -> Result<Vec<u8>> {
-        self.identity.decrypt_into(sender, data)
+    fn decrypt_into(&self, sender: &Id, data: &[u8], plain: &mut [u8]) -> Result<usize> {
+        self.identity.decrypt_into(sender, data, plain)
     }
 
     fn encrypt_with_nonce(
@@ -939,9 +939,8 @@ impl Identity for Node {
         receiver: &Id,
         nonce: &[u8],
         data: &[u8],
-        cipher: &mut [u8],
-    ) -> Result<usize> {
-        self.identity.encrypt_with_nonce(receiver, nonce, data, cipher)
+    ) -> Result<Vec<u8>> {
+        self.identity.encrypt_with_nonce(receiver, nonce, data)
     }
 
     fn decrypt_with_nonce(
@@ -949,9 +948,8 @@ impl Identity for Node {
         sender: &Id,
         nonce: &[u8],
         data: &[u8],
-        plain: &mut [u8],
-    ) -> Result<usize> {
-        self.identity.decrypt_with_nonce(sender, nonce, data, plain)
+    ) -> Result<Vec<u8>> {
+        self.identity.decrypt_with_nonce(sender, nonce, data)
     }
 
     fn encrypt_with_nonce_into(
@@ -959,8 +957,9 @@ impl Identity for Node {
         receiver: &Id,
         nonce: &[u8],
         data: &[u8],
-    ) -> Result<Vec<u8>> {
-        self.identity.encrypt_with_nonce_into(receiver, nonce, data)
+        cipher: &mut [u8],
+    ) -> Result<usize> {
+        self.identity.encrypt_with_nonce_into(receiver, nonce, data, cipher)
     }
 
     fn decrypt_with_nonce_into(
@@ -968,8 +967,9 @@ impl Identity for Node {
         sender: &Id,
         nonce: &[u8],
         data: &[u8],
-    ) -> Result<Vec<u8>> {
-        self.identity.decrypt_with_nonce_into(sender, nonce, data)
+        plain: &mut [u8],
+    ) -> Result<usize> {
+        self.identity.decrypt_with_nonce_into(sender, nonce, data, plain)
     }
 
     fn create_crypto_context(&self, id: &Id) -> Result<CryptoContext> {

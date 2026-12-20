@@ -58,14 +58,14 @@ let sender = cryptobox::KeyPair::random();
 let recipient = cryptobox::KeyPair::random();
 let nonce = cryptobox::Nonce::random();
 
-let cipher = cryptobox::encrypt_into(
+let cipher = cryptobox::encrypt(
     b"secret",
     &nonce,
     recipient.public_key(),
     sender.private_key(),
 )?;
 
-let plain = cryptobox::decrypt_into(
+let plain = cryptobox::decrypt(
     &cipher,
     &nonce,
     sender.public_key(),
@@ -82,8 +82,8 @@ Use `CryptoBox` when encrypting multiple messages to the same peer:
 use boson::cryptobox::CryptoBox;
 
 let shared = CryptoBox::from_keys(recipient.public_key(), sender.private_key())?;
-let cipher = shared.encrypt_into(b"secret", &nonce)?;
-let plain = shared.decrypt_into(&cipher, &nonce)?;
+let cipher = shared.encrypt(b"secret", &nonce)?;
+let plain = shared.decrypt(&cipher, &nonce)?;
 ```
 
 ## Sealed boxes
@@ -93,13 +93,13 @@ For anonymous one-way encryption where only the recipient can decrypt (available
 ```rust
 use boson::cryptobox::CryptoBox;
 
-let sealed = CryptoBox::encrypt_sealed_into(b"anonymous", recipient.public_key())?;
-let plain = CryptoBox::decrypt_sealed_into(&sealed, recipient.public_key(), recipient.private_key())?;
+let sealed = CryptoBox::encrypt_sealed(b"anonymous", recipient.public_key())?;
+let plain = CryptoBox::decrypt_sealed(&sealed, recipient.public_key(), recipient.private_key())?;
 ```
 
 ## Buffer sizing
 
-For buffer-based `encrypt` / `decrypt`, the destination buffer must be at least:
+For buffer-based `encrypt_into` / `decrypt_into` / `encrypt_sealed_into` / `decrypt_sealed_into`, the destination buffer must be at least:
 
 - Encryption: `plain.len() + CryptoBox::MAC_BYTES`
 - Decryption: `cipher.len() - CryptoBox::MAC_BYTES`

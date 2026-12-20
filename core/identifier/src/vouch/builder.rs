@@ -142,7 +142,7 @@ impl BosonIdentityObjectBuilder for VouchBuilder {
         )
         .stamp_signed_at(signed_at);
 
-        let signature = self.identity.sign_into(&unsigned.to_sign_data())?;
+        let signature = self.identity.sign(&unsigned.to_sign_data())?;
         Ok(Vouch::signed(unsigned, None, Some(signature)))
     }
 }

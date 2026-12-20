@@ -158,7 +158,7 @@ impl ClientEngine {
         let payload = self
             .service_context
             .borrow()
-            .decrypt_into(&publish.payload)
+            .decrypt(&publish.payload)
             .map_err(|_| {
                 EncodingError::new(
                     &format!("Ignored MQTT message on '{}': decryption failed", publish.topic)
@@ -290,16 +290,16 @@ impl ClientEngine {
                 let mut conversation = conversation.borrow_mut();
                 let session = self.ensure_session_context(&mut conversation)?;
                 if from == *self.user_id() {
-                    session.tx_crypto_context()?.decrypt_into(&payload)?
+                    session.tx_crypto_context()?.decrypt(&payload)?
                 } else {
-                    session.rx_crypto_context_for(&from)?.decrypt_into(&payload)?
+                    session.rx_crypto_context_for(&from)?.decrypt(&payload)?
                 }
             }
             MessageType::Control | MessageType::State => {
                 if from == *self.peer_id() {
                     payload
                 } else if recipient == *self.user_id() {
-                    self.user_identity.decrypt_into(&from, &payload).map_err(|error| {
+                    self.user_identity.decrypt(&from, &payload).map_err(|error| {
                         AuthenticationError::new(format!("Decrypting {message_type:?} failed: {error}"))
                     })?
                 } else {
@@ -312,12 +312,12 @@ impl ClientEngine {
                     let conversation = self.conversation_or_create(&recipient).await?;
                     let mut conversation = conversation.borrow_mut();
                     let session = self.ensure_session_context(&mut conversation)?;
-                    session.rx_crypto_context()?.decrypt_into(&payload)?
+                    session.rx_crypto_context()?.decrypt(&payload)?
                 }
             }
             MessageType::Handshake => {
                 let friend_id = if from == *self.user_id() { &recipient } else { &from };
-                self.user_identity.decrypt_into(&friend_id, &payload).map_err(|error| {
+                self.user_identity.decrypt(&friend_id, &payload).map_err(|error| {
                     AuthenticationError::new(format!("Decrypting handshake failed: {error}"))
                 })?
             }
@@ -501,7 +501,7 @@ impl ClientEngine {
                         self.self_context.borrow_mut().reset_nonce();
                         let session_sk = match self.self_context
                             .borrow_mut()
-                            .decrypt_into(new_channel.session_key())
+                            .decrypt(new_channel.session_key())
                         {
                             Ok(key) => key,
                             Err(error) => {
@@ -677,7 +677,7 @@ impl ClientEngine {
                 let key = {
                     let mut conversation = conversation.borrow_mut();
                     let context = self.ensure_session_context(&mut conversation)?;
-                    context.decrypt_into(&notification.source(), encrypted_key)
+                    context.decrypt(&notification.source(), encrypted_key)
                 };
                 let key = match key {
                     Ok(key) => key,
@@ -1363,7 +1363,7 @@ impl ClientEngine {
                 // Step 5: Prepare the encrypted session key before syncing the friend.
                 let encrypted_session_key = match self.self_context
                     .borrow_mut()
-                    .encrypt_into(&session_key)
+                    .encrypt(&session_key)
                 {
                     Ok(key) => key,
                     Err(error) => {
