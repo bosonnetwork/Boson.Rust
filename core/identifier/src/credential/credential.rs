@@ -259,15 +259,13 @@ impl Credential {
     }
 
     pub fn to_bytes(&self) -> Result<Vec<u8>> {
-        serde_cbor::to_vec(self).map_err(|error| {
-            ArgumentError::new(format!("Failed to encode Credential: {error}")).into()
-        })
+        serde_cbor::to_vec(self)
+            .map_err(|error| ArgumentError::new(format!("Failed to encode Credential: {error}")))
     }
 
     pub fn to_pretty_string(&self) -> Result<String> {
-        serde_json::to_string_pretty(self).map_err(|error| {
-            ArgumentError::new(format!("Failed to encode Credential: {error}")).into()
-        })
+        serde_json::to_string_pretty(self)
+            .map_err(|error| ArgumentError::new(format!("Failed to encode Credential: {error}")))
     }
 
     pub fn builder(issuer: CryptoIdentity) -> CredentialBuilder {
@@ -373,7 +371,7 @@ impl TryFrom<&str> for Credential {
 
     fn try_from(data: &str) -> Result<Self> {
         serde_json::from_str(data).map_err(|e| {
-            ArgumentError::new(format!("Failed to parse Credential from string: {}", e)).into()
+            ArgumentError::new(format!("Failed to parse Credential from string: {}", e))
         })
     }
 }
@@ -383,7 +381,7 @@ impl TryFrom<&[u8]> for Credential {
 
     fn try_from(data: &[u8]) -> Result<Self> {
         serde_cbor::from_slice(data).map_err(|e| {
-            ArgumentError::new(format!("Failed to parse Credential from CBOR: {}", e)).into()
+            ArgumentError::new(format!("Failed to parse Credential from CBOR: {}", e))
         })
     }
 }

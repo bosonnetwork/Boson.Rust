@@ -375,13 +375,13 @@ impl VerifiableCredential {
 
     pub fn to_bytes(&self) -> Result<Vec<u8>> {
         serde_cbor::to_vec(self).map_err(|error| {
-            ArgumentError::new(format!("Failed to encode VerifiableCredential: {error}")).into()
+            ArgumentError::new(format!("Failed to encode VerifiableCredential: {error}"))
         })
     }
 
     pub fn to_pretty_string(&self) -> Result<String> {
         serde_json::to_string_pretty(self).map_err(|error| {
-            ArgumentError::new(format!("Failed to encode VerifiableCredential: {error}")).into()
+            ArgumentError::new(format!("Failed to encode VerifiableCredential: {error}"))
         })
     }
 
@@ -394,9 +394,8 @@ impl TryFrom<&str> for VerifiableCredential {
     type Error = Error;
 
     fn try_from(data: &str) -> Result<Self> {
-        serde_json::from_str(data).map_err(|e| {
-            ArgumentError::new(format!("Failed to parse VC from string: {}", e)).into()
-        })
+        serde_json::from_str(data)
+            .map_err(|e| ArgumentError::new(format!("Failed to parse VC from string: {}", e)))
     }
 }
 
@@ -404,9 +403,8 @@ impl FromStr for VerifiableCredential {
     type Err = Error;
 
     fn from_str(s: &str) -> Result<Self> {
-        serde_json::from_str(s).map_err(|e| {
-            ArgumentError::new(format!("Failed to parse VC from string: {}", e)).into()
-        })
+        serde_json::from_str(s)
+            .map_err(|e| ArgumentError::new(format!("Failed to parse VC from string: {}", e)))
     }
 }
 
@@ -415,7 +413,7 @@ impl TryFrom<&[u8]> for VerifiableCredential {
 
     fn try_from(data: &[u8]) -> Result<Self> {
         serde_cbor::from_slice(data)
-            .map_err(|e| ArgumentError::new(format!("Failed to parse VC from bytes: {}", e)).into())
+            .map_err(|e| ArgumentError::new(format!("Failed to parse VC from bytes: {}", e)))
     }
 }
 

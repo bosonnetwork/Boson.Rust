@@ -131,7 +131,7 @@ impl MessageBuilderHandler for ClientMessageBuilder {
                 .ok_or_else(|| ArgumentError::new("Message recipient is required"))?;
 
             if !self.body_set {
-                return Err(ArgumentError::new("Message content is required").into());
+                return Err(ArgumentError::new("Message content is required"));
             }
 
             let sender = self

@@ -314,14 +314,12 @@ impl VerifiablePresentation {
     pub fn to_bytes(&self) -> Result<Vec<u8>> {
         serde_cbor::to_vec(self).map_err(|error| {
             ArgumentError::new(format!("Failed to encode VerifiablePresentation: {error}"))
-                .into()
         })
     }
 
     pub fn to_pretty_string(&self) -> Result<String> {
         serde_json::to_string_pretty(self).map_err(|error| {
             ArgumentError::new(format!("Failed to encode VerifiablePresentation: {error}"))
-                .into()
         })
     }
 
@@ -334,9 +332,8 @@ impl TryFrom<&str> for VerifiablePresentation {
     type Error = Error;
 
     fn try_from(data: &str) -> Result<Self> {
-        serde_json::from_str(data).map_err(|e| {
-            ArgumentError::new(format!("Failed to parse VP from string: {}", e)).into()
-        })
+        serde_json::from_str(data)
+            .map_err(|e| ArgumentError::new(format!("Failed to parse VP from string: {}", e)))
     }
 }
 
@@ -353,7 +350,7 @@ impl TryFrom<&[u8]> for VerifiablePresentation {
 
     fn try_from(data: &[u8]) -> Result<Self> {
         serde_cbor::from_slice(data)
-            .map_err(|e| ArgumentError::new(format!("Failed to parse VP from bytes: {}", e)).into())
+            .map_err(|e| ArgumentError::new(format!("Failed to parse VP from bytes: {}", e)))
     }
 }
 

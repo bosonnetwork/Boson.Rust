@@ -105,7 +105,7 @@ impl MessageContentHandler for PhotonContent {
         Self: Sized,
     {
         serde_cbor::value::from_value(self.body.clone())
-            .map_err(|error| ArgumentError::new(error.to_string()).into())
+            .map_err(|error| ArgumentError::new(error.to_string()))
     }
 
     fn as_text(&self) -> Result<String> {
@@ -118,12 +118,11 @@ impl MessageContentHandler for PhotonContent {
                 let value: serde_json::Value = serde_cbor::value::from_value(body.clone())
                     .map_err(|error| ArgumentError::new(error.to_string()))?;
                 serde_json::to_string(&value)
-                    .map_err(|error| ArgumentError::new(error.to_string()).into())
+                    .map_err(|error| ArgumentError::new(error.to_string()))
             }
             _ => Err(ArgumentError::new(
                 "Message body does not match its format",
-            )
-            .into()),
+            )),
         }
     }
 
@@ -132,11 +131,10 @@ impl MessageContentHandler for PhotonContent {
             (ContentFormat::Text, Value::Text(text)) => Ok(text.as_bytes().to_vec()),
             (ContentFormat::Binary, Value::Bytes(bytes)) => Ok(bytes.clone()),
             (ContentFormat::Object, body) => serde_cbor::to_vec(body)
-                .map_err(|error| ArgumentError::new(error.to_string()).into()),
+                .map_err(|error| ArgumentError::new(error.to_string())),
             _ => Err(ArgumentError::new(
                 "Message body does not match its format",
-            )
-            .into()),
+            )),
         }
     }
 
@@ -146,10 +144,10 @@ impl MessageContentHandler for PhotonContent {
     {
         if self.format != ContentFormat::Object {
             return Err(ArgumentError::new(
-                "Message content is not an object").into());
+                "Message content is not an object"));
         }
         serde_cbor::value::from_value(self.body.clone())
-            .map_err(|error| ArgumentError::new(error.to_string()).into())
+            .map_err(|error| ArgumentError::new(error.to_string()))
     }
 
     fn as_list<T: DeserializeOwned>(&self) -> Result<Vec<T>>

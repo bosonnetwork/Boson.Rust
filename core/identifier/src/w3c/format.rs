@@ -29,14 +29,12 @@ pub trait W3CDIDFormat: Serialize + DeserializeOwned + Sized {
     fn to_bytes(&self) -> Result<Vec<u8>> {
         serde_cbor::to_vec(self).map_err(|error| {
             ArgumentError::new(format!("Failed to encode {}: {error}", std::any::type_name::<Self>()))
-                .into()
         })
     }
 
     fn to_pretty_string(&self) -> Result<String> {
         serde_json::to_string_pretty(self).map_err(|error| {
             ArgumentError::new(format!("Failed to encode {}: {error}", std::any::type_name::<Self>()))
-                .into()
         })
     }
 
@@ -46,7 +44,6 @@ pub trait W3CDIDFormat: Serialize + DeserializeOwned + Sized {
                 "Failed to parse {} from string: {error}",
                 std::any::type_name::<Self>()
             ))
-            .into()
         })
     }
 
@@ -56,7 +53,6 @@ pub trait W3CDIDFormat: Serialize + DeserializeOwned + Sized {
                 "Failed to parse {} from CBOR: {error}",
                 std::any::type_name::<Self>()
             ))
-            .into()
         })
     }
 }

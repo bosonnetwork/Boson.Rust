@@ -407,8 +407,7 @@ impl DIDDocument {
         if methods.iter().any(|method| method.is_reference()) {
             return Err(ArgumentError::new(
                 "verificationMethod must not contain references",
-            )
-            .into());
+            ));
         }
         for method in self.authentications() {
             if method.is_reference()
@@ -416,8 +415,7 @@ impl DIDDocument {
             {
                 return Err(ArgumentError::new(
                     "authentication contains an invalid reference",
-                )
-                .into());
+                ));
             }
         }
         for method in self.assertions() {
@@ -426,8 +424,7 @@ impl DIDDocument {
             {
                 return Err(ArgumentError::new(
                     "assertion contains an invalid reference",
-                )
-                .into());
+                ));
             }
         }
         Ok(())
@@ -488,15 +485,13 @@ impl DIDDocument {
     }
 
     pub fn to_bytes(&self) -> Result<Vec<u8>> {
-        serde_cbor::to_vec(self).map_err(|e| {
-            ArgumentError::new(format!("Failed to encode DIDDocument: {}", e)).into()
-        })
+        serde_cbor::to_vec(self)
+            .map_err(|e| ArgumentError::new(format!("Failed to encode DIDDocument: {}", e)))
     }
 
     pub fn to_pretty_string(&self) -> Result<String> {
-        serde_json::to_string_pretty(self).map_err(|e| {
-            ArgumentError::new(format!("Failed to encode DIDDocument: {}", e)).into()
-        })
+        serde_json::to_string_pretty(self)
+            .map_err(|e| ArgumentError::new(format!("Failed to encode DIDDocument: {}", e)))
     }
 
     pub fn builder(subject: CryptoIdentity) -> DIDDocumentBuilder {
