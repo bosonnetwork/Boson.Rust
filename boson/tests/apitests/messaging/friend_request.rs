@@ -35,9 +35,7 @@ use boson::{
     },
 };
 use crate::testenv;
-
-const BOB_YAML: &str = "tests/apitests/messaging/bob.yaml";
-const ALICE_YAML: &str = "tests/apitests/messaging/alice.yaml";
+use super::setup::{self, ALICE_YAML, BOB_YAML};
 
 fn load_options(path: impl AsRef<std::path::Path>) -> Options {
     testenv::init();
@@ -113,6 +111,7 @@ async fn wait_until_ready(client: &Client) {
 }
 
 async fn start_clients(first: &Client, second: &Client) {
+    setup::before_all().await;
     assert_ne!(first.user_id(), second.user_id());
     let (first_start, second_start) = tokio::join!(first.start(), second.start());
     assert!(first_start.is_ok());

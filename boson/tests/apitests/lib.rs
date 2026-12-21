@@ -81,6 +81,7 @@ mod messaging {
     mod friend_request;
     mod message_builder;
     mod options;
+    mod setup;
 }
 // helper function
 fn randomize_bytes<const N: usize>(array: &mut [u8; N]) {
