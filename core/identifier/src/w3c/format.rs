@@ -20,9 +20,33 @@
 
 //! Shared JSON/CBOR format helpers for W3C DID objects.
 
-use serde::{de::DeserializeOwned, Serialize};
+use serde::{de::DeserializeOwned, Deserializer, Serialize, Serializer};
 
-use boson_api::{errors::ArgumentError, Result};
+use boson_api::{errors::ArgumentError, Id, Result};
+
+/// Serde adapter for Boson [`Id`] values inside W3C DID/VC/VP documents:
+/// text formats use `did:boson:<base58>`, while binary formats (CBOR) use raw 32-byte strings.
+pub(crate) mod did_id {
+    use super::*;
+
+    pub(crate) fn serialize<S>(value: &Id, se: S) -> std::result::Result<S::Ok, S::Error>
+    where
+        S: Serializer,
+    {
+        if se.is_human_readable() {
+            se.serialize_str(&value.to_did_string())
+        } else {
+            value.serialize(se)
+        }
+    }
+
+    pub(crate) fn deserialize<'de, D>(de: D) -> std::result::Result<Id, D::Error>
+    where
+        D: Deserializer<'de>,
+    {
+        serde::Deserialize::deserialize(de)
+    }
+}
 
 /// Common serialization surface of W3C DID objects.
 pub trait W3CDIDFormat: Serialize + DeserializeOwned + Sized {

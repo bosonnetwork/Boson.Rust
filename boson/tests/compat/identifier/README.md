@@ -3,6 +3,27 @@
 This directory hosts Java/Rust compatibility tests for public identifier APIs, including Card,
 Credential, Vouch and DID document serialization and signature compatibility.
 
+## Known-Answer Tests (KAT)
+
+`kat.rs` verifies cross-language wire and signature compatibility against
+`../vectors/identifier-kat.json` (mirrored in Java at
+`Boson/core/api/src/test/resources/identifier/kat-vectors.json` and checked by
+`IdentifierKatTests.java`):
+
+- Covers `Card`, `Credential`, `Vouch`, `DIDDocument`, `VerifiableCredential`, and
+  `VerifiablePresentation`.
+- Verifies deterministic Ed25519 signing over UTF-8 JSON sign data (matching Java's field order
+  with `sig` omitted).
+- Verifies JSON, Java CBOR (indefinite-length maps), and Rust CBOR (definite-length maps)
+  representations parse identically, re-serialize to identical canonical JSON, and pass
+  `is_genuine()` (while tampered signatures fail).
+
+Run the identifier compatibility tests with:
+
+```bash
+cargo test -p boson --all-features --test compat -- identifier::
+```
+
 ## Card compatibility test
 
 `card.rs` performs the following cross-language check:
@@ -27,10 +48,9 @@ The test requires Java 17+ with the Boson API jars on the classpath. It uses the
 export BOSON_JAVA_COMPAT_CLASSPATH=/path/to/boson-api.jar:/path/to/other-dependencies.jar
 ```
 
-Java's CBOR mapper writes maps with indefinite lengths. The Rust signing encoder uses the same
-map encoding so signatures are verified identically by both implementations.
-
-The signature is omitted from the unsigned signing payload and field order remains:
+Signatures are computed over the UTF-8 JSON representation of the unsigned compact object (with
+`sig` omitted), while CBOR transport remains interoperable across Java indefinite-length maps and
+Rust definite-length maps. Card field order remains:
 
 ```text
 id, c, s, sat, sig

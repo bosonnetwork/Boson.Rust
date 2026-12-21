@@ -85,3 +85,7 @@ pub use crate::{
     vouch::Vouch,
     vouch_builder::VouchBuilder,
 };
+
+#[cfg(test)]
+#[path = "unitests/test_signing.rs"]
+mod test_signing;

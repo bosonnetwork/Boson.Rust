@@ -1,12 +1,16 @@
-# Card compatibility vectors
+# Identifier compatibility vectors
 
-Store Java-generated Card compatibility vectors here.
+Store cross-language Java/Rust compatibility vectors here.
 
-A vector should identify:
+`identifier-kat.json` (mirrored in `Boson/core/api/src/test/resources/identifier/kat-vectors.json`)
+records for each `Card`, `Credential`, `Vouch`, `DIDDocument`, `VerifiableCredential`, and
+`VerifiablePresentation` vector:
 
-- the Card input (JSON or CBOR),
-- the unsigned CBOR signing payload,
-- the expected signature,
-- the signer identity/public key.
+- the deterministic signer seed and derived Base58 `Id`,
+- the unsigned UTF-8 JSON signing payload (`signDataJson`),
+- the expected Ed25519 signature (`signatureBase64Url`),
+- the canonical JSON representation (`json`),
+- the Java CBOR (`javaCborHex`) and Rust CBOR (`rustCborHex`) representations, and
+- for W3C objects, the compact Boson JSON view (`compactJson`).
 
-Vectors should be regenerated from the Java implementation when Card wire serialization changes.
+Regenerate vectors across both repositories whenever identifier wire serialization changes.

@@ -22,6 +22,7 @@ use std::collections::HashMap;
 use std::time::{Duration, SystemTime};
 
 use boson::{did::Credential, CryptoIdentity, Id, Identity};
+use serde_json::{json, Value};
 
 const DAY: u64 = 24 * 60 * 60;
 
@@ -70,6 +71,7 @@ mod tests {
         let cred2 = rc.unwrap();
         assert_eq!(cred, cred2);
         assert_eq!(cred.to_string(), cred2.to_string());
+        assert!(cred2.is_genuine());
 
         let cbor = serde_cbor::to_vec(&cred).unwrap();
         println!("Credential CBOR: {:?}", cbor);
@@ -78,6 +80,7 @@ mod tests {
         let cred3 = rc.unwrap();
         assert_eq!(cred, cred3);
         assert_eq!(cred.to_string(), cred3.to_string());
+        assert!(cred3.is_genuine());
     }
 
     #[test]
@@ -146,6 +149,7 @@ mod tests {
         let cred2 = rc.unwrap();
         assert_eq!(cred, cred2);
         assert_eq!(cred.to_string(), cred2.to_string());
+        assert!(cred2.is_genuine());
 
         let cbor = serde_cbor::to_vec(&cred).unwrap();
         println!("Credential CBOR: {:?}", cbor);
@@ -154,6 +158,7 @@ mod tests {
         let cred3 = rc.unwrap();
         assert_eq!(cred, cred3);
         assert_eq!(cred.to_string(), cred3.to_string());
+        assert!(cred3.is_genuine());
     }
 
     #[test]
@@ -196,6 +201,7 @@ mod tests {
         let cred2 = rc.unwrap();
         assert_eq!(cred, cred2);
         assert_eq!(cred.to_string(), cred2.to_string());
+        assert!(cred2.is_genuine());
     }
 
     #[test]
@@ -229,5 +235,69 @@ mod tests {
         let cred2 = rc.unwrap();
         assert_eq!(cred, cred2);
         assert_eq!(cred.to_string(), cred2.to_string());
+        assert!(cred2.is_genuine());
+    }
+
+    #[test]
+    fn test_canonical_json_claims_round_trip_and_unsupported_values_rejected() {
+        let issuer = CryptoIdentity::new();
+
+        let cred = Credential::builder(issuer.clone())
+            .with_id("canonical")
+            .with_type("Canonical")
+            .with_claim("cafe\u{0301}", "Cafe\u{0301}")
+            .with_claim("verified", true)
+            .with_claim("level", 42i64)
+            .with_claim("roles", vec!["admin", "member"])
+            .with_claim("address", json!({"city": "Cafe\u{0301}", "zip": 94107}))
+            .build()
+            .unwrap();
+
+        assert!(cred.is_genuine());
+
+        let assert_claims = |c: &Credential| {
+            let subject = c.subject();
+            assert_eq!(subject.claim::<String>("caf\u{00e9}").as_deref(), Some("Caf\u{00e9}"));
+            assert_eq!(subject.claim::<bool>("verified"), Some(true));
+            assert_eq!(subject.claim::<i64>("level"), Some(42));
+            assert_eq!(
+                subject.claim::<Vec<String>>("roles"),
+                Some(vec!["admin".to_string(), "member".to_string()])
+            );
+            assert_eq!(
+                subject.claim::<Value>("address"),
+                Some(json!({"city": "Caf\u{00e9}", "zip": 94107}))
+            );
+        };
+
+        assert_claims(&cred);
+
+        let from_json: Credential =
+            serde_json::from_str(&serde_json::to_string(&cred).unwrap()).unwrap();
+        assert_eq!(cred, from_json);
+        assert!(from_json.is_genuine());
+        assert_claims(&from_json);
+
+        let from_cbor: Credential =
+            serde_cbor::from_slice(&serde_cbor::to_vec(&cred).unwrap()).unwrap();
+        assert_eq!(cred, from_cbor);
+        assert!(from_cbor.is_genuine());
+        assert_claims(&from_cbor);
+
+        assert!(Credential::builder(issuer.clone())
+            .with_id("bad")
+            .with_claim("score", 3.25f64)
+            .build()
+            .is_err());
+        assert!(Credential::builder(issuer.clone())
+            .with_id("bad")
+            .with_claim("missing", Value::Null)
+            .build()
+            .is_err());
+        assert!(Credential::builder(issuer)
+            .with_id("bad")
+            .with_claim("big", u64::MAX)
+            .build()
+            .is_err());
     }
 }

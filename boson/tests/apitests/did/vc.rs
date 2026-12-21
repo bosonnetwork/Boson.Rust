@@ -19,9 +19,10 @@
 // SOFTWARE.
 
 use boson::{
-    did::{constants, w3c::VerifiableCredential as VC, DIDUrl},
+    did::{constants, w3c::VerifiableCredential as VC, Credential, DIDUrl},
     CryptoIdentity, Id, Identity,
 };
+use serde_json::Value;
 use std::collections::HashMap;
 use std::time::{Duration, SystemTime};
 
@@ -94,6 +95,7 @@ mod tests {
         assert!(rc.is_ok());
         let vc_new = rc.unwrap();
         assert_eq!(vc, vc_new);
+        assert!(vc_new.is_genuine());
 
         let rc = json.parse::<VC>();
         assert!(rc.is_ok());
@@ -111,11 +113,20 @@ mod tests {
         assert!(rc.is_ok());
         let vc_new = rc.unwrap();
         assert_eq!(vc, vc_new);
+        assert!(vc_new.is_genuine());
 
         let cred = vc.to_boson_credential();
         //println!("Credential: {}", cred);
         let vc_new = VC::from(&cred);
         assert_eq!(vc, vc_new);
+        assert!(vc_new.is_genuine());
+
+        let cred_parsed: Credential =
+            serde_cbor::from_slice(&serde_cbor::to_vec(&cred).unwrap()).unwrap();
+        assert!(cred_parsed.is_genuine());
+        assert!(cred_parsed.vc().is_none());
+        let vc_from_parsed = VC::from(&cred_parsed);
+        assert!(vc_from_parsed.is_genuine());
     }
 
     #[test]
@@ -228,6 +239,7 @@ mod tests {
         assert!(rc.is_ok());
         let vc_new = rc.unwrap();
         assert_eq!(vc, vc_new);
+        assert!(vc_new.is_genuine());
 
         let rc = json.parse::<VC>();
         assert!(rc.is_ok());
@@ -245,6 +257,7 @@ mod tests {
         assert!(rc.is_ok());
         let vc_new = rc.unwrap();
         assert_eq!(vc, vc_new);
+        assert!(vc_new.is_genuine());
 
         let bcv = vc.to_boson_credential();
         let vc_new = VC::from(&bcv);
@@ -260,6 +273,89 @@ mod tests {
         assert!(bcv.is_valid());
         assert!(bcv.validate().is_ok());
 
-        // TODO:
+        let bcv_parsed: Credential =
+            serde_json::from_str(&serde_json::to_string(&bcv).unwrap()).unwrap();
+        assert!(bcv_parsed.is_genuine());
+        assert!(bcv_parsed.vc().is_none());
+        let vc_from_parsed = VC::from(&bcv_parsed);
+        assert!(vc_from_parsed.is_genuine());
+    }
+
+    #[test]
+    fn test_canonical_json_claims_round_trip_for_w3c_and_compact() {
+        let issuer = CryptoIdentity::new();
+
+        let vc = VC::builder(issuer.clone())
+            .with_id("canonical")
+            .unwrap()
+            .with_type("Canonical", "https://example.com/credentials/canonical/v1")
+            .unwrap()
+            .with_claim("cafe\u{0301}", "Cafe\u{0301}")
+            .with_claim("verified", true)
+            .with_claim("score", 100i64)
+            .with_claim("tags", vec!["one", "two"])
+            .build()
+            .unwrap();
+
+        assert!(vc.is_genuine());
+
+        let assert_vc_claims = |v: &VC| {
+            let subject = v.subject();
+            assert_eq!(subject.claim::<String>("caf\u{00e9}").as_deref(), Some("Caf\u{00e9}"));
+            assert_eq!(subject.claim::<bool>("verified"), Some(true));
+            assert_eq!(subject.claim::<i64>("score"), Some(100));
+            assert_eq!(
+                subject.claim::<Vec<String>>("tags"),
+                Some(vec!["one".to_string(), "two".to_string()])
+            );
+        };
+
+        assert_vc_claims(&vc);
+
+        let vc_json: VC = serde_json::from_str(&serde_json::to_string(&vc).unwrap()).unwrap();
+        assert_eq!(vc, vc_json);
+        assert!(vc_json.is_genuine());
+        assert_vc_claims(&vc_json);
+
+        let vc_cbor: VC = serde_cbor::from_slice(&serde_cbor::to_vec(&vc).unwrap()).unwrap();
+        assert_eq!(vc, vc_cbor);
+        assert!(vc_cbor.is_genuine());
+        assert_vc_claims(&vc_cbor);
+
+        let cred = vc.to_boson_credential();
+        assert!(cred.is_genuine());
+
+        let cred_json: Credential =
+            serde_json::from_str(&serde_json::to_string(&cred).unwrap()).unwrap();
+        assert!(cred_json.is_genuine());
+        assert!(cred_json.vc().is_none());
+        let vc_from_json_cred = VC::from(&cred_json);
+        assert!(vc_from_json_cred.is_genuine());
+        assert_vc_claims(&vc_from_json_cred);
+
+        let cred_cbor: Credential =
+            serde_cbor::from_slice(&serde_cbor::to_vec(&cred).unwrap()).unwrap();
+        assert!(cred_cbor.is_genuine());
+        assert!(cred_cbor.vc().is_none());
+        let vc_from_cbor_cred = VC::from(&cred_cbor);
+        assert!(vc_from_cbor_cred.is_genuine());
+        assert_vc_claims(&vc_from_cbor_cred);
+
+        assert!(VC::builder(issuer.clone())
+            .with_id("bad")
+            .unwrap()
+            .with_type("Bad", "")
+            .unwrap()
+            .with_claim("ratio", 0.5f64)
+            .build()
+            .is_err());
+        assert!(VC::builder(issuer)
+            .with_id("bad")
+            .unwrap()
+            .with_type("Bad", "")
+            .unwrap()
+            .with_claim("null", Value::Null)
+            .build()
+            .is_err());
     }
 }

@@ -22,7 +22,6 @@ use std::collections::HashMap;
 
 use indexmap::IndexMap;
 use serde_json::Map;
-use unicode_normalization::UnicodeNormalization;
 
 use boson_api::{
     errors::ArgumentError,
@@ -127,18 +126,16 @@ impl CardBuilder {
 
         let mut map = Map::new();
         for (k, v) in properties {
-            map.insert(
-                k.nfc().collect::<String>(),
-                Self::normalize(serde_json::to_value(v).unwrap()),
-            );
+            map.insert(Self::normalize_str(k), Self::normalize_value(&v)?);
         }
 
+        let normalized_id = Self::normalize_str(id);
         self.services.insert(
-            id.to_string(),
+            normalized_id.clone(),
             Service::new(
-                id.nfc().collect(),
-                service_type.nfc().collect(),
-                endpoint.nfc().collect(),
+                normalized_id,
+                Self::normalize_str(service_type),
+                Self::normalize_str(endpoint),
                 map,
             ),
         );

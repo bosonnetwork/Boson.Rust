@@ -22,6 +22,8 @@ use boson::{
     did::{Card, Credential},
     signature, CryptoIdentity, Id, Identity,
 };
+use serde::{Deserialize, Serialize};
+use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::time::{Duration, SystemTime};
 
@@ -80,6 +82,15 @@ mod tests {
         let card2 = rc.unwrap();
         assert_eq!(card, card2);
         assert_eq!(card.to_string(), card2.to_string());
+        assert!(card2.is_genuine());
+
+        let cbor = serde_cbor::to_vec(&card).unwrap();
+        let rc = serde_cbor::from_slice::<Card>(&cbor);
+        assert!(rc.is_ok());
+        let card3 = rc.unwrap();
+        assert_eq!(card, card3);
+        assert_eq!(card.to_string(), card3.to_string());
+        assert!(card3.is_genuine());
     }
 
     #[test]
@@ -205,6 +216,7 @@ mod tests {
         let card2 = rc.unwrap();
         assert_eq!(card, card2);
         assert_eq!(card.to_string(), card2.to_string());
+        assert!(card2.is_genuine());
 
         let cbor = serde_cbor::to_vec(&card).unwrap();
         println!("Card CBOR: {:?}", cbor);
@@ -213,6 +225,7 @@ mod tests {
         let card3 = rc.unwrap();
         assert_eq!(card, card3);
         assert_eq!(card.to_string(), card3.to_string());
+        assert!(card3.is_genuine());
     }
 
     #[test]
@@ -236,6 +249,7 @@ mod tests {
         let card2 = rc.unwrap();
         assert_eq!(card, card2);
         assert_eq!(card.to_string(), card2.to_string());
+        assert!(card2.is_genuine());
 
         let cbor = serde_cbor::to_vec(&card).unwrap();
         println!("Card CBOR: {:?}", cbor);
@@ -244,6 +258,7 @@ mod tests {
         let card3 = rc.unwrap();
         assert_eq!(card, card3);
         assert_eq!(card.to_string(), card3.to_string());
+        assert!(card3.is_genuine());
     }
 
     #[test]
@@ -301,5 +316,124 @@ mod tests {
         json["sat"] = serde_json::Value::from("1970-01-01T00:00:00Z");
         let tampered = Card::try_from(serde_json::to_string(&json).unwrap().as_str()).unwrap();
         assert!(!tampered.is_genuine());
+    }
+
+    #[test]
+    fn test_canonical_json_claims_and_service_properties_round_trip() {
+        #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+        struct NestedMeta {
+            first: String,
+            count: i64,
+            flags: Vec<bool>,
+        }
+
+        let identity = CryptoIdentity::new();
+        let nfd_key = "cafe\u{0301}";
+        let nfc_key = "caf\u{00e9}";
+        let nfd_val = "Cafe\u{0301}";
+        let nfc_val = "Caf\u{00e9}";
+        let nested = NestedMeta {
+            first: nfd_val.to_string(),
+            count: 42,
+            flags: vec![true, false],
+        };
+        let expected_nested = NestedMeta {
+            first: nfc_val.to_string(),
+            count: 42,
+            flags: vec![true, false],
+        };
+
+        let cred = Credential::builder(identity.clone())
+            .with_id("meta")
+            .with_type("Meta")
+            .with_claim(nfd_key, nfd_val)
+            .with_claim("active", true)
+            .with_claim("count", 1_743_465_600_000i64)
+            .with_claim("tags", vec![nfd_val, "plain"])
+            .with_claim("nested", nested.clone())
+            .build()
+            .unwrap();
+
+        let card = Card::builder(identity)
+            .with_credential(cred)
+            .unwrap()
+            .with_service(
+                nfd_key,
+                "Relay",
+                "https://relay.example",
+                HashMap::from([
+                    (nfd_key, json!(nfd_val)),
+                    ("enabled", json!(false)),
+                    ("priority", json!(10)),
+                    ("ports", json!([80, 443])),
+                    ("nested", serde_json::to_value(&nested).unwrap()),
+                ]),
+            )
+            .unwrap()
+            .build()
+            .unwrap();
+
+        assert!(card.is_genuine());
+
+        let assert_card_values = |c: &Card| {
+            let subject = c.credentials_by_id("meta")[0].subject();
+            assert_eq!(subject.claim::<String>(nfc_key).as_deref(), Some(nfc_val));
+            assert_eq!(subject.claim::<bool>("active"), Some(true));
+            assert_eq!(subject.claim::<i64>("count"), Some(1_743_465_600_000));
+            assert_eq!(
+                subject.claim::<Vec<String>>("tags"),
+                Some(vec![nfc_val.to_string(), "plain".to_string()])
+            );
+            assert_eq!(
+                subject.claim::<NestedMeta>("nested"),
+                Some(expected_nested.clone())
+            );
+
+            let svc = c.services_by_id(nfc_key)[0];
+            assert_eq!(svc.property::<String>(nfc_key).as_deref(), Some(nfc_val));
+            assert_eq!(svc.property::<bool>("enabled"), Some(false));
+            assert_eq!(svc.property::<i64>("priority"), Some(10));
+            assert_eq!(svc.property::<Vec<i64>>("ports"), Some(vec![80, 443]));
+            assert_eq!(
+                svc.property::<NestedMeta>("nested"),
+                Some(expected_nested.clone())
+            );
+        };
+
+        assert_card_values(&card);
+
+        let from_json: Card = serde_json::from_str(&serde_json::to_string(&card).unwrap()).unwrap();
+        assert_eq!(card, from_json);
+        assert!(from_json.is_genuine());
+        assert_card_values(&from_json);
+
+        let from_cbor: Card = serde_cbor::from_slice(&serde_cbor::to_vec(&card).unwrap()).unwrap();
+        assert_eq!(card, from_cbor);
+        assert!(from_cbor.is_genuine());
+        assert_card_values(&from_cbor);
+    }
+
+    #[test]
+    fn test_unsupported_claim_and_service_property_values_rejected() {
+        let identity = CryptoIdentity::new();
+
+        assert!(Card::builder(identity.clone())
+            .with_credential_by_claims("c", "T", HashMap::from([("ratio", 1.5f64)]))
+            .is_err());
+        assert!(Card::builder(identity.clone())
+            .with_credential_by_claims("c", "T", HashMap::from([("null", Value::Null)]))
+            .is_err());
+        assert!(Card::builder(identity.clone())
+            .with_credential_by_claims("c", "T", HashMap::from([("big", u64::MAX)]))
+            .is_err());
+        assert!(Card::builder(identity.clone())
+            .with_service("s", "T", "https://example.com", HashMap::from([("ratio", 1.5f64)]))
+            .is_err());
+        assert!(Card::builder(identity.clone())
+            .with_service("s", "T", "https://example.com", HashMap::from([("null", Value::Null)]))
+            .is_err());
+        assert!(Card::builder(identity)
+            .with_service("s", "T", "https://example.com", HashMap::from([("big", u64::MAX)]))
+            .is_err());
     }
 }

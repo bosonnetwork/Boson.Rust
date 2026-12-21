@@ -25,7 +25,7 @@ use std::{
     time::SystemTime,
 };
 
-use serde::{Deserialize, Serialize};
+use serde::{de::DeserializeOwned, Deserialize, Serialize};
 use serde_json::{Map, Value};
 
 use boson_api::{
@@ -55,7 +55,7 @@ pub struct DIDDocument {
 
     #[serde(
         rename = "id",
-        with = "utils::id",
+        with = "crate::w3c::format::did_id",
     )]
     id: Id,
 
@@ -387,10 +387,14 @@ impl DIDDocument {
     }
 
     pub fn is_genuine(&self) -> bool {
-        self.proof
-            .as_ref()
-            .map(|v| v.verify(&self.id, &self.to_sign_data()))
-            .unwrap_or(false)
+        let Some(proof) = self.proof.as_ref() else {
+            return false;
+        };
+        if !proof.is_valid_for(&self.id) {
+            return false;
+        }
+
+        self.to_card().is_genuine()
     }
 
     pub fn validate(&self) -> Result<()> {
@@ -428,15 +432,6 @@ impl DIDDocument {
             }
         }
         Ok(())
-    }
-
-    pub(crate) fn to_sign_data(&self) -> Vec<u8> {
-        Card::signed(
-            self.to_unsigned_boson_card(),
-            self.proof.as_ref().map(|p| p.created()),
-            None,
-        )
-        .to_sign_data()
     }
 
     pub(crate) fn to_unsigned_boson_card(&self) -> Card {
@@ -579,6 +574,7 @@ pub struct Service {
     #[serde(rename = "serviceEndpoint")]
     service_endpoint: String,
 
+    #[serde(flatten)]
     properties: Map<String, Value>,
 }
 
@@ -611,6 +607,15 @@ impl Service {
 
     pub fn properties(&self) -> &Map<String, Value> {
         &self.properties
+    }
+
+    pub fn property<T>(&self, key: &str) -> Option<T>
+    where
+        T: DeserializeOwned,
+    {
+        self.properties
+            .get(key)
+            .and_then(|v| serde_json::from_value(v.clone()).ok())
     }
 }
 

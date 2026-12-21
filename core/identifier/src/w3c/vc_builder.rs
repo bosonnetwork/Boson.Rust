@@ -46,6 +46,7 @@ pub struct VerifiableCredentialBuilder {
     valid_until: Option<SystemTime>,
     subject: Option<Id>,
     claims: Map<String, Value>,
+    claim_error: Option<String>,
 }
 
 impl VerifiableCredentialBuilder {
@@ -75,6 +76,7 @@ impl VerifiableCredentialBuilder {
             valid_until: None,
             subject: None,
             claims: Map::new(),
+            claim_error: None,
         }
     }
 
@@ -183,10 +185,18 @@ impl VerifiableCredentialBuilder {
             return self;
         }
 
-        let key = name.nfc().collect::<String>();
+        let key = Self::normalize_str(name);
         if !self.claims.contains_key(&key) {
-            self.claims
-                .insert(key, Self::normalize(serde_json::to_value(value).unwrap()));
+            match Self::normalize_value(&value) {
+                Ok(val) => {
+                    self.claims.insert(key, val);
+                }
+                Err(err) => {
+                    if self.claim_error.is_none() {
+                        self.claim_error = Some(err.to_string());
+                    }
+                }
+            }
         }
         self
     }
@@ -200,10 +210,18 @@ impl VerifiableCredentialBuilder {
         }
 
         for (k, v) in claims {
-            let key = k.nfc().collect::<String>();
+            let key = Self::normalize_str(k);
             if !self.claims.contains_key(&key) {
-                self.claims
-                    .insert(key, Self::normalize(serde_json::to_value(v).unwrap()));
+                match Self::normalize_value(&v) {
+                    Ok(val) => {
+                        self.claims.insert(key, val);
+                    }
+                    Err(err) => {
+                        if self.claim_error.is_none() {
+                            self.claim_error = Some(err.to_string());
+                        }
+                    }
+                }
             }
         }
         self
@@ -222,6 +240,9 @@ impl BosonIdentityObjectBuilder for VerifiableCredentialBuilder {
     }
 
     fn build(&self) -> Result<Self::BosonIdentityObject> {
+        if let Some(err) = self.claim_error.as_ref() {
+            return Err(ArgumentError::new(err.clone()));
+        }
         let Some(id) = self.id.as_ref() else {
             return Err(ArgumentError::new("VC Id cannot be empty"));
         };

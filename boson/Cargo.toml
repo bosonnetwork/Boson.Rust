@@ -41,6 +41,7 @@ boson-messaging-client = { workspace = true, optional = true }
 
 [dev-dependencies]
 base64.workspace = true
+hex.workspace = true
 sha2.workspace = true
 log.workspace = true
 rand.workspace = true
@@ -55,6 +56,12 @@ url.workspace = true
 [[test]]
 name = "apitests"
 path = "tests/apitests/lib.rs"
+required-features = ["full"]
+
+# Cross-language Java/Rust compatibility and KAT tests.
+[[test]]
+name = "compat"
+path = "tests/compat/lib.rs"
 required-features = ["full"]
 
 [package.metadata.docs.rs]

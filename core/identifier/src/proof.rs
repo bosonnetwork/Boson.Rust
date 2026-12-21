@@ -125,25 +125,26 @@ impl Proof {
         &self.proof_value
     }
 
+    #[allow(dead_code)]
     pub(crate) fn verify(&self, subject: &Id, data: &[u8]) -> bool {
+        self.is_valid_for(subject)
+            && signature::verify(data, &self.proof_value, &subject.to_signature_key())
+    }
+
+    pub(crate) fn is_valid_for(&self, subject: &Id) -> bool {
         if self.proof_value.len() != signature::Signature::BYTES {
             return false;
         }
 
         match self.proof_purpose {
-            ProofPurpose::AssertionMethod => {}
-            ProofPurpose::Authentication => {}
+            ProofPurpose::AssertionMethod | ProofPurpose::Authentication => {}
             _ => return false,
         }
 
         let Ok(url) = DIDUrl::try_from(self.verification_method.id()) else {
             return false;
         };
-        if url.id() != Some(subject) {
-            return false;
-        }
-
-        signature::verify(data, &self.proof_value, &subject.to_signature_key())
+        url.id() == Some(subject)
     }
 }
 

@@ -89,6 +89,7 @@ mod tests {
         assert!(rc.is_ok());
         let vp_new = rc.unwrap();
         assert_eq!(vp, vp_new);
+        assert!(vp_new.is_genuine());
 
         let rc = json.parse::<VP>();
         assert!(rc.is_ok());
@@ -106,16 +107,19 @@ mod tests {
         assert!(rc.is_ok());
         let vp_new = rc.unwrap();
         assert_eq!(vp, vp_new);
+        assert!(vp_new.is_genuine());
 
         let rc = VP::try_from(cbor.as_slice());
         assert!(rc.is_ok());
         let vp_new = rc.unwrap();
         assert_eq!(vp, vp_new);
+        assert!(vp_new.is_genuine());
 
         let vouch = vp.to_boson_vouch();
         // println!("Vouch: {}", vouch);
         assert_eq!(vouch.holder(), identity.id());
         assert_eq!(vouch.credentials().len(), 1);
+        assert!(vouch.is_genuine());
 
         let vp_new = VP::from(&vouch);
         assert_eq!(vp, vp_new);
@@ -131,6 +135,13 @@ mod tests {
         assert_eq!(vp, vp_new);
         let vp_new = vouch.vp().unwrap().clone();
         assert_eq!(vp, vp_new);
+
+        let vouch_parsed: Vouch =
+            serde_cbor::from_slice(&serde_cbor::to_vec(&vouch).unwrap()).unwrap();
+        assert!(vouch_parsed.is_genuine());
+        assert!(vouch_parsed.vp().is_none());
+        let vp_from_parsed = VP::from_vouch(&vouch_parsed);
+        assert!(vp_from_parsed.is_genuine());
     }
 
     #[test]
@@ -235,6 +246,7 @@ mod tests {
         assert!(rc.is_ok());
         let vp_new = rc.unwrap();
         assert_eq!(vp, vp_new);
+        assert!(vp_new.is_genuine());
 
         let rc = json.parse::<VP>();
         assert!(rc.is_ok());
@@ -252,11 +264,13 @@ mod tests {
         assert!(rc.is_ok());
         let vp_new = rc.unwrap();
         assert_eq!(vp, vp_new);
+        assert!(vp_new.is_genuine());
 
         let rc = VP::try_from(cbor.as_slice());
         assert!(rc.is_ok());
         let vp_new = rc.unwrap();
         assert_eq!(vp, vp_new);
+        assert!(vp_new.is_genuine());
 
         let vouch = vp.to_boson_vouch();
         // println!("Vouch: {}", vouch);
@@ -299,9 +313,12 @@ mod tests {
         let vouch_new = Vouch::try_from(bytes.as_slice()).unwrap();
         assert_eq!(vouch, vouch_new);
         assert_eq!(vouch.to_string(), vouch_new.to_string());
+        assert!(vouch_new.is_genuine());
+        assert!(vouch_new.vp().is_none());
+        assert!(VP::from_vouch(&vouch_new).is_genuine());
 
         let vp_new = VP::from_vouch_with_type_contexts(
-            &vouch,
+            &vouch_new,
             HashMap::from([
                 (
                     "TestPresentation",
@@ -327,6 +344,7 @@ mod tests {
         );
         assert_eq!(vp, vp_new);
         assert_eq!(vp.to_string(), vp_new.to_string());
+        assert!(vp_new.is_genuine());
 
         let vouch_new = vp_new.to_boson_vouch();
         assert_eq!(vouch, vouch_new);
