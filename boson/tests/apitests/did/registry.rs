@@ -47,7 +47,7 @@ fn create_node() -> (Arc<Node>, std::path::PathBuf) {
         .to_hexstr();
     let config_path = path.join("node.yaml");
     let yaml = format!(
-        "ipv4: true\nport: 39001\nprivateKey: \"{private_key}\"\ndataDir: {}\ndatabaseUri: jdbc:sqlite:node.db\nlogLevel: \"error\"\n",
+        "ipv4: true\nport: 39101\nprivateKey: \"{private_key}\"\ndataDir: {}\ndatabaseUri: jdbc:sqlite:node.db\nlogLevel: \"error\"\n",
         path.display()
     );
     fs::write(&config_path, yaml).unwrap();

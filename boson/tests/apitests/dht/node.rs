@@ -26,23 +26,33 @@ use boson::{
     signature,
 };
 use serial_test::serial;
-use std::{fs, sync::Arc, time::Duration};
+use std::{fs, ops::Deref, sync::Arc, time::Duration};
 
-fn working_path(input: &str) -> String {
+struct WorkingPath(String);
+
+impl Deref for WorkingPath {
+    type Target = str;
+
+    fn deref(&self) -> &Self::Target {
+        &self.0
+    }
+}
+
+impl Drop for WorkingPath {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.0);
+    }
+}
+
+fn working_path(input: &str) -> WorkingPath {
     let random_suffix = format!("{:016x}", rand::random::<u64>());
 
-    let path = std::env::current_dir()
-        .unwrap()
-        .join(format!("{input}-{random_suffix}"));
-    if !std::fs::metadata(&path).is_ok() {
-        match std::fs::create_dir(&path) {
-            Ok(_) => {}
-            Err(e) => {
-                panic!("Failed to create directory: {}", e);
-            }
-        }
+    let path = std::env::temp_dir().join(format!("boson-dht-{input}-{random_suffix}"));
+    if fs::metadata(&path).is_err() {
+        fs::create_dir_all(&path)
+            .unwrap_or_else(|e| panic!("Failed to create directory {}: {e}", path.display()));
     }
-    path.display().to_string()
+    WorkingPath(path.display().to_string())
 }
 
 fn cleanup_path(input: &str) {

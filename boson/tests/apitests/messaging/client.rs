@@ -3,6 +3,7 @@ use serial_test::serial;
 use tokio::{sync::mpsc, time};
 use boson::{signature::KeyPair, Id};
 use crate::testenv;
+use super::setup::{self, ALICE_YAML, BOB_YAML};
 use boson::messaging::{
     Client,
     channel::Channel,
@@ -18,9 +19,6 @@ use boson::messaging::{
     Role,
    // FriendRequest,
 };
-
-const BOB_YAML: &str = "tests/apitests/messaging/bob.yaml";
-const ALICE_YAML: &str = "tests/apitests/messaging/alice.yaml";
 
 fn load_options(path: impl AsRef<std::path::Path>) -> Options {
     testenv::init();
@@ -210,6 +208,7 @@ async fn receive_captured(
 }
 
 async fn start_clients(first: &Client, second: &Client) {
+    setup::before_all().await;
     assert_ne!(first.user_id(), second.user_id());
     let (first_start, second_start) = tokio::join!(first.start(), second.start());
     assert!(first_start.is_ok());
@@ -463,6 +462,7 @@ mod lifecycle {
     #[tokio::test]
     #[serial]
     async fn test_start_and_stop() {
+        setup::before_all().await;
         let client = Client::new(load_options(BOB_YAML));
 
         // Stopping a client that was never started is a no-op.
@@ -526,6 +526,7 @@ mod lifecycle {
     #[tokio::test]
     #[serial]
     async fn test_operations_require_connection() {
+        setup::before_all().await;
         let client = Client::new(load_options(BOB_YAML));
         let user_id = Id::from(KeyPair::random().public_key());
 
@@ -960,6 +961,7 @@ mod messages {
     #[tokio::test]
     #[serial]
     async fn test_unimplemented_operations() {
+        setup::before_all().await;
         let client = Client::new(load_options(BOB_YAML));
         assert!(client.start().await.is_ok());
         wait_until_ready(&client).await;
@@ -1041,6 +1043,7 @@ mod sessions {
     #[tokio::test]
     #[serial]
     async fn test_sessions() {
+        setup::before_all().await;
         let client = Client::new(load_options(BOB_YAML));
         assert!(client.start().await.is_ok());
         wait_until_ready(&client).await;
@@ -1098,6 +1101,7 @@ mod channels {
     #[tokio::test]
     #[serial]
     async fn test_channel_creation_metadata_and_tickets() {
+        setup::before_all().await;
         let bob = Client::new(load_options(BOB_YAML));
         assert!(bob.start().await.is_ok());
         wait_until_ready(&bob).await;
