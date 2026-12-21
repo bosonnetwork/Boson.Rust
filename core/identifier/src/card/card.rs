@@ -51,24 +51,16 @@ struct CardSignData<'a> {
     #[serde(rename = "id")]
     id: &'a Id,
 
-    #[serde(
-        rename = "c",
-        default,
-        skip_serializing_if = "Option::is_none"
-    )]
-    credentials: &'a Option<Vec<Credential>>,
+    #[serde(rename = "c", skip_serializing_if = "Option::is_none")]
+    credentials: Option<&'a [Credential]>,
 
-    #[serde(
-        rename = "s",
-        default,
-        skip_serializing_if = "Option::is_none"
-    )]
-    services: &'a Option<Vec<Service>>,
+    #[serde(rename = "s", skip_serializing_if = "Option::is_none")]
+    services: Option<&'a [Service]>,
 
     #[serde(
         rename = "sat",
-        default,
-        with = "date_opt"
+        with = "date_opt",
+        skip_serializing_if = "Option::is_none"
     )]
     signed_at: &'a Option<SystemTime>,
 }
@@ -94,6 +86,7 @@ pub struct Card {
         rename = "sat",
         default,
         with = "date_opt",
+        skip_serializing_if = "Option::is_none"
     )]
     signed_at: Option<SystemTime>,
 
@@ -254,11 +247,13 @@ impl Card {
             return false;
         }
 
-        signature::verify(
-            &self.to_sign_data(),
-            &self.signature,
-            &self.id.to_signature_key(),
-        )
+        let public_key = self.id.to_signature_key();
+        if signature::verify(&self.to_sign_data(), &self.signature, &public_key) {
+            return true;
+        }
+
+        // TO BE REMOVED: fallback to legacy CBOR signature
+        signature::verify(&self.to_cbor_sign_data(), &self.signature, &public_key)
     }
 
     pub fn validate(&self) -> Result<()> {
@@ -273,14 +268,27 @@ impl Card {
         }
     }
 
-    pub(crate) fn to_sign_data(&self) -> Vec<u8> {
-        serde_cbor::to_vec(&CardSignData {
+    fn sign_data_view(&self) -> CardSignData<'_> {
+        CardSignData {
             id: &self.id,
-            credentials: &self.credentials,
-            services: &self.services,
+            credentials: self.credentials.as_deref().filter(|v| !v.is_empty()),
+            services: self.services.as_deref().filter(|v| !v.is_empty()),
             signed_at: &self.signed_at,
-        })
-        .unwrap()
+        }
+    }
+
+    /// Returns the UTF-8 JSON bytes over which the Card signature is computed.
+    ///
+    /// JSON is used for signing because different CBOR implementations may encode
+    /// equivalent card data into different byte arrays (for example, Jackson produces
+    /// indefinite-length maps, whereas Serde produces definite-length maps).
+    pub(crate) fn to_sign_data(&self) -> Vec<u8> {
+        serde_json::to_vec(&self.sign_data_view()).unwrap()
+    }
+
+    // TO BE REMOVED: fallback for verifying legacy CBOR signatures
+    fn to_cbor_sign_data(&self) -> Vec<u8> {
+        serde_cbor::to_vec(&self.sign_data_view()).unwrap()
     }
 
     pub fn did_doc(&self) -> Option<&DIDDocument> {
@@ -412,7 +420,7 @@ impl Service {
 
     pub fn properties<T>(&self) -> HashMap<&str, T>
     where
-        T: Serialize + DeserializeOwned,
+        T: DeserializeOwned,
     {
         self.properties
             .iter()
@@ -426,7 +434,7 @@ impl Service {
 
     pub fn property<T>(&self, key: &str) -> Option<T>
     where
-        T: Serialize + DeserializeOwned,
+        T: DeserializeOwned,
     {
         self.properties
             .get(key)

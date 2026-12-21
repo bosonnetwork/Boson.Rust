@@ -4,3 +4,4 @@
 //! serialization/signature compatibility here.
 
 mod card;
+mod kat;

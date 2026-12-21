@@ -68,7 +68,7 @@ pub struct VerifiablePresentation {
 
     #[serde(
         rename = "holder",
-        with = "utils::id"
+        with = "crate::w3c::format::did_id"
     )]
     holder: Id,
 
@@ -158,10 +158,14 @@ impl VerifiablePresentation {
             None
         };
 
+        let vc_type_contexts: HashMap<&str, Vec<&str>> = type_contexts
+            .iter()
+            .map(|(k, v)| (*k, v.iter().map(String::as_str).collect()))
+            .collect();
         let credentials = vouch
             .credentials()
             .iter()
-            .map(|c| VC::from(*c))
+            .map(|c| VC::from_cred_with_type_contexts(c, Some(vc_type_contexts.clone())))
             .collect::<Vec<_>>();
 
         let proof = Proof::new(
@@ -243,19 +247,26 @@ impl VerifiablePresentation {
     }
 
     pub fn is_genuine(&self) -> bool {
-        self.proof
-            .as_ref()
-            .map(|proof| proof.verify(self.holder(), &self.to_sign_data()))
-            .unwrap_or(false)
-            && self.credentials.iter().all(VC::is_genuine)
-    }
-
-    pub(crate) fn to_sign_data(&self) -> Vec<u8> {
-        let unsigned = self.to_unsigned_boson_vouch();
-        match self.proof.as_ref() {
-            Some(proof) => unsigned.stamp_signed_at(proof.created()).to_sign_data(),
-            None => unsigned.to_sign_data(),
+        let Some(proof) = self.proof.as_ref() else {
+            return false;
+        };
+        if !proof.is_valid_for(&self.holder) {
+            return false;
         }
+        if let Some(id) = self.id.as_deref() {
+            let Ok(url) = id.parse::<DIDUrl>() else {
+                return false;
+            };
+            if url.fragment().is_none() {
+                return false;
+            }
+        }
+        if !self.to_vouch().is_envelope_genuine() {
+            return false;
+        }
+
+        // The envelope is authentic; now require every embedded credential to be genuine too.
+        self.credentials.iter().all(VC::is_genuine)
     }
 
     pub fn to_unsigned_boson_vouch(&self) -> Vouch {
@@ -265,19 +276,14 @@ impl VerifiablePresentation {
                 .and_then(|u| u.fragment().map(|f| f.to_string()))
                 .unwrap_or_else(|| id.clone())
         });
-        let types = if let Some(ref t) = self.types {
-            match t.is_empty() {
-                true => None,
-                false => Some(
-                    t.iter()
-                        .filter(|t| t.as_str() != constants::DEFAULT_VP_TYPE)
-                        .cloned()
-                        .collect(),
-                ),
-            }
-        } else {
-            None
-        };
+        let types = self.types.as_ref().and_then(|t| {
+            let filtered: Vec<String> = t
+                .iter()
+                .filter(|t| t.as_str() != constants::DEFAULT_VP_TYPE)
+                .cloned()
+                .collect();
+            (!filtered.is_empty()).then_some(filtered)
+        });
 
         Vouch::unsigned(
             id,

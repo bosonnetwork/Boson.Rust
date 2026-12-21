@@ -20,12 +20,13 @@
 
 use std::time::{Duration, SystemTime};
 
-use serde_json::{Map, Value};
+use serde::Serialize;
+use serde_json::Value;
 use unicode_normalization::UnicodeNormalization;
 
 use boson_api::{
     as_secs,
-    errors::StateError,
+    errors::{ArgumentError, StateError},
     CryptoIdentity, Id, Result,
 };
 
@@ -42,29 +43,53 @@ pub(crate) trait BosonIdentityObjectBuilder {
         Self::trim_millis(SystemTime::now())
     }
 
-    fn normalize(object: Value) -> Value {
-        match object {
-            Value::String(s) => Value::String(s.nfc().collect()),
-            Value::Array(arr) => {
-                let normalized = arr.into_iter().map(Self::normalize).collect::<Vec<Value>>();
-                Value::Array(normalized)
+    fn normalize_str(value: &str) -> String {
+        value.nfc().collect()
+    }
+
+    /// Validates and recursively normalizes a claim or service-property value to the canonical
+    /// JSON subset shared with Java: non-null strings (NFC), booleans, 64-bit signed integers,
+    /// arrays, and insertion-ordered objects with NFC-normalized string keys.
+    ///
+    /// Rejects `null`, floating-point numbers, integers outside signed 64-bit range, and any
+    /// value that cannot serialize to JSON.
+    fn normalize_value<T: Serialize>(value: &T) -> Result<Value> {
+        let json = serde_json::to_value(value).map_err(|error| {
+            ArgumentError::new(format!("Failed to serialize claim/property value: {error}"))
+        })?;
+        Self::normalize_json_value(json)
+    }
+
+    fn normalize_json_value(value: Value) -> Result<Value> {
+        match value {
+            Value::Null => Err(ArgumentError::new("Claim/property value must not be null")),
+            Value::Bool(b) => Ok(Value::Bool(b)),
+            Value::Number(n) => {
+                if n.is_f64() {
+                    return Err(ArgumentError::new(
+                        "Claim/property value must not be a floating-point number",
+                    ));
+                }
+                if n.as_i64().is_none() {
+                    return Err(ArgumentError::new(
+                        "Claim/property integer value out of signed 64-bit range",
+                    ));
+                }
+                Ok(Value::Number(n))
             }
-            Value::Object(obj) => {
-                let normalized = obj
-                    .into_iter()
-                    .map(|(k, v)| {
-                        (
-                            Self::normalize(Value::String(k))
-                                .as_str()
-                                .unwrap()
-                                .to_string(),
-                            Self::normalize(v),
-                        )
-                    })
-                    .collect::<Map<String, Value>>();
-                Value::Object(normalized)
+            Value::String(s) => Ok(Value::String(Self::normalize_str(&s))),
+            Value::Array(arr) => arr
+                .into_iter()
+                .map(Self::normalize_json_value)
+                .collect::<Result<Vec<_>>>()
+                .map(Value::Array),
+            Value::Object(map) => {
+                let mut normalized = serde_json::Map::with_capacity(map.len());
+                for (k, v) in map {
+                    normalized.insert(Self::normalize_str(&k), Self::normalize_json_value(v)?);
+                }
+                Ok(Value::Object(normalized))
             }
-            _ => object,
         }
     }
 
@@ -76,11 +101,12 @@ pub(crate) trait BosonIdentityObjectBuilder {
         if id.is_empty() {
             return Err(StateError::new("id must not be empty"));
         }
+        let id = Self::normalize_str(id);
         if !id.starts_with(did_constants::DID_SUFFIXED_SCHEME) {
-            return Ok(DIDUrl::new(subject, None, None, Some(id)));
+            return Ok(DIDUrl::new(subject, None, None, Some(&id)));
         }
 
-        let url = DIDUrl::parse(id)?;
+        let url = DIDUrl::parse(&id)?;
         if url.id() != Some(subject) {
             return Err(StateError::new(format!(
                 "id DID URL subject part must be did:boson:{subject}: {id}"

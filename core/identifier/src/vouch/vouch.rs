@@ -66,7 +66,8 @@ pub struct Vouch {
     #[serde(
         rename = "sat",
         default,
-        with = "date_opt"
+        with = "date_opt",
+        skip_serializing_if = "Option::is_none"
     )]
     signed_at: Option<SystemTime>,
 
@@ -162,15 +163,26 @@ impl Vouch {
     }
 
     pub fn is_genuine(&self) -> bool {
+        if !self.is_envelope_genuine() {
+            return false;
+        }
+
+        // The envelope is authentic; now require every embedded credential to be genuine too.
+        self.credentials.iter().all(Credential::is_genuine)
+    }
+
+    pub(crate) fn is_envelope_genuine(&self) -> bool {
         if self.signature.len() != signature::Signature::BYTES {
             return false;
         }
 
-        signature::verify(
-            &self.to_sign_data(),
-            &self.signature[..],
-            &self.holder.to_signature_key(),
-        ) && self.credentials.iter().all(Credential::is_genuine)
+        let public_key = self.holder.to_signature_key();
+        if signature::verify(&self.to_sign_data(), &self.signature, &public_key) {
+            return true;
+        }
+
+        // TO BE REMOVED: fallback to legacy CBOR signature
+        signature::verify(&self.to_cbor_sign_data(), &self.signature, &public_key)
     }
 
     pub fn validate(&self) -> Result<()> {
@@ -185,7 +197,19 @@ impl Vouch {
         }
     }
 
+    /// Returns the UTF-8 JSON bytes over which the Vouch signature is computed.
+    ///
+    /// JSON is used for signing because different CBOR implementations may encode
+    /// equivalent presentation data into different byte arrays (for example, Jackson
+    /// produces indefinite-length maps, whereas Serde produces definite-length maps).
     pub(crate) fn to_sign_data(&self) -> Vec<u8> {
+        let mut unsigned = self.clone();
+        unsigned.signature.clear();
+        serde_json::to_vec(&unsigned).unwrap_or_default()
+    }
+
+    // TO BE REMOVED: fallback for verifying legacy CBOR signatures
+    fn to_cbor_sign_data(&self) -> Vec<u8> {
         let mut unsigned = self.clone();
         unsigned.signature.clear();
         serde_cbor::to_vec(&unsigned).unwrap_or_default()

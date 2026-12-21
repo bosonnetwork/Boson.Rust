@@ -68,6 +68,7 @@ mod tests {
         let vouch2 = rc.unwrap();
         assert_eq!(vouch, vouch2);
         assert_eq!(vouch.to_string(), vouch2.to_string());
+        assert!(vouch2.is_genuine());
 
         let cbor = serde_cbor::to_vec(&vouch).unwrap();
         println!("vouch cbor: {:?}", cbor);
@@ -76,6 +77,7 @@ mod tests {
         let vouch3 = rc.unwrap();
         assert_eq!(vouch, vouch3);
         assert_eq!(vouch.to_string(), vouch3.to_string());
+        assert!(vouch3.is_genuine());
     }
 
     #[test]
@@ -165,6 +167,7 @@ mod tests {
         let vouch2 = rc.unwrap();
         assert_eq!(vouch, vouch2);
         assert_eq!(vouch.to_string(), vouch2.to_string());
+        assert!(vouch2.is_genuine());
 
         let cbor = serde_cbor::to_vec(&vouch).unwrap();
         println!("vouch cbor: {:?}", cbor);
@@ -173,6 +176,7 @@ mod tests {
         let vouch3 = rc.unwrap();
         assert_eq!(vouch, vouch3);
         assert_eq!(vouch.to_string(), vouch3.to_string());
+        assert!(vouch3.is_genuine());
     }
 
     #[test]

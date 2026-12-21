@@ -41,6 +41,7 @@ pub struct CredentialBuilder {
     valid_until: Option<SystemTime>,
     subject: Option<Id>,
     claims: Map<String, Value>,
+    claim_error: Option<String>,
 }
 
 impl CredentialBuilder {
@@ -121,10 +122,18 @@ impl CredentialBuilder {
     where
         T: serde::Serialize,
     {
-        let key = name.nfc().collect::<String>();
+        let key = Self::normalize_str(name);
         if !self.claims.contains_key(&key) {
-            let val = Self::normalize(serde_json::to_value(value).unwrap());
-            self.claims.insert(key, val);
+            match Self::normalize_value(&value) {
+                Ok(val) => {
+                    self.claims.insert(key, val);
+                }
+                Err(err) => {
+                    if self.claim_error.is_none() {
+                        self.claim_error = Some(err.to_string());
+                    }
+                }
+            }
         }
         self
     }
@@ -138,10 +147,18 @@ impl CredentialBuilder {
         }
 
         for (k, v) in claims {
-            let key = k.nfc().collect::<String>();
+            let key = Self::normalize_str(k);
             if !self.claims.contains_key(&key) {
-                let val = Self::normalize(serde_json::to_value(v).unwrap());
-                self.claims.insert(key, val);
+                match Self::normalize_value(&v) {
+                    Ok(val) => {
+                        self.claims.insert(key, val);
+                    }
+                    Err(err) => {
+                        if self.claim_error.is_none() {
+                            self.claim_error = Some(err.to_string());
+                        }
+                    }
+                }
             }
         }
         self
@@ -160,6 +177,9 @@ impl BosonIdentityObjectBuilder for CredentialBuilder {
     }
 
     fn build(&self) -> Result<Self::BosonIdentityObject> {
+        if let Some(err) = self.claim_error.as_ref() {
+            return Err(ArgumentError::new(err.clone()));
+        }
         if self.id.as_ref().map_or(true, |v| v.is_empty()) {
             return Err(ArgumentError::new("Id cannot be empty"));
         }

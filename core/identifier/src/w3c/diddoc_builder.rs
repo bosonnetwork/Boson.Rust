@@ -21,7 +21,7 @@
 use std::collections::HashMap;
 
 use indexmap::IndexMap;
-use serde::{de::DeserializeOwned, Serialize};
+use serde::Serialize;
 use unicode_normalization::UnicodeNormalization;
 
 use boson_api::{errors::ArgumentError, unwrap, CryptoIdentity, Identity, Result};
@@ -190,7 +190,7 @@ impl DIDDocumentBuilder {
         properties: HashMap<&str, T>,
     ) -> Result<&mut Self>
     where
-        T: Serialize + DeserializeOwned,
+        T: Serialize,
     {
         let did_url = Self::normalize_subject_id(self.identity.id(), id)?;
 
@@ -210,21 +210,17 @@ impl DIDDocumentBuilder {
             ));
         }
 
-        let properties = properties
-            .iter()
-            .filter_map(|(k, v)| {
-                serde_json::to_value(v)
-                    .ok()
-                    .map(|value| (k.to_string(), value))
-            })
-            .collect::<serde_json::Map<String, serde_json::Value>>();
+        let mut normalized_properties = serde_json::Map::new();
+        for (k, v) in properties {
+            normalized_properties.insert(Self::normalize_str(k), Self::normalize_value(&v)?);
+        }
 
         let canonical_id = did_url.to_string();
         let service = Service::new(
             canonical_id.clone(),
-            service_type.to_string(),
-            endpoint.to_string(),
-            properties,
+            Self::normalize_str(service_type),
+            Self::normalize_str(endpoint),
+            normalized_properties,
         );
 
         self.services.insert(canonical_id, service);

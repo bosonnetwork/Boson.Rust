@@ -85,4 +85,59 @@ mod tests {
         );
         assert!(!invalid_proof.verify(&subject, data));
     }
+
+    #[test]
+    fn test_proof_is_valid_for() {
+        let identity = CryptoIdentity::random();
+        let subject = *identity.id();
+        let other = *CryptoIdentity::random().id();
+        let vm_id = format!("did:boson:{subject}#default");
+        let sig = vec![1u8; signature::Signature::BYTES];
+
+        let assertion = Proof::new(
+            ProofType::Ed25519Signature2020,
+            SystemTime::now(),
+            VerificationMethod::reference(&vm_id),
+            ProofPurpose::AssertionMethod,
+            sig.clone(),
+        );
+        assert!(assertion.is_valid_for(&subject));
+        assert!(!assertion.is_valid_for(&other));
+
+        let authentication = Proof::new(
+            ProofType::Ed25519Signature2020,
+            SystemTime::now(),
+            VerificationMethod::reference(&vm_id),
+            ProofPurpose::Authentication,
+            sig.clone(),
+        );
+        assert!(authentication.is_valid_for(&subject));
+
+        let wrong_purpose = Proof::new(
+            ProofType::Ed25519Signature2020,
+            SystemTime::now(),
+            VerificationMethod::reference(&vm_id),
+            ProofPurpose::CapabilityInvocation,
+            sig.clone(),
+        );
+        assert!(!wrong_purpose.is_valid_for(&subject));
+
+        let wrong_len = Proof::new(
+            ProofType::Ed25519Signature2020,
+            SystemTime::now(),
+            VerificationMethod::reference(&vm_id),
+            ProofPurpose::AssertionMethod,
+            vec![1u8; signature::Signature::BYTES - 1],
+        );
+        assert!(!wrong_len.is_valid_for(&subject));
+
+        let malformed_vm = Proof::new(
+            ProofType::Ed25519Signature2020,
+            SystemTime::now(),
+            VerificationMethod::reference("not-a-did-url"),
+            ProofPurpose::AssertionMethod,
+            sig,
+        );
+        assert!(!malformed_vm.is_valid_for(&subject));
+    }
 }

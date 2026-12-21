@@ -79,13 +79,14 @@ pub struct VerifiableCredential {
 
     #[serde(
         rename = "issuer",
-        with = "utils::id"
+        with = "crate::w3c::format::did_id"
     )]
     issuer: Id,
 
     #[serde(
         rename = "validFrom",
         default,
+        skip_serializing_if = "Option::is_none",
         with = "date_opt",
     )]
     valid_from: Option<SystemTime>,
@@ -93,6 +94,7 @@ pub struct VerifiableCredential {
     #[serde(
         rename = "validUntil",
         default,
+        skip_serializing_if = "Option::is_none",
         with = "date_opt",
     )]
     valid_until: Option<SystemTime>,
@@ -293,10 +295,21 @@ impl VerifiableCredential {
     }
 
     pub fn is_genuine(&self) -> bool {
-        self.proof
-            .as_ref()
-            .map(|v| v.verify(&self.issuer, &self.to_sign_data()))
-            .unwrap_or(false)
+        let Some(proof) = self.proof.as_ref() else {
+            return false;
+        };
+        if !proof.is_valid_for(&self.issuer) {
+            return false;
+        }
+        let Ok(url) = self.id.parse::<DIDUrl>() else {
+            return false;
+        };
+        if url.fragment().is_none() {
+            return false;
+        }
+
+        // Verify the proof using the compact Credential (includes legacy CBOR fallback).
+        self.to_credential().is_genuine()
     }
 
     pub fn validate(&self) -> Result<()> {
@@ -315,14 +328,6 @@ impl VerifiableCredential {
         }
     }
 
-    pub(crate) fn to_sign_data(&self) -> Vec<u8> {
-        let unsigned = self.to_unsigned_boson_credential();
-        match self.proof.as_ref() {
-            Some(proof) => unsigned.stamp_signed_at(proof.created()).to_sign_data(),
-            None => unsigned.to_sign_data(),
-        }
-    }
-
     pub(crate) fn to_unsigned_boson_credential(&self) -> Credential {
         let id = self
             .id
@@ -330,14 +335,14 @@ impl VerifiableCredential {
             .ok()
             .and_then(|u| u.fragment().map(|f| f.to_string()))
             .unwrap_or_else(|| self.id.clone());
-        let types = if let Some(ref t) = self.types {
-            match t.is_empty() {
-                true => None,
-                false => Some(t.iter().map(|s| s.to_string()).collect()),
-            }
-        } else {
-            None
-        };
+        let types = self.types.as_ref().and_then(|t| {
+            let filtered: Vec<String> = t
+                .iter()
+                .filter(|t| t.as_str() != constants::DEFAULT_VC_TYPE)
+                .cloned()
+                .collect();
+            (!filtered.is_empty()).then_some(filtered)
+        });
 
         Credential::unsigned(
             id,
@@ -482,10 +487,11 @@ impl PartialEq for VerifiableCredential {
 pub struct CredentialSubject {
     #[serde(
         rename = "id",
-        with = "utils::id",
+        with = "crate::w3c::format::did_id",
     )]
     id: Id,
 
+    #[serde(flatten)]
     claims: Map<String, Value>,
 }
 
@@ -519,6 +525,8 @@ impl CredentialSubject {
     where
         T: serde::de::DeserializeOwned,
     {
-        self.claims.get(key).and_then(|v| serde_json::from_value(v.clone()).ok())
+        self.claims
+            .get(key)
+            .and_then(|v| serde_json::from_value(v.clone()).ok())
     }
 }

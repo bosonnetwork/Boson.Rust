@@ -209,6 +209,7 @@ dependencies = [
  "boson-identifier",
  "boson-ion-store-client",
  "boson-messaging-client",
+ "hex",
  "log",
  "rand",
  "serde",

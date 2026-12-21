@@ -217,11 +217,13 @@ impl Credential {
             return false;
         }
 
-        signature::verify(
-            &self.to_sign_data(),
-            &self.signature,
-            &self.issuer().to_signature_key(),
-        )
+        let public_key = self.issuer().to_signature_key();
+        if signature::verify(&self.to_sign_data(), &self.signature, &public_key) {
+            return true;
+        }
+
+        // TO BE REMOVED: fallback to legacy CBOR signature
+        signature::verify(&self.to_cbor_sign_data(), &self.signature, &public_key)
     }
 
     pub fn validate(&self) -> Result<()> {
@@ -240,7 +242,19 @@ impl Credential {
         }
     }
 
+    /// Returns the UTF-8 JSON bytes over which the Credential signature is computed.
+    ///
+    /// JSON is used for signing because different CBOR implementations may encode
+    /// equivalent credential data into different byte arrays (for example, Jackson
+    /// produces indefinite-length maps, whereas Serde produces definite-length maps).
     pub(crate) fn to_sign_data(&self) -> Vec<u8> {
+        let mut unsigned = self.clone();
+        unsigned.signature.clear();
+        serde_json::to_vec(&unsigned).unwrap_or_default()
+    }
+
+    // TO BE REMOVED: fallback for verifying legacy CBOR signatures
+    fn to_cbor_sign_data(&self) -> Vec<u8> {
         let mut unsigned = self.clone();
         unsigned.signature.clear();
         serde_cbor::to_vec(&unsigned).unwrap_or_default()
@@ -452,7 +466,9 @@ impl Subject {
     where
         T: serde::de::DeserializeOwned,
     {
-        self.claims.get(key).and_then(|v| serde_json::from_value(v.clone()).ok())
+        self.claims
+            .get(key)
+            .and_then(|v| serde_json::from_value(v.clone()).ok())
     }
 }
 

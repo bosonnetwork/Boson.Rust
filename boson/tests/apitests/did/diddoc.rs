@@ -25,6 +25,7 @@ use boson::{
     },
     CryptoIdentity, Id, Identity,
 };
+use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::time::{Duration, SystemTime};
 
@@ -136,11 +137,13 @@ mod tests {
         let doc_new: DIDDoc = serde_json::from_str(&json).unwrap();
         assert_eq!(doc, doc_new);
         assert_eq!(doc.to_string(), doc_new.to_string());
+        assert!(doc_new.is_genuine());
 
         let cbor = serde_cbor::to_vec(&doc).unwrap();
         let doc_new = serde_cbor::from_slice::<DIDDoc>(&cbor).unwrap();
         assert_eq!(doc, doc_new);
         assert_eq!(doc.to_string(), doc_new.to_string());
+        assert!(doc_new.is_genuine());
 
         let doc_new = json.parse::<DIDDoc>().unwrap();
         assert_eq!(doc, doc_new);
@@ -179,6 +182,7 @@ mod tests {
         let card_new = rc.unwrap();
         assert_eq!(card, card_new);
         assert_eq!(card.to_string(), card_new.to_string());
+        assert!(card_new.is_genuine());
 
         let doc_new = DIDDoc::from_card_with_contexts(
             &card_new,
@@ -190,6 +194,7 @@ mod tests {
         );
         assert_eq!(doc, doc_new);
         assert_eq!(doc.to_string(), doc_new.to_string());
+        assert!(doc_new.is_genuine());
 
         let card_new = doc_new.to_boson_card();
         assert_eq!(card, card_new);
@@ -384,11 +389,13 @@ mod tests {
         let doc_new: DIDDoc = serde_json::from_str(&json).unwrap();
         assert_eq!(doc, doc_new);
         assert_eq!(doc.to_string(), doc_new.to_string());
+        assert!(doc_new.is_genuine());
 
         let cbor = serde_cbor::to_vec(&doc).unwrap();
         let doc_new = serde_cbor::from_slice::<DIDDoc>(&cbor).unwrap();
         assert_eq!(doc, doc_new);
         assert_eq!(doc.to_string(), doc_new.to_string());
+        assert!(doc_new.is_genuine());
 
         let doc_new = json.parse::<DIDDoc>().unwrap();
         assert_eq!(doc, doc_new);
@@ -464,11 +471,13 @@ mod tests {
         let doc_new: DIDDoc = serde_json::from_str(&json).unwrap();
         assert_eq!(doc, doc_new);
         assert_eq!(doc.to_string(), doc_new.to_string());
+        assert!(doc_new.is_genuine());
 
         let cbor = serde_cbor::to_vec(&doc).unwrap();
         let doc_new = serde_cbor::from_slice::<DIDDoc>(&cbor).unwrap();
         assert_eq!(doc, doc_new);
         assert_eq!(doc.to_string(), doc_new.to_string());
+        assert!(doc_new.is_genuine());
 
         let doc_new = json.parse::<DIDDoc>().unwrap();
         assert_eq!(doc, doc_new);
@@ -495,5 +504,75 @@ mod tests {
         let doc_new = DIDDoc::from_card_with_contexts(&card, vec![], HashMap::new());
         assert_eq!(doc, doc_new);
         assert_eq!(doc.to_string(), doc_new.to_string());
+        assert!(doc_new.is_genuine());
+    }
+
+    #[test]
+    fn test_canonical_json_service_properties_round_trip_and_unsupported_values_rejected() {
+        let identity = CryptoIdentity::new();
+
+        let doc = DIDDoc::builder(identity.clone())
+            .with_service(
+                "cafe\u{0301}",
+                "Relay\u{0301}",
+                "https://cafe\u{0301}.example",
+                HashMap::from([
+                    ("cafe\u{0301}", json!("Cafe\u{0301}")),
+                    ("enabled", json!(true)),
+                    ("priority", json!(5)),
+                    ("accept", json!(["didcomm/v2"])),
+                ]),
+            )
+            .unwrap()
+            .build()
+            .unwrap();
+
+        assert!(doc.is_genuine());
+
+        let assert_doc = |d: &DIDDoc| {
+            let svc = d.service("caf\u{00e9}").unwrap();
+            assert_eq!(svc.service_type(), "Rela\u{00fd}");
+            assert_eq!(svc.service_endpoint(), "https://caf\u{00e9}.example");
+            assert_eq!(
+                svc.property::<String>("caf\u{00e9}").as_deref(),
+                Some("Caf\u{00e9}")
+            );
+            assert_eq!(svc.property::<bool>("enabled"), Some(true));
+            assert_eq!(svc.property::<i64>("priority"), Some(5));
+            assert_eq!(
+                svc.property::<Vec<String>>("accept"),
+                Some(vec!["didcomm/v2".to_string()])
+            );
+        };
+
+        assert_doc(&doc);
+
+        let from_json: DIDDoc = serde_json::from_str(&serde_json::to_string(&doc).unwrap()).unwrap();
+        assert_eq!(doc, from_json);
+        assert!(from_json.is_genuine());
+        assert_doc(&from_json);
+
+        let from_cbor: DIDDoc = serde_cbor::from_slice(&serde_cbor::to_vec(&doc).unwrap()).unwrap();
+        assert_eq!(doc, from_cbor);
+        assert!(from_cbor.is_genuine());
+        assert_doc(&from_cbor);
+
+        let card = doc.to_boson_card();
+        assert!(card.is_genuine());
+        let card_from_cbor: Card =
+            serde_cbor::from_slice(&serde_cbor::to_vec(&card).unwrap()).unwrap();
+        assert!(card_from_cbor.is_genuine());
+        assert!(card_from_cbor.did_doc().is_none());
+
+        let doc_from_card = DIDDoc::from_card(&card_from_cbor);
+        assert!(doc_from_card.is_genuine());
+        assert_doc(&doc_from_card);
+
+        assert!(DIDDoc::builder(identity.clone())
+            .with_service("svc", "Test", "https://example.com", HashMap::from([("w", 1.25f64)]))
+            .is_err());
+        assert!(DIDDoc::builder(identity)
+            .with_service("svc", "Test", "https://example.com", HashMap::from([("n", Value::Null)]))
+            .is_err());
     }
 }
