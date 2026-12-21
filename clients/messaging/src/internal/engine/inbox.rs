@@ -942,7 +942,7 @@ impl ClientEngine {
     /// Decodes a contact, keeping the session key and channel metadata that the
     /// opaque document carries for the contact kinds that have them.
     pub(super) fn decode_contact(&self, opaque: &OpaqueContact) -> Result<DecodedContact> {
-        let (contact, plaintext) = opaque.decode_into(&self.user_identity)?;
+        let (contact, plaintext) = opaque.decode(&self.user_identity)?;
         let channel = match contact.contact_type() {
             ContactType::Channel => {
                 let info: ChannelContactInfo = serde_cbor::from_slice(&plaintext).map_err(|e| EncodingError::new(format!("Malformed channel contact: {e}")))?;

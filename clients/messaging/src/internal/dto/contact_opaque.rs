@@ -52,7 +52,7 @@ impl OpaqueContact {
     }
 
     /// Decrypts the envelope and validates the contact document inside it.
-    pub(crate) fn decode_into(&self, identity: &CryptoIdentity) -> Result<(PhotonContact, Vec<u8>)> {
+    pub(crate) fn decode(&self, identity: &CryptoIdentity) -> Result<(PhotonContact, Vec<u8>)> {
         if self.revision < 0 {
             return Err(EncodingError::new(format!(
                 "Contact revision is negative {}",
