@@ -76,6 +76,9 @@ impl Client {
         let auth_base_url = api_base_url(options.director_url(), AUTH_PREFIX);
 
         let mut b = reqwest::Client::builder().redirect(reqwest::redirect::Policy::none());
+        if options.no_proxy() {
+            b = b.no_proxy();
+        }
         if options.is_insecure() {
             b = b.danger_accept_invalid_certs(true);
         } else if let Some(node_id) = options.node_id() {
@@ -273,8 +276,8 @@ impl Client {
         self.check_identity()?;
 
         if name.trim().is_empty() || app.trim().is_empty() {
-            return Err(Error::InvalidRequest(
-                "Device name and app name cannot be empty".to_owned(),
+            return Err(Error::invalid_input(
+                "Device name and app name cannot be empty",
             ));
         }
 
@@ -297,7 +300,7 @@ impl Client {
         });
         if let Some(passphrase) = passphrase {
             if passphrase.is_empty() {
-                return Err(Error::InvalidRequest("Passphrase cannot be empty".to_owned()));
+                return Err(Error::invalid_input("Passphrase cannot be empty"));
             }
             body["passphrase"] = json!(passphrase);
         }
@@ -321,7 +324,7 @@ impl Client {
         let mut body = json!({});
         if let Some(passphrase) = passphrase {
             if passphrase.is_empty() {
-                return Err(Error::InvalidRequest("Passphrase cannot be empty".to_owned()));
+                return Err(Error::invalid_input("Passphrase cannot be empty"));
             }
             body["passphrase"] = json!(passphrase);
         }
@@ -367,13 +370,11 @@ impl Client {
         self.check_identity()?;
 
         if passphrase.map(|p| p.is_empty()).unwrap_or(false) {
-            return Err(Error::InvalidRequest("Passphrase cannot be empty".to_owned()));
+            return Err(Error::invalid_input("Passphrase cannot be empty"));
         }
 
         if update.is_empty() {
-            return Err(Error::InvalidRequest(
-                "The profile update changes nothing".to_owned(),
-            ));
+            return Err(Error::invalid_input("The profile update changes nothing"));
         }
         let mut body = Value::Object(update.fields());
         if let Some(passphrase) = passphrase {
@@ -397,7 +398,7 @@ impl Client {
         self.check_identity()?;
 
         if image.is_empty() {
-            return Err(Error::InvalidRequest("The avatar image is empty".to_owned()));
+            return Err(Error::invalid_input("The avatar image is empty"));
         }
         let content_type = avatar_content_type(content_type)?;
         let body = self
@@ -485,7 +486,7 @@ impl Client {
         self.check_identity()?;
 
         if passphrase.is_empty() || current.is_some_and(str::is_empty) {
-            return Err(Error::InvalidRequest("Passphrase cannot be empty".to_owned()));
+            return Err(Error::invalid_input("Passphrase cannot be empty"));
         }
 
         let mut body = json!({"passphrase": passphrase});
@@ -886,7 +887,7 @@ impl Client {
     /// Lists the newest `limit` events of the account's security log, from 1 to 200.
     pub async fn list_security_events_limit(&self, limit: u32) -> Result<Vec<SecurityEvent>> {
         if !(1..=200).contains(&limit) {
-            return Err(Error::InvalidRequest("limit is from 1 to 200".to_owned()));
+            return Err(Error::invalid_input("limit is from 1 to 200"));
         }
         self.get_list(&format!("security/events?limit={limit}"))
             .await
@@ -964,7 +965,7 @@ impl Client {
     pub async fn make_recovery_codes(&self, passphrase: &str) -> Result<Vec<String>> {
         self.check_open()?;
         if passphrase.is_empty() {
-            return Err(Error::InvalidRequest("passphrase cannot be empty".to_owned()));
+            return Err(Error::invalid_input("passphrase cannot be empty"));
         }
         let response = self
             .raw(
@@ -1058,7 +1059,7 @@ impl Client {
         self.check_open()?;
         self.check_identity()?;
         if image.is_empty() {
-            return Err(Error::InvalidRequest("The avatar image is empty".to_owned()));
+            return Err(Error::invalid_input("The avatar image is empty"));
         }
         let content_type = avatar_content_type(content_type)?;
         let headers = if_revision
@@ -1124,12 +1125,10 @@ impl Client {
     pub async fn subscribe(&self, plan_id: i32, billing_cycles: i32) -> Result<SubscriptionOrder> {
         self.check_open()?;
         if plan_id <= 0 {
-            return Err(Error::InvalidRequest("planId must be positive".to_owned()));
+            return Err(Error::invalid_input("planId must be positive"));
         }
         if billing_cycles <= 0 {
-            return Err(Error::InvalidRequest(
-                "billingCycles must be positive".to_owned(),
-            ));
+            return Err(Error::invalid_input("billingCycles must be positive"));
         }
         let response = self
             .raw(
@@ -1159,8 +1158,8 @@ impl Client {
         page_size: u64,
     ) -> Result<PaginatedResult<Subscription>> {
         if page == 0 || page_size == 0 {
-            return Err(Error::InvalidRequest(
-                "page and pageSize must be positive".to_owned(),
+            return Err(Error::invalid_input(
+                "page and pageSize must be positive",
             ));
         }
         self.fetch_page("subscriptions", page, page_size).await
@@ -1199,9 +1198,7 @@ impl Client {
     ) -> Result<SubscriptionOrder> {
         self.check_open()?;
         if billing_cycles <= 0 {
-            return Err(Error::InvalidRequest(
-                "billingCycles must be positive".to_owned(),
-            ));
+            return Err(Error::invalid_input("billingCycles must be positive"));
         }
         let response = self
             .raw(
@@ -1227,7 +1224,7 @@ impl Client {
     ) -> Result<SubscriptionOrder> {
         self.check_open()?;
         if plan_id <= 0 {
-            return Err(Error::InvalidRequest("planId must be positive".to_owned()));
+            return Err(Error::invalid_input("planId must be positive"));
         }
         let response = self
             .raw(
@@ -1257,8 +1254,8 @@ impl Client {
         page_size: u64,
     ) -> Result<PaginatedResult<Payment>> {
         if page == 0 || page_size == 0 {
-            return Err(Error::InvalidRequest(
-                "page and pageSize must be positive".to_owned(),
+            return Err(Error::invalid_input(
+                "page and pageSize must be positive",
             ));
         }
         self.fetch_page("payments", page, page_size).await
@@ -1512,8 +1509,8 @@ fn avatar_content_type(content_type: &str) -> Result<&'static str> {
     {
         "image/png" => Ok("image/png"),
         "image/jpeg" | "image/jpg" => Ok("image/jpeg"),
-        _ => Err(Error::InvalidRequest(
-            "Unsupported avatar type (PNG or JPEG only)".to_owned(),
+        _ => Err(Error::invalid_input(
+            "Unsupported avatar type (PNG or JPEG only)",
         )),
     }
 }
@@ -1530,7 +1527,7 @@ fn avatar_content_type_of(file: &Path) -> Result<&'static str> {
     } else if name.ends_with(".jpg") || name.ends_with(".jpeg") {
         Ok("image/jpeg")
     } else {
-        Err(Error::InvalidRequest(format!(
+        Err(Error::invalid_input(format!(
             "Unsupported avatar file (.png, .jpg or .jpeg only): {}",
             file.display()
         )))
@@ -1597,7 +1594,7 @@ fn response_error(status: u16, message: String) -> Error {
         403 => Error::Forbidden(message),
         404 => Error::NotFound(message),
         406 => Error::NotEnabled { status, message },
-        409 => Error::Conflict(message),
+        409 => Error::Conflict { status, message },
         412 => Error::ProfileChanged(message),
         428 => Error::PassphraseRequired(message),
         429 => Error::RateLimited(message),

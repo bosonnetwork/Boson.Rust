@@ -33,6 +33,7 @@ use crate::{Error, Result};
 pub struct AdminOptions {
     director_url: Url,
     insecure: bool,
+    no_proxy: bool,
     node_id: Option<Id>,
     user_id: Option<Id>,
     user_key: Option<KeyPair>,
@@ -56,6 +57,7 @@ impl AdminOptions {
         Ok(Self {
             director_url: parse_director_url(url.as_ref())?,
             insecure: false,
+            no_proxy: false,
             node_id: None,
             user_id: None,
             user_key: None,
@@ -75,6 +77,11 @@ impl AdminOptions {
 
     pub fn with_insecure(mut self, insecure: bool) -> Self {
         self.insecure = insecure;
+        self
+    }
+
+    pub fn with_no_proxy(mut self, no_proxy: bool) -> Self {
+        self.no_proxy = no_proxy;
         self
     }
 
@@ -136,6 +143,10 @@ impl AdminOptions {
 
     pub fn is_insecure(&self) -> bool {
         self.insecure
+    }
+
+    pub fn no_proxy(&self) -> bool {
+        self.no_proxy
     }
 
     pub(crate) fn check_completeness(&self) -> Result<()> {

@@ -19,8 +19,12 @@ fn admin_response_errors_preserve_http_classification() {
     assert_eq!(error.status(), Some(401));
 
     let error = admin_response_error(409, "conflict");
-    assert!(matches!(error, Error::Conflict(_)));
+    assert!(matches!(error, Error::Conflict { status: 409, .. }));
     assert_eq!(error.status(), Some(409));
+
+    let error = admin_response_error(412, "precondition failed");
+    assert!(matches!(error, Error::Conflict { status: 412, .. }));
+    assert_eq!(error.status(), Some(412));
 }
 
 #[test]

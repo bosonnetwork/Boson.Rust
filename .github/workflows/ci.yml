@@ -30,7 +30,7 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Install Rust
-        uses: dtolnay/rust-toolchain@1.88.0
+        uses: dtolnay/rust-toolchain@1.92.0
         with:
           components: rustfmt
 
@@ -49,7 +49,7 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Install Rust
-        uses: dtolnay/rust-toolchain@1.88.0
+        uses: dtolnay/rust-toolchain@1.92.0
         with:
           components: clippy
 
@@ -69,7 +69,7 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Install Rust
-        uses: dtolnay/rust-toolchain@1.88.0
+        uses: dtolnay/rust-toolchain@1.92.0
 
       - name: Cache cargo
         uses: Swatinem/rust-cache@v2
@@ -80,7 +80,7 @@ jobs:
       - name: Unit tests
         run: cargo test --workspace --all-features --lib --locked
 
-      # Live messaging/director tests are #[ignore]d. Run them explicitly with:
+      # Live higgs/messaging/director tests are #[ignore]d. Run them explicitly with:
       #   cargo test --workspace --all-features --locked -- --ignored
       - name: All tests (integration tests gated by #[ignore])
         run: cargo test --workspace --all-features --locked --no-fail-fast
@@ -112,7 +112,7 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Install Rust
-        uses: dtolnay/rust-toolchain@1.88.0
+        uses: dtolnay/rust-toolchain@1.92.0
 
       - name: Cache cargo
         uses: Swatinem/rust-cache@v2

@@ -80,6 +80,9 @@ impl GuestClient {
         base_url.set_fragment(None);
 
         let mut builder = reqwest::Client::builder().redirect(reqwest::redirect::Policy::none());
+        if options.no_proxy() {
+            builder = builder.no_proxy();
+        }
         if options.is_insecure() {
             builder = builder.danger_accept_invalid_certs(true);
         } else if let Some(node_id) = options.node_id() {
@@ -582,7 +585,10 @@ fn guest_response_error(status: StatusCode, text: &str) -> Error {
             message,
         },
         408 => Error::RegistrationExpired(message),
-        409 | 410 => Error::Conflict(message),
+        409 | 410 => Error::Conflict {
+            status: status.as_u16(),
+            message,
+        },
         412 => Error::RegistrationDenied(message),
         428 => Error::PassphraseRequired(message),
         429 => Error::RateLimited(message),

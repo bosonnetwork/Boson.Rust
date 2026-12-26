@@ -35,6 +35,7 @@ pub struct GuestOptions {
     director_url: Url,
     node_id: Option<Id>,
     insecure: bool,
+    no_proxy: bool,
 }
 
 impl fmt::Debug for GuestOptions {
@@ -43,6 +44,7 @@ impl fmt::Debug for GuestOptions {
             .field("director_url", &self.director_url)
             .field("node_id", &self.node_id)
             .field("insecure", &self.insecure)
+            .field("no_proxy", &self.no_proxy)
             .finish()
     }
 }
@@ -53,6 +55,7 @@ impl GuestOptions {
             director_url: parse_director_url(url.as_ref())?,
             node_id: None,
             insecure: false,
+            no_proxy: false,
         })
     }
 
@@ -71,6 +74,11 @@ impl GuestOptions {
         self
     }
 
+    pub fn with_no_proxy(mut self, no_proxy: bool) -> Self {
+        self.no_proxy = no_proxy;
+        self
+    }
+
     pub fn director_url(&self) -> &Url {
         &self.director_url
     }
@@ -81,6 +89,10 @@ impl GuestOptions {
 
     pub fn is_insecure(&self) -> bool {
         self.insecure
+    }
+
+    pub fn no_proxy(&self) -> bool {
+        self.no_proxy
     }
 
     /// Converts the Director URL, node pin and transport mode into authenticated-client options.
@@ -94,7 +106,8 @@ impl GuestOptions {
         let mut options = DirectorOptions::new(self.director_url.as_str())?
             .with_user_id(user_id)
             .with_device_keypair(device_key)
-            .with_insecure(self.insecure);
+            .with_insecure(self.insecure)
+            .with_no_proxy(self.no_proxy);
         if let Some(node_id) = self.node_id {
             options = options.with_node_id(node_id);
         }

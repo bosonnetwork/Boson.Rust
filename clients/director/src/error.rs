@@ -33,7 +33,7 @@ pub enum Error {
     InvalidInput(Cow<'static, str>),
     /// Client state or missing local key material prevented the operation.
     InvalidState(Cow<'static, str>),
-    /// Director rejected the request as invalid (HTTP 400) or client validation failed.
+    /// Director rejected the request as invalid (HTTP 400).
     InvalidRequest(String),
     /// Director authentication failed (HTTP 401).
     Unauthorized(String),
@@ -51,7 +51,12 @@ pub enum Error {
     /// Enrollment or registration request expired (HTTP 408).
     RegistrationExpired(String),
     /// Request conflicted with existing server state (HTTP 409 / 410 / admin 412).
-    Conflict(String),
+    Conflict {
+        /// HTTP status code returned by the Director.
+        status: u16,
+        /// Server error message.
+        message: String,
+    },
     /// Profile revision precondition failed (HTTP 412).
     ProfileChanged(String),
     /// Enrollment or registration request was denied (HTTP 412).
@@ -124,7 +129,7 @@ impl Error {
             Self::NotFound(_) => 404,
             Self::NotEnabled { status, .. } => *status,
             Self::RegistrationExpired(_) => 408,
-            Self::Conflict(_) => 409,
+            Self::Conflict { status, .. } => *status,
             Self::ProfileChanged(_) | Self::RegistrationDenied(_) => 412,
             Self::PassphraseRequired(_) => 428,
             Self::RateLimited(_) => 429,
@@ -183,7 +188,9 @@ impl fmt::Display for Error {
             Self::NotFound(msg) => write!(f, "Director resource not found: {msg}"),
             Self::NotEnabled { message, .. } => f.write_str(message),
             Self::RegistrationExpired(msg) => f.write_str(msg),
-            Self::Conflict(msg) => write!(f, "Director request conflicts with existing state: {msg}"),
+            Self::Conflict { message, .. } => {
+                write!(f, "Director request conflicts with existing state: {message}")
+            }
             Self::ProfileChanged(msg) => write!(f, "Director profile changed: {msg}"),
             Self::RegistrationDenied(msg) => f.write_str(msg),
             Self::PassphraseRequired(msg) => write!(f, "Director passphrase required: {msg}"),

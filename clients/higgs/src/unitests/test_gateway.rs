@@ -692,3 +692,212 @@ async fn stop_does_not_block_on_stalled_subscription_requests() {
     .await
     .unwrap();
 }
+
+#[tokio::test(flavor = "current_thread")]
+async fn sse_disconnect_does_not_complete_pending_subscription() {
+    timeout(TEST_TIMEOUT, async {
+        let gateway = Gateway::new().await;
+        let node = Arc::new(gateway.client());
+        gateway.start(node.as_ref()).await;
+
+        let target_a = Id::random();
+        let target_b = Id::random();
+        let channel = "/gateway/v1/subscriptions/events";
+
+        let (listener_a, mut updates_a) = listener();
+        let (sub_a, stream) = tokio::join!(
+            node.subscribe_peer(&target_a, Box::new(listener_a)),
+            async {
+                let request = gateway.request("POST", "/gateway/v1/subscriptions").await;
+                request
+                    .json("200 OK", &json!({ "targets": [{ "accepted": true }] }))
+                    .await;
+                let frames = event(
+                    1,
+                    "status",
+                    json!({ "kind": "peer", "id": target_a, "subscribedNodes": 3 }),
+                );
+                gateway.request("GET", channel).await.events(&frames).await
+            }
+        );
+        let _sub_a = sub_a.unwrap();
+        assert!(matches!(
+            updates_a.recv().await,
+            Some(Notification::Status(3))
+        ));
+
+        let (listener_b, mut updates_b) = listener();
+        let mut pending_b = tokio::spawn({
+            let node = node.clone();
+            async move { node.subscribe_peer(&target_b, Box::new(listener_b)).await }
+        });
+        let post_b = gateway.request("POST", "/gateway/v1/subscriptions").await;
+        assert_eq!(
+            post_b.body(),
+            json!({ "targets": [{ "kind": "peer", "id": target_b }] })
+        );
+
+        // Drop the SSE stream while target B's registration POST is still unanswered.
+        drop(stream);
+        assert!(matches!(
+            updates_a.recv().await,
+            Some(Notification::Status(0))
+        ));
+        assert!(
+            timeout(Duration::from_millis(100), &mut pending_b)
+                .await
+                .is_err(),
+            "SSE disconnect must not complete a pending subscription"
+        );
+        assert!(updates_b.try_recv().is_err());
+
+        // Refusing target B's POST must still fail the pending subscribe call.
+        post_b
+            .json(
+                "200 OK",
+                &json!({ "targets": [{ "accepted": false, "reason": "quota exceeded" }] }),
+            )
+            .await;
+        assert!(matches!(
+            pending_b.await.unwrap(),
+            Err(error)
+                if error.kind() == NodeErrorKind::Forbidden
+                    && matches!(
+                        error.downcast_ref::<HiggsError>(),
+                        Some(HiggsError::Forbidden(reason)) if reason == "quota exceeded"
+                    )
+        ));
+
+        let (stopped, ()) = tokio::join!(node.stop(), async {
+            gateway
+                .request("DELETE", "/gateway/v1/subscriptions")
+                .await
+                .respond("204 No Content", "", "")
+                .await;
+        });
+        stopped.unwrap();
+    })
+    .await
+    .unwrap();
+}
+
+#[tokio::test(flavor = "current_thread")]
+async fn shared_value_subscription_registers_at_minus_one_until_cached_and_filters_locally() {
+    timeout(TEST_TIMEOUT, async {
+        let gateway = Gateway::new().await;
+        let node = gateway.client();
+        gateway.start(&node).await;
+
+        let owner = KeyPair::random();
+        let value = signed_value(&owner, 7);
+        let target = value.id();
+        let channel = "/gateway/v1/subscriptions/events";
+
+        // First subscriber knows seq 10, yet the shared remote watch registers at -1 until a value
+        // is cached so lower-sequence subscribers never miss snapshots or updates.
+        let (first_listener, mut first_updates) = listener();
+        let (first, mut stream) = tokio::join!(
+            node.subscribe_value(&target, 10, Box::new(first_listener)),
+            async {
+                register(&gateway, target, -1).await;
+                let frames = "retry: 500\r\n\r\n".to_owned()
+                    + &event(
+                        1,
+                        "status",
+                        json!({ "kind": "value", "id": target, "subscribedNodes": 3 }),
+                    );
+                gateway.request("GET", channel).await.events(&frames).await
+            }
+        );
+        let _first = first.unwrap();
+        assert!(matches!(
+            first_updates.recv().await,
+            Some(Notification::Status(3))
+        ));
+
+        // Second subscriber joins at -1 before any value has arrived.
+        let (second_listener, mut second_updates) = listener();
+        let second = node
+            .subscribe_value(&target, -1, Box::new(second_listener))
+            .await
+            .unwrap();
+        assert_eq!(second.subscribed_nodes(), 3);
+        assert!(matches!(
+            second_updates.recv().await,
+            Some(Notification::Status(3))
+        ));
+
+        // Seq 7 becomes available on the watch: filtered for subscriber 1 (seq 10),
+        // delivered to subscriber 2 (-1), and cached for later subscribers.
+        let update_frame = event(
+            2,
+            "update",
+            json!({ "kind": "value", "id": target, "record": java_value(&value) }),
+        );
+        stream.write_all(update_frame.as_bytes()).await.unwrap();
+        assert!(matches!(
+            second_updates.recv().await,
+            Some(Notification::Update(v)) if v.sequence_number() == 7
+        ));
+        assert!(first_updates.try_recv().is_err());
+
+        // Third subscriber joining at -1 receives cached seq 7 immediately.
+        let (third_listener, mut third_updates) = listener();
+        let third = node
+            .subscribe_value(&target, -1, Box::new(third_listener))
+            .await
+            .unwrap();
+        assert_eq!(third.subscribed_nodes(), 3);
+        assert!(matches!(
+            third_updates.recv().await,
+            Some(Notification::Update(v)) if v.sequence_number() == 7
+        ));
+        assert!(matches!(
+            third_updates.recv().await,
+            Some(Notification::Status(3))
+        ));
+
+        // Once cached at seq 7, recreating an expired stream resumes from seq 7.
+        drop(stream);
+        assert!(matches!(
+            first_updates.recv().await,
+            Some(Notification::Status(0))
+        ));
+        assert!(matches!(
+            second_updates.recv().await,
+            Some(Notification::Status(0))
+        ));
+        assert!(matches!(
+            third_updates.recv().await,
+            Some(Notification::Status(0))
+        ));
+
+        let reopened = gateway.request("GET", channel).await;
+        reopened.respond("404 Not Found", "", "").await;
+        register(&gateway, target, 7).await;
+        let _reader = gateway
+            .request("GET", channel)
+            .await
+            .events(&event(
+                1,
+                "status",
+                json!({ "kind": "value", "id": target, "subscribedNodes": 2 }),
+            ))
+            .await;
+        assert!(matches!(
+            second_updates.recv().await,
+            Some(Notification::Status(2))
+        ));
+
+        let (stopped, ()) = tokio::join!(node.stop(), async {
+            gateway
+                .request("DELETE", "/gateway/v1/subscriptions")
+                .await
+                .respond("204 No Content", "", "")
+                .await;
+        });
+        stopped.unwrap();
+    })
+    .await
+    .unwrap();
+}

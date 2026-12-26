@@ -29,3 +29,14 @@ fn enrollment_claim_message_binds_node_request_signer_and_nonce() {
     expected.extend_from_slice(&nonce);
     assert_eq!(message, expected);
 }
+
+#[test]
+fn guest_response_errors_preserve_conflict_status() {
+    let error = guest_response_error(StatusCode::CONFLICT, "conflict");
+    assert!(matches!(error, Error::Conflict { status: 409, .. }));
+    assert_eq!(error.status(), Some(409));
+
+    let error = guest_response_error(StatusCode::GONE, "gone");
+    assert!(matches!(error, Error::Conflict { status: 410, .. }));
+    assert_eq!(error.status(), Some(410));
+}
