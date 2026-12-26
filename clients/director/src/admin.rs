@@ -84,6 +84,9 @@ impl AdminClient {
         base_url.set_fragment(None);
 
         let mut builder = reqwest::Client::builder().redirect(reqwest::redirect::Policy::none());
+        if options.no_proxy() {
+            builder = builder.no_proxy();
+        }
         if options.is_insecure() {
             builder = builder.danger_accept_invalid_certs(true);
         } else if let Some(node_id) = options.node_id() {
@@ -718,9 +721,7 @@ impl AdminClient {
         self.check_open()?;
         if let Some(note) = note {
             if note.chars().count() > 256 {
-                return Err(Error::InvalidRequest(
-                    "Note longer than 256 characters".to_owned(),
-                ));
+                return Err(Error::invalid_input("Note longer than 256 characters"));
             }
         }
         let mut body = Map::new();
@@ -916,9 +917,7 @@ impl AdminClient {
         self.check_open()?;
         if let Some(note) = note {
             if note.chars().count() > 256 {
-                return Err(Error::InvalidRequest(
-                    "Note longer than 256 characters".to_owned(),
-                ));
+                return Err(Error::invalid_input("Note longer than 256 characters"));
             }
         }
         let mut body = Map::new();
@@ -1213,7 +1212,7 @@ fn admin_response_error(status: u16, text: &str) -> Error {
         404 => Error::NotFound(message),
         406 | 501 => Error::NotEnabled { status, message },
         408 => Error::Server { status, message },
-        409 | 412 => Error::Conflict(message),
+        409 | 412 => Error::Conflict { status, message },
         428 => Error::PassphraseRequired(message),
         429 => Error::RateLimited(message),
         503 => Error::ServiceBusy(message),

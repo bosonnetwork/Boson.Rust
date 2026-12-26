@@ -27,19 +27,6 @@ use tokio::{
     net::{TcpListener, TcpStream},
 };
 
-// Keep the loopback mock server out of any proxy configured in the environment.
-#[allow(unsafe_code)]
-fn bypass_proxy() {
-    static INIT: std::sync::Once = std::sync::Once::new();
-    INIT.call_once(|| {
-        // SAFETY: Runs once in unit tests to prevent ambient HTTP proxies from intercepting loopback mocks.
-        unsafe {
-            std::env::set_var("NO_PROXY", "localhost,127.0.0.1,::1");
-            std::env::set_var("no_proxy", "localhost,127.0.0.1,::1");
-        }
-    });
-}
-
 #[test]
 fn options_accept_encoded_keys_and_url_replacement() {
     let user = KeyPair::random();
@@ -73,7 +60,6 @@ fn options_accept_encoded_keys_and_url_replacement() {
 
 #[tokio::test]
 async fn test_register_user() {
-    bypass_proxy();
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let address = listener.local_addr().unwrap();
     let user_key = KeyPair::random();
@@ -144,6 +130,7 @@ async fn test_register_user() {
         .with_passphrase("secret");
     let options = director::Options::new(format!("http://{address}"))
         .unwrap()
+        .with_no_proxy(true)
         .with_user_id(expected_user_id)
         .with_user_private_key(user_key.private_key().clone());
     let client = Client::new(options).unwrap();
@@ -154,7 +141,6 @@ async fn test_register_user() {
 
 #[tokio::test]
 async fn test_register_device() {
-    bypass_proxy();
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let address = listener.local_addr().unwrap();
     let user_key = KeyPair::random();
@@ -223,6 +209,7 @@ async fn test_register_device() {
 
     let options = director::Options::new(format!("http://{address}"))
         .unwrap()
+        .with_no_proxy(true)
         .with_user_id(Id::from(user_key.public_key()))
         .with_user_private_key(user_key.private_key().clone())
         .with_device_private_key(device_key.private_key().clone());
@@ -286,11 +273,15 @@ async fn test_client_close_state() {
 
     let result = client.fetch_node_id().await;
     assert!(matches!(result, Err(crate::Error::InvalidState(_))));
+
+    let open = Client::new(director::Options::new("https://director.example.com").unwrap()).unwrap();
+    let invalid = open.list_security_events_limit(0).await.unwrap_err();
+    assert!(matches!(invalid, crate::Error::InvalidInput(_)));
+    assert_eq!(invalid.status(), None);
 }
 
 #[tokio::test]
 async fn test_get_avatar() {
-    bypass_proxy();
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let address = listener.local_addr().unwrap();
     let user_key = KeyPair::random();
@@ -320,6 +311,7 @@ async fn test_get_avatar() {
 
     let options = director::Options::new(format!("http://{address}"))
         .unwrap()
+        .with_no_proxy(true)
         .with_user_id(Id::from(user_key.public_key()))
         .with_user_private_key(user_key.private_key().clone());
     let client = Client::new(options).unwrap();
@@ -331,7 +323,6 @@ async fn test_get_avatar() {
 
 #[tokio::test]
 async fn test_parse_error_message() {
-    bypass_proxy();
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let address = listener.local_addr().unwrap();
     let user_key = KeyPair::random();
@@ -363,6 +354,7 @@ async fn test_parse_error_message() {
 
     let options = director::Options::new(format!("http://{address}"))
         .unwrap()
+        .with_no_proxy(true)
         .with_user_id(Id::from(user_key.public_key()))
         .with_user_private_key(user_key.private_key().clone());
     let client = Client::new(options).unwrap();
@@ -376,7 +368,6 @@ async fn test_parse_error_message() {
 
 #[tokio::test]
 async fn test_update_profile_conditional_revision() {
-    bypass_proxy();
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let address = listener.local_addr().unwrap();
     let user_key = KeyPair::random();
@@ -403,6 +394,7 @@ async fn test_update_profile_conditional_revision() {
 
     let options = director::Options::new(format!("http://{address}"))
         .unwrap()
+        .with_no_proxy(true)
         .with_user_id(Id::from(user_key.public_key()))
         .with_user_private_key(user_key.private_key().clone());
     let client = Client::new(options).unwrap();
@@ -421,7 +413,6 @@ async fn test_update_profile_conditional_revision() {
 
 #[tokio::test]
 async fn test_device_registration_approval_with_pairing_code() {
-    bypass_proxy();
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let address = listener.local_addr().unwrap();
     let user_key = KeyPair::random();
@@ -488,6 +479,7 @@ async fn test_device_registration_approval_with_pairing_code() {
 
     let options = director::Options::new(format!("http://{address}"))
         .unwrap()
+        .with_no_proxy(true)
         .with_user_id(Id::from(user_key.public_key()))
         .with_user_private_key(user_key.private_key().clone());
     let client = Client::new(options).unwrap();
@@ -508,7 +500,6 @@ async fn test_device_registration_approval_with_pairing_code() {
 
 #[tokio::test]
 async fn test_oauth_session_bind_and_refresh() {
-    bypass_proxy();
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let address = listener.local_addr().unwrap();
     let user_key = KeyPair::random();
@@ -568,6 +559,7 @@ async fn test_oauth_session_bind_and_refresh() {
 
     let options = director::OAuthOptions::new(format!("http://{address}"))
         .unwrap()
+        .with_no_proxy(true)
         .with_session_token("initial-token");
     let client = director::OAuthClient::new(options).unwrap();
     let session = client.get_session().await.unwrap();
@@ -585,7 +577,6 @@ async fn test_oauth_session_bind_and_refresh() {
 
 #[tokio::test]
 async fn test_recovery_security_public_profile_and_user_avatar() {
-    bypass_proxy();
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let address = listener.local_addr().unwrap();
     let user_key = KeyPair::random();
@@ -656,6 +647,7 @@ async fn test_recovery_security_public_profile_and_user_avatar() {
 
     let options = director::Options::new(format!("http://{address}"))
         .unwrap()
+        .with_no_proxy(true)
         .with_user_id(Id::from(user_key.public_key()))
         .with_user_private_key(user_key.private_key().clone());
     let client = Client::new(options).unwrap();

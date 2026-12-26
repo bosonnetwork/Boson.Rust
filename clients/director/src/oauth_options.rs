@@ -31,6 +31,7 @@ pub struct OAuthOptions {
     director_url: Url,
     node_id: Option<Id>,
     insecure: bool,
+    no_proxy: bool,
     session_token: String,
 }
 
@@ -40,6 +41,7 @@ impl fmt::Debug for OAuthOptions {
             .field("director_url", &self.director_url)
             .field("node_id", &self.node_id)
             .field("insecure", &self.insecure)
+            .field("no_proxy", &self.no_proxy)
             .field("has_session_token", &!self.session_token.is_empty())
             .finish()
     }
@@ -51,6 +53,7 @@ impl OAuthOptions {
             director_url: parse_director_url(director_url.as_ref())?,
             node_id: None,
             insecure: false,
+            no_proxy: false,
             session_token: String::new(),
         })
     }
@@ -78,6 +81,11 @@ impl OAuthOptions {
         self
     }
 
+    pub fn with_no_proxy(mut self, no_proxy: bool) -> Self {
+        self.no_proxy = no_proxy;
+        self
+    }
+
     pub fn with_session_token(mut self, session_token: impl Into<String>) -> Self {
         self.session_token = session_token.into();
         self
@@ -93,6 +101,10 @@ impl OAuthOptions {
 
     pub fn is_insecure(&self) -> bool {
         self.insecure
+    }
+
+    pub fn no_proxy(&self) -> bool {
+        self.no_proxy
     }
 
     pub fn session_token(&self) -> &str {

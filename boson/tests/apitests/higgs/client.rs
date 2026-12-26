@@ -160,6 +160,7 @@ fn test_node() -> Result<(HiggsNode, Id)> {
 }
 
 #[tokio::test(flavor = "current_thread")]
+#[ignore = "requires live web gateway"]
 #[serial]
 async fn connects_to_the_gateway_and_reads_account_storage() -> Result<()> {
     let (node, peer_id) = test_node()?;
@@ -227,6 +228,7 @@ async fn connects_to_the_gateway_and_reads_account_storage() -> Result<()> {
 }
 
 #[tokio::test(flavor = "current_thread")]
+#[ignore = "requires live web gateway"]
 #[serial]
 async fn round_trips_peers_and_removes_one_fingerprint_or_the_whole_group() -> Result<()> {
     let owner = KeyPair::random();
@@ -288,6 +290,7 @@ impl<T> SubscriptionListener<T> for WatcherCount {
 }
 
 #[tokio::test(flavor = "current_thread")]
+#[ignore = "requires live web gateway"]
 #[serial]
 async fn round_trips_a_value_and_receives_sse_subscription_status() -> Result<()> {
     let owner = KeyPair::random();
@@ -391,6 +394,7 @@ async fn round_trips_a_value_and_receives_sse_subscription_status() -> Result<()
 }
 
 #[tokio::test(flavor = "current_thread")]
+#[ignore = "requires live web gateway"]
 #[serial]
 async fn round_trips_immutable_and_encrypted_values() -> Result<()> {
     let random_data = Id::random();
@@ -433,6 +437,7 @@ async fn round_trips_immutable_and_encrypted_values() -> Result<()> {
 }
 
 #[tokio::test(flavor = "current_thread")]
+#[ignore = "requires live web gateway"]
 #[serial]
 async fn stopping_the_node_ends_an_active_peer_subscription() -> Result<()> {
     let (node, _) = test_node()?;

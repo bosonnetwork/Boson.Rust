@@ -272,9 +272,23 @@ impl Subscriber {
         });
     }
 
-    fn update(&self, record: Record<'_>) {
-        if matches!(record, Record::Value(value) if value.sequence_number() <= self.known_seq) {
+    fn disconnected(&mut self) {
+        if self.ready.is_some() {
             return;
+        }
+        self.state.count.store(0, Ordering::Relaxed);
+        self.notify(|listener| match listener {
+            Listener::Value(listener) => listener.on_status_change(0),
+            Listener::Peer(listener) => listener.on_status_change(0),
+        });
+    }
+
+    fn update(&mut self, record: Record<'_>) {
+        if let Record::Value(value) = record {
+            if value.sequence_number() <= self.known_seq {
+                return;
+            }
+            self.known_seq = value.sequence_number();
         }
         self.notify(|listener| match (listener, record) {
             (Listener::Value(listener), Record::Value(value)) => listener.on_update(value),
@@ -316,6 +330,12 @@ impl Entry {
         }
     }
 
+    fn disconnected(&mut self) {
+        for subscriber in self.subscribers.values_mut() {
+            subscriber.disconnected();
+        }
+    }
+
     fn update(&mut self, record: Record<'_>) {
         match record {
             Record::Value(value) => {
@@ -339,7 +359,7 @@ impl Entry {
                 self.latest_peers.insert(peer.fingerprint(), peer.clone());
             }
         }
-        for subscriber in self.subscribers.values() {
+        for subscriber in self.subscribers.values_mut() {
             subscriber.update(record);
         }
     }
@@ -357,17 +377,12 @@ impl Entry {
         self.subscribers.insert(id, subscriber);
     }
 
+    // Subscribe from -1 until a value is cached locally; per-subscriber sequence filtering
+    // happens on delivery so later lower-sequence subscribers never miss snapshots or updates.
     fn known_seq(&self) -> i32 {
-        self.latest_value.as_ref().map_or_else(
-            || {
-                self.subscribers
-                    .values()
-                    .map(|subscriber| subscriber.known_seq)
-                    .min()
-                    .unwrap_or(-1)
-            },
-            Value::sequence_number,
-        )
+        self.latest_value
+            .as_ref()
+            .map_or(-1, Value::sequence_number)
     }
 }
 
@@ -854,7 +869,7 @@ impl Actor {
     fn disconnected(&mut self) {
         self.reader = None;
         for entry in self.entries.values_mut() {
-            entry.status(0);
+            entry.disconnected();
         }
         self.backoff(Duration::ZERO);
     }
