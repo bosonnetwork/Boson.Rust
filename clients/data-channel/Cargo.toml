@@ -1,0 +1,49 @@
+[package]
+name = "boson-datachannel"
+description = "End-to-end encrypted peer-to-peer QUIC-over-ICE data channel and tunnel for Boson Network"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+documentation = "https://docs.rs/boson-datachannel"
+authors.workspace = true
+readme.workspace = true
+keywords.workspace = true
+categories.workspace = true
+
+[dependencies]
+boson-api.workspace = true
+boson-http.workspace = true
+base64.workspace = true
+boring.workspace = true
+bs58.workspace = true
+bytes.workspace = true
+ciborium.workspace = true
+get_if_addrs.workspace = true
+hex.workspace = true
+httpdate.workspace = true
+quiche.workspace = true
+rand.workspace = true
+reqwest.workspace = true
+rice-proto.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+socket2.workspace = true
+stun-proto.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+tokio-util.workspace = true
+tracing.workspace = true
+url.workspace = true
+x509-parser.workspace = true
+
+[dev-dependencies]
+rustls.workspace = true
+static_assertions.workspace = true
+turn-client-proto.workspace = true
+
+[lints]
+workspace = true

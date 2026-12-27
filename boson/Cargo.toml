@@ -23,6 +23,7 @@ higgs = ["dep:boson-higgs", "http"]
 director = ["dep:boson-director-client", "http"]
 ion-store = ["dep:boson-ion-store-client", "http"]
 active-proxy = ["dep:boson-active-proxy-client"]
+datachannel = ["dep:boson-datachannel", "http"]
 messaging = ["dep:boson-messaging-client", "http"]
 
 [dependencies]
@@ -35,6 +36,7 @@ boson-higgs = { workspace = true, optional = true }
 boson-director-client = { workspace = true, optional = true }
 boson-ion-store-client = { workspace = true, optional = true }
 boson-active-proxy-client = { workspace = true, optional = true }
+boson-datachannel = { workspace = true, optional = true }
 boson-messaging-client = { workspace = true, optional = true }
 
 [dev-dependencies]
