@@ -175,6 +175,10 @@ Building `quiche` + `boring-sys` requires:
 # Unit and end-to-end tests (streams, datagrams, TURN-UDP/TCP, manager glare, tunnels)
 cargo test -p boson-datachannel
 
-# Opt-in stress and throughput benchmarks (release mode recommended)
-cargo test --release -p boson-datachannel --test stress_and_bench -- --ignored --nocapture
+# Throughput benchmark mirroring Java's ThroughputBenchmarkTest (release mode recommended)
+# Optional env vars: BOSON_BENCHMARK_TRIALS=3, BOSON_BENCHMARK_SUSTAINED_TRIALS=1
+cargo test --release -p boson-datachannel --test throughput_benchmark -- --ignored --nocapture --test-threads=1
+
+# Opt-in stress and connection latency tests (release mode recommended)
+cargo test --release -p boson-datachannel --test stress_and_bench -- --ignored --nocapture --test-threads=1
 ```

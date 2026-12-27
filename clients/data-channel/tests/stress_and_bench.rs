@@ -146,11 +146,43 @@ fn sha256_slice(data: &[u8]) -> [u8; 32] {
     h.finalize().into()
 }
 
+/// Raises the soft `RLIMIT_NOFILE` limit on Unix (macOS terminals default to 256,
+/// whereas 64 concurrent in-process tunnel connections use ~270 sockets).
+#[cfg(unix)]
+#[allow(unsafe_code)]
+fn ensure_nofile_limit(min_fds: u64) {
+    let mut lim = libc::rlimit {
+        rlim_cur: 0,
+        rlim_max: 0,
+    };
+    // SAFETY: `getrlimit` writes into the valid local `lim` struct.
+    if unsafe { libc::getrlimit(libc::RLIMIT_NOFILE, &mut lim) } != 0 {
+        return;
+    }
+    let target = (min_fds as libc::rlim_t).min(lim.rlim_max);
+    if lim.rlim_cur < target {
+        lim.rlim_cur = target;
+        // SAFETY: `setrlimit` reads the valid local `lim` struct with `rlim_cur <= rlim_max`.
+        let _ = unsafe { libc::setrlimit(libc::RLIMIT_NOFILE, &lim) };
+    }
+}
+
+#[cfg(not(unix))]
+fn ensure_nofile_limit(_min_fds: u64) {}
+
 async fn start_echo_server() -> (u16, JoinHandle<()>) {
     let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).await.unwrap();
     let port = listener.local_addr().unwrap().port();
     let handle = tokio::spawn(async move {
-        while let Ok((mut sock, _)) = listener.accept().await {
+        loop {
+            let (mut sock, _) = match listener.accept().await {
+                Ok(pair) => pair,
+                Err(err) => {
+                    eprintln!("[echo_server] transient accept error: {err}");
+                    tokio::time::sleep(Duration::from_millis(10)).await;
+                    continue;
+                }
+            };
             let _ = sock.set_nodelay(true);
             tokio::spawn(async move {
                 let (mut r, mut w) = sock.split();
@@ -543,6 +575,7 @@ async fn run_uni_stream_pair(
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 #[ignore = "opt-in stress test; run with --release --test stress_and_bench -- --ignored --nocapture"]
 async fn stress_tunnel_forward_and_reverse_concurrent_connections() {
+    ensure_nofile_limit(4096);
     const CONCURRENT: usize = 64;
     const TOTAL: usize = 512;
 

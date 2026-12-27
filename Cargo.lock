@@ -345,6 +345,7 @@ dependencies = [
  "get_if_addrs",
  "hex",
  "httpdate",
+ "libc",
  "quiche",
  "rand 0.10.3",
  "reqwest",
