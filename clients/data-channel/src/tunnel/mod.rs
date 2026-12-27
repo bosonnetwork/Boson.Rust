@@ -32,7 +32,7 @@ use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::time::Duration;
 
 use boson_api::Id;
-use tokio::io::{AsyncWriteExt, copy};
+use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::{mpsc, watch};
 use tokio::time::timeout;
@@ -47,6 +47,7 @@ use crate::manager::{DataChannelManager, IncomingOffer, IncomingOffers};
 use crate::stream::DataStream;
 
 const DEFAULT_DIAL_CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
+const TUNNEL_COPY_BUF_BYTES: usize = 32 * 1024;
 
 /// Operating mode of a peer-to-peer [`Tunnel`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -1137,6 +1138,23 @@ async fn bind_exclusive_listener(
     Ok((listener, actual))
 }
 
+async fn copy_with_buf<R, W>(reader: &mut R, writer: &mut W) -> std::io::Result<u64>
+where
+    R: AsyncRead + Unpin,
+    W: AsyncWrite + Unpin,
+{
+    let mut buf = vec![0u8; TUNNEL_COPY_BUF_BYTES];
+    let mut total = 0u64;
+    loop {
+        let n = reader.read(&mut buf).await?;
+        if n == 0 {
+            return Ok(total);
+        }
+        writer.write_all(&buf[..n]).await?;
+        total += n as u64;
+    }
+}
+
 async fn bridge_tcp_and_stream(
     mut tcp: TcpStream,
     stream: DataStream,
@@ -1151,7 +1169,7 @@ async fn bridge_tcp_and_stream(
 
     {
         let tcp_to_stream = async {
-            let res = copy(&mut tcp_read, &mut stream_write).await;
+            let res = copy_with_buf(&mut tcp_read, &mut stream_write).await;
             if res.is_ok() {
                 let _ = stream_write.shutdown().await;
             }
@@ -1159,7 +1177,7 @@ async fn bridge_tcp_and_stream(
         };
 
         let stream_to_tcp = async {
-            let res = copy(&mut stream_read, &mut tcp_write).await;
+            let res = copy_with_buf(&mut stream_read, &mut tcp_write).await;
             if res.is_ok() {
                 let _ = tcp_write.shutdown().await;
             }

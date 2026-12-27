@@ -31,7 +31,7 @@ use std::task::Poll;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use boson_api::{CryptoIdentity, Id};
-use bytes::Bytes;
+use bytes::{Buf, Bytes, BytesMut};
 use rand::{Rng, RngExt};
 use rice_proto::AddressFamily;
 use rice_proto::agent::{Agent, AgentPoll};
@@ -68,9 +68,13 @@ const SIGNALING_CLOSE_TIMEOUT: Duration = Duration::from_secs(5);
 const MAX_EARLY_QUIC_PACKETS: usize = 16;
 const UDP_RECV_BUFFER_CAPACITY: usize = 2048;
 const UDP_MAX_MESSAGES_PER_READ: usize = 64;
+const UDP_MAX_SEND_BURST: usize = 64;
+const MAX_STREAM_WAKES_PER_BATCH: usize = 128;
 const STREAM_WRITE_QUANTUM: usize = 32 * 1024;
 const MAX_LOGGED_REMOTE_CANDIDATES: usize = 64;
 const PACING_THRESHOLD: Duration = Duration::from_micros(50);
+const SEND_BACKOFF_DELAY: Duration = Duration::from_micros(200);
+const MAX_CONSECUTIVE_SEND_BACKOFFS: u8 = 8;
 
 // Stable virtual 4-tuple presented to quiche so ICE candidate pair switches never
 // disturb QUIC path validation state.
@@ -616,10 +620,15 @@ struct ChannelDriver {
     cached_tx_udp_idx: Option<(SocketAddr, usize)>,
     tcp_writers: HashMap<(SocketAddr, SocketAddr), mpsc::UnboundedSender<Bytes>>,
 
-    stream_scratch: Vec<u8>,
+    dgram_scratch: Vec<u8>,
+    rx_quic_buf: Vec<u8>,
+    tx_buf: Vec<u8>,
+    readable_ids_scratch: Vec<u64>,
     paced_buf: Vec<u8>,
     paced_len: usize,
     paced_at: Option<Instant>,
+    tx_burst_yield: bool,
+    consecutive_send_backoffs: u8,
 
     ice_deadline: Option<Instant>,
     quic_deadline: Option<Instant>,
@@ -719,10 +728,15 @@ impl ChannelDriver {
             cached_rx_udp_idx: 0,
             cached_tx_udp_idx: None,
             tcp_writers: HashMap::new(),
-            stream_scratch: vec![0u8; 65536],
-            paced_buf: vec![0u8; 2048],
+            dgram_scratch: vec![0u8; UDP_RECV_BUFFER_CAPACITY],
+            rx_quic_buf: vec![0u8; UDP_RECV_BUFFER_CAPACITY],
+            tx_buf: vec![0u8; UDP_RECV_BUFFER_CAPACITY],
+            readable_ids_scratch: Vec::new(),
+            paced_buf: vec![0u8; UDP_RECV_BUFFER_CAPACITY],
             paced_len: 0,
             paced_at: None,
+            tx_burst_yield: false,
+            consecutive_send_backoffs: 0,
             ice_deadline: None,
             quic_deadline: None,
             keepalive_deadline: None,
@@ -814,6 +828,8 @@ impl ChannelDriver {
             deadline_sleep
         );
 
+        let mut first_udp_buf = vec![0u8; UDP_RECV_BUFFER_CAPACITY];
+
         while !self.disposed {
             let ice_armed = reset_timer(ice_sleep.as_mut(), self.ice_deadline);
             let quic_armed = reset_timer(quic_sleep.as_mut(), self.quic_deadline);
@@ -821,8 +837,6 @@ impl ChannelDriver {
             let keepalive_armed = reset_timer(keepalive_sleep.as_mut(), self.keepalive_deadline);
             let active_deadline = self.close_deadline.or(self.connect_deadline);
             let deadline_armed = reset_timer(deadline_sleep.as_mut(), active_deadline);
-
-            let mut first_udp_buf = [0u8; UDP_RECV_BUFFER_CAPACITY];
 
             tokio::select! {
                 biased;
@@ -845,36 +859,28 @@ impl ChannelDriver {
                     }
                 }
 
-                wake = wake_rx.recv() => {
-                    if let Some(w) = wake {
-                        self.handle_stream_wake(w);
-                        while !self.disposed {
-                            match wake_rx.try_recv() {
-                                Ok(next) => self.handle_stream_wake(next),
-                                Err(_) => break,
-                            }
-                        }
-                        self.pump_after_stream_wakes();
+                _ = &mut deadline_sleep, if deadline_armed => {
+                    if self.close_deadline.is_some() {
+                        self.close_deadline = None;
+                        self.finalize_disposal();
+                    } else if self.connect_deadline.is_some() {
+                        self.connect_deadline = None;
+                        self.fail_channel(ChannelError::timeout(format!(
+                            "DataChannel connect timed out after {} ms",
+                            self.config.connect_timeout().as_millis()
+                        )));
                     }
                 }
 
                 udp_res = recv_any_udp(&self.udp_sockets, self.cached_rx_udp_idx, &mut first_udp_buf), if !self.udp_sockets.is_empty() => {
                     if let Some((sock_idx, res)) = udp_res {
-                        self.handle_udp_burst(sock_idx, res, &first_udp_buf);
+                        self.handle_udp_burst(sock_idx, res, &mut first_udp_buf, &mut wake_rx);
                     }
                 }
 
                 tcp_ev = self.tcp_event_rx.recv() => {
                     if let Some(ev) = tcp_ev {
-                        self.handle_tcp_event(ev);
-                    }
-                }
-
-                _ = &mut pacing_sleep, if pacing_armed => {
-                    self.drive_quic_send_and_check();
-                    if self.quic_established && !self.streams_with_pending_writes.is_empty() {
-                        self.flush_all_pending_writes();
-                        self.drive_quic_send_and_check();
+                        self.handle_tcp_event(ev, &mut wake_rx);
                     }
                 }
 
@@ -892,16 +898,44 @@ impl ChannelDriver {
                     self.on_keepalive_timer();
                 }
 
-                _ = &mut deadline_sleep, if deadline_armed => {
-                    if self.close_deadline.is_some() {
-                        self.close_deadline = None;
-                        self.finalize_disposal();
-                    } else if self.connect_deadline.is_some() {
-                        self.connect_deadline = None;
-                        self.fail_channel(ChannelError::timeout(format!(
-                            "DataChannel connect timed out after {} ms",
-                            self.config.connect_timeout().as_millis()
-                        )));
+                _ = &mut pacing_sleep, if pacing_armed => {
+                    self.drive_quic_send_and_check();
+                    if !self.tx_burst_yield
+                        && self.paced_at.is_none()
+                        && self.quic_established
+                        && !self.streams_with_pending_writes.is_empty()
+                    {
+                        self.flush_all_pending_writes();
+                        self.drive_quic_send_and_check();
+                    }
+                }
+
+                _ = std::future::ready(()), if self.tx_burst_yield => {
+                    self.drive_quic_send_and_check();
+                    if !self.tx_burst_yield
+                        && self.paced_at.is_none()
+                        && self.quic_established
+                        && !self.streams_with_pending_writes.is_empty()
+                    {
+                        self.flush_all_pending_writes();
+                        self.drive_quic_send_and_check();
+                    }
+                }
+
+                wake = wake_rx.recv() => {
+                    if let Some(w) = wake {
+                        self.handle_stream_wake(w);
+                        let mut drained = 1usize;
+                        while drained < MAX_STREAM_WAKES_PER_BATCH && !self.disposed {
+                            match wake_rx.try_recv() {
+                                Ok(next) => {
+                                    self.handle_stream_wake(next);
+                                    drained += 1;
+                                }
+                                Err(_) => break,
+                            }
+                        }
+                        self.pump_after_stream_wakes();
                     }
                 }
             }
@@ -1494,32 +1528,17 @@ impl ChannelDriver {
         from: SocketAddr,
         to: SocketAddr,
         data: &[u8],
-    ) {
-        match transport {
-            RiceTransportType::Udp => {
-                let idx = if let Some((cached_addr, cached_idx)) = self.cached_tx_udp_idx
-                    && cached_addr == from
-                {
-                    Some(cached_idx)
-                } else {
-                    let found = self.udp_index_by_addr.get(&from).copied();
-                    if let Some(i) = found {
-                        self.cached_tx_udp_idx = Some((from, i));
-                    }
-                    found
-                };
-                if let Some(i) = idx
-                    && let Some((_, sock)) = self.udp_sockets.get(i)
-                {
-                    let _ = sock.try_send_to(data, to);
-                }
-            }
-            RiceTransportType::Tcp => {
-                if let Some(writer) = self.tcp_writers.get(&(from, to)) {
-                    let _ = writer.send(Bytes::copy_from_slice(data));
-                }
-            }
-        }
+    ) -> SendWireResult {
+        send_wire_packet_fields(
+            &self.udp_sockets,
+            &self.udp_index_by_addr,
+            &mut self.cached_tx_udp_idx,
+            &self.tcp_writers,
+            transport,
+            from,
+            to,
+            data,
+        )
     }
 
     fn spawn_turn_tcp_connect(&self, from: SocketAddr, to: SocketAddr) {
@@ -1564,7 +1583,11 @@ impl ChannelDriver {
         });
     }
 
-    fn handle_tcp_event(&mut self, ev: TcpEvent) {
+    fn handle_tcp_event(
+        &mut self,
+        ev: TcpEvent,
+        wake_rx: &mut mpsc::UnboundedReceiver<StreamWake>,
+    ) {
         if self.disposed {
             return;
         }
@@ -1661,7 +1684,7 @@ impl ChannelDriver {
                 let fed =
                     self.process_incoming_wire_packet(RiceTransportType::Tcp, remote, local, &data);
                 if fed && !self.disposed {
-                    self.drive_quic_after_recv();
+                    self.drive_quic_after_recv(Some(wake_rx));
                 }
                 if !self.disposed {
                     self.drive_ice();
@@ -1677,7 +1700,8 @@ impl ChannelDriver {
         &mut self,
         sock_idx: usize,
         first_res: io::Result<(usize, SocketAddr)>,
-        first_buf: &[u8; UDP_RECV_BUFFER_CAPACITY],
+        rx_buf: &mut [u8],
+        wake_rx: &mut mpsc::UnboundedReceiver<StreamWake>,
     ) {
         let Ok((first_len, first_peer)) = first_res else {
             return;
@@ -1693,19 +1717,18 @@ impl ChannelDriver {
             RiceTransportType::Udp,
             first_peer,
             local_addr,
-            &first_buf[..first_len],
+            &rx_buf[..first_len],
         );
 
         let mut drained = 1usize;
-        let mut pkt = [0u8; UDP_RECV_BUFFER_CAPACITY];
         while drained < UDP_MAX_MESSAGES_PER_READ && !self.disposed {
-            match sock.try_recv_from(&mut pkt) {
+            match sock.try_recv_from(rx_buf) {
                 Ok((len, peer)) => {
                     fed_quic |= self.process_incoming_wire_packet(
                         RiceTransportType::Udp,
                         peer,
                         local_addr,
-                        &pkt[..len],
+                        &rx_buf[..len],
                     );
                     drained += 1;
                 }
@@ -1715,9 +1738,14 @@ impl ChannelDriver {
         }
 
         if fed_quic && !self.disposed {
-            self.drive_quic_after_recv();
+            self.drive_quic_after_recv(Some(wake_rx));
         }
-        if !self.disposed {
+        if !self.disposed
+            && (!self.quic_established
+                || self.ice_closing
+                || !fed_quic
+                || self.ice_deadline.is_some_and(|d| d <= Instant::now()))
+        {
             self.drive_ice();
         }
     }
@@ -1733,7 +1761,9 @@ impl ChannelDriver {
             return false;
         }
         let now = self.ice_now();
-        let (first_payload, extra_payloads) = {
+        let mut first_len = 0usize;
+        let mut extra_payloads: Vec<Vec<u8>> = Vec::new();
+        {
             let Some(agent) = self.ice_agent.as_mut() else {
                 return false;
             };
@@ -1742,25 +1772,31 @@ impl ChannelDriver {
             };
             let transmit = Transmit::new(raw, transport, from, to);
             let reply = stream.handle_incoming_data(self.ice_component_id, transmit, now);
-            let first = reply.data.map(|d| d.as_ref().to_vec());
-            let mut extra = Vec::new();
+            if let Some(d) = reply.data {
+                let bytes = d.as_ref();
+                if !bytes.is_empty() {
+                    if self.rx_quic_buf.len() < bytes.len() {
+                        self.rx_quic_buf.resize(bytes.len(), 0);
+                    }
+                    self.rx_quic_buf[..bytes.len()].copy_from_slice(bytes);
+                    first_len = bytes.len();
+                }
+            }
             if reply.have_more_data {
                 while let Some(pending) = stream.poll_recv() {
                     if pending.component_id == self.ice_component_id && !pending.data.is_empty() {
-                        extra.push(pending.data);
+                        extra_payloads.push(pending.data);
                     }
                 }
             }
-            (first, extra)
-        };
+        }
 
         let mut fed = false;
-        let had_data =
-            first_payload.as_ref().is_some_and(|p| !p.is_empty()) || !extra_payloads.is_empty();
-        if let Some(mut pkt) = first_payload
-            && !pkt.is_empty()
-        {
-            fed |= self.handle_incoming_quic_packet(&mut pkt);
+        let had_data = first_len > 0 || !extra_payloads.is_empty();
+        if first_len > 0 {
+            let mut rx_buf = std::mem::take(&mut self.rx_quic_buf);
+            fed |= self.handle_incoming_quic_packet(&mut rx_buf[..first_len]);
+            self.rx_quic_buf = rx_buf;
         }
         for mut pkt in extra_payloads {
             if !self.disposed {
@@ -2149,11 +2185,11 @@ impl ChannelDriver {
             fed |= self.handle_incoming_quic_packet(&mut pkt);
         }
         if fed && !self.disposed {
-            self.drive_quic_after_recv();
+            self.drive_quic_after_recv(None);
         }
     }
 
-    fn drive_quic_after_recv(&mut self) {
+    fn drive_quic_after_recv(&mut self, wake_rx: Option<&mut mpsc::UnboundedReceiver<StreamWake>>) {
         if self.disposed || self.quic_conn.is_none() {
             return;
         }
@@ -2173,10 +2209,26 @@ impl ChannelDriver {
                 self.drain_incoming_datagrams();
             }
             self.drain_readable_streams();
+            if let Some(rx) = wake_rx {
+                self.drain_pending_stream_wakes(rx);
+            }
             self.flush_all_pending_writes();
         }
 
         self.drive_quic_send_and_check();
+    }
+
+    fn drain_pending_stream_wakes(&mut self, wake_rx: &mut mpsc::UnboundedReceiver<StreamWake>) {
+        let mut drained = 0usize;
+        while drained < MAX_STREAM_WAKES_PER_BATCH && !self.disposed {
+            match wake_rx.try_recv() {
+                Ok(wake) => {
+                    self.handle_stream_wake(wake);
+                    drained += 1;
+                }
+                Err(_) => break,
+            }
+        }
     }
 
     fn on_quic_established(&mut self) {
@@ -2260,9 +2312,9 @@ impl ChannelDriver {
             if conn.dgram_recv_queue_len() == 0 {
                 break;
             }
-            match conn.dgram_recv(&mut self.stream_scratch) {
+            match conn.dgram_recv(&mut self.dgram_scratch) {
                 Ok(n) => {
-                    let bytes = Bytes::copy_from_slice(&self.stream_scratch[..n]);
+                    let bytes = Bytes::copy_from_slice(&self.dgram_scratch[..n]);
                     if let Some(ref tx) = self.dgrams_tx {
                         let _ = tx.send(bytes);
                     }
@@ -2303,16 +2355,18 @@ impl ChannelDriver {
         if self.disposed || self.state != ChannelState::Connected {
             return;
         }
-        let readable_ids: Vec<u64> = match self.quic_conn.as_ref() {
-            Some(conn) => conn.readable().collect(),
-            None => return,
-        };
-        for stream_id in readable_ids {
+        let mut readable_ids = std::mem::take(&mut self.readable_ids_scratch);
+        readable_ids.clear();
+        if let Some(conn) = self.quic_conn.as_ref() {
+            readable_ids.extend(conn.readable());
+        }
+        for &stream_id in &readable_ids {
             if self.disposed || self.state != ChannelState::Connected {
-                return;
+                break;
             }
             self.drain_single_stream_read(stream_id, true);
         }
+        self.readable_ids_scratch = readable_ids;
     }
 
     fn drain_single_stream_read(&mut self, stream_id: u64, allow_create: bool) {
@@ -2327,75 +2381,63 @@ impl ChannelDriver {
             };
             existing
         };
-        loop {
-            if self.disposed {
-                break;
-            }
-            let can_read = shared
-                .lock()
-                .map(|mut g| g.can_accept_read_bytes())
-                .unwrap_or(false);
-            if !can_read {
-                break;
-            }
-            let Some(conn) = self.quic_conn.as_mut() else {
-                break;
-            };
-            match conn.stream_recv(stream_id, &mut self.stream_scratch) {
-                Ok((n, fin)) => {
-                    let chunk = if n > 0 {
-                        Some(Bytes::copy_from_slice(&self.stream_scratch[..n]))
-                    } else {
-                        None
-                    };
-                    let waker = shared
-                        .lock()
-                        .ok()
-                        .and_then(|mut g| g.push_read_data(chunk, fin));
-                    if let Some(w) = waker {
-                        w.wake();
+        let mut wake_reader = None;
+        if let Ok(mut guard) = shared.lock() {
+            loop {
+                if self.disposed {
+                    break;
+                }
+                let Some(dst) = guard.read_writable_slice() else {
+                    break;
+                };
+                let Some(conn) = self.quic_conn.as_mut() else {
+                    break;
+                };
+                match conn.stream_recv(stream_id, dst) {
+                    Ok((n, fin)) => {
+                        if let Some(w) = guard.commit_read_bytes(n, fin) {
+                            wake_reader = Some(w);
+                        }
+                        if fin {
+                            break;
+                        }
                     }
-                    if fin {
+                    Err(quiche::Error::Done) => break,
+                    Err(quiche::Error::StreamReset(code))
+                    | Err(quiche::Error::StreamStopped(code)) => {
+                        let err = ChannelError::stream_reset(
+                            code,
+                            format!("Stream {stream_id} reset by peer (code={code})"),
+                        );
+                        if let Some(w) = guard.fail_read(err) {
+                            wake_reader = Some(w);
+                        }
+                        break;
+                    }
+                    Err(quiche::Error::InvalidStreamState(_)) => {
+                        if conn.stream_finished(stream_id)
+                            && let Some(w) = guard.commit_read_bytes(0, true)
+                        {
+                            wake_reader = Some(w);
+                        }
+                        break;
+                    }
+                    Err(e) => {
+                        let err = ChannelError::with_source(
+                            ErrorCode::QuicError,
+                            format!("Stream {stream_id} read failed: {e}"),
+                            e,
+                        );
+                        if let Some(w) = guard.fail_read(err) {
+                            wake_reader = Some(w);
+                        }
                         break;
                     }
                 }
-                Err(quiche::Error::Done) => break,
-                Err(quiche::Error::StreamReset(code)) | Err(quiche::Error::StreamStopped(code)) => {
-                    let err = ChannelError::stream_reset(
-                        code,
-                        format!("Stream {stream_id} reset by peer (code={code})"),
-                    );
-                    let waker = shared.lock().ok().and_then(|mut g| g.fail_read(err));
-                    if let Some(w) = waker {
-                        w.wake();
-                    }
-                    break;
-                }
-                Err(quiche::Error::InvalidStreamState(_)) => {
-                    if conn.stream_finished(stream_id) {
-                        let waker = shared
-                            .lock()
-                            .ok()
-                            .and_then(|mut g| g.push_read_data(None, true));
-                        if let Some(w) = waker {
-                            w.wake();
-                        }
-                    }
-                    break;
-                }
-                Err(e) => {
-                    let err = ChannelError::with_source(
-                        ErrorCode::QuicError,
-                        format!("Stream {stream_id} read failed: {e}"),
-                        e,
-                    );
-                    let waker = shared.lock().ok().and_then(|mut g| g.fail_read(err));
-                    if let Some(w) = waker {
-                        w.wake();
-                    }
-                    break;
-                }
             }
+        }
+        if let Some(w) = wake_reader {
+            w.wake();
         }
         self.maybe_evict_stream(stream_id);
     }
@@ -2435,21 +2477,23 @@ impl ChannelDriver {
                     if self.ready_write_streams.contains(&stream_id) {
                         continue;
                     }
-                    let fin_only = self
-                        .streams
-                        .get(&stream_id)
-                        .and_then(|s| s.lock().ok())
-                        .is_some_and(|g| {
-                            g.write_buf.is_empty() && g.local_fin_queued && !g.local_fin_sent
-                        });
-                    if fin_only {
-                        self.ready_write_streams.push_back(stream_id);
-                        continue;
-                    }
                     match conn.stream_capacity(stream_id) {
                         Ok(cap) if cap > 0 => self.ready_write_streams.push_back(stream_id),
                         Err(_) => self.ready_write_streams.push_back(stream_id),
-                        Ok(_) => {}
+                        Ok(_) => {
+                            let fin_only = self
+                                .streams
+                                .get(&stream_id)
+                                .and_then(|s| s.lock().ok())
+                                .is_some_and(|g| {
+                                    g.write_buf.is_empty()
+                                        && g.local_fin_queued
+                                        && !g.local_fin_sent
+                                });
+                            if fin_only {
+                                self.ready_write_streams.push_back(stream_id);
+                            }
+                        }
                     }
                 }
             }
@@ -2492,168 +2536,146 @@ impl ChannelDriver {
         let mut bytes_written = 0usize;
         let mut made_progress = false;
         let mut hit_quantum = false;
-        let mut wake_writer = false;
+        let mut remove_pending = false;
+        let mut wake_writer = None;
 
-        loop {
-            if self.disposed || self.state != ChannelState::Connected {
-                break;
-            }
-            let (buf_len, fin_queued, already_done) = {
-                let Ok(mut g) = shared.lock() else {
+        if let Ok(mut guard) = shared.lock() {
+            loop {
+                if self.disposed || self.state != ChannelState::Connected {
+                    break;
+                }
+                guard.write_notified_driver = false;
+                if guard.write_reset || guard.write_error.is_some() || guard.local_fin_sent {
+                    remove_pending = true;
+                    break;
+                }
+                let buf_len = guard.write_buf.len();
+                let fin_queued = guard.local_fin_queued;
+                if buf_len == 0 && !fin_queued {
+                    remove_pending = true;
+                    break;
+                }
+
+                let Some(conn) = self.quic_conn.as_mut() else {
                     break;
                 };
-                g.write_notified_driver = false;
-                if g.write_reset || g.write_error.is_some() || g.local_fin_sent {
-                    (0, false, true)
+
+                let chunk_len = if buf_len == 0 {
+                    0
                 } else {
-                    (g.write_buf.len(), g.local_fin_queued, false)
-                }
-            };
-            if already_done || (buf_len == 0 && !fin_queued) {
-                self.remove_pending_write_stream(stream_id);
-                break;
-            }
+                    if bytes_written >= max_bytes {
+                        hit_quantum = true;
+                        break;
+                    }
+                    let capacity = match conn.stream_capacity(stream_id) {
+                        Ok(cap) => cap,
+                        Err(quiche::Error::StreamStopped(code))
+                        | Err(quiche::Error::StreamReset(code)) => {
+                            let err = ChannelError::stream_reset(
+                                code,
+                                format!("Stream {stream_id} stopped by peer (code={code})"),
+                            );
+                            if let Some(w) = guard.fail_write(err) {
+                                wake_writer = Some(w);
+                            }
+                            remove_pending = true;
+                            break;
+                        }
+                        Err(quiche::Error::InvalidStreamState(_)) => buf_len,
+                        Err(e) => {
+                            let err = ChannelError::with_source(
+                                ErrorCode::QuicError,
+                                format!("Stream {stream_id} capacity check failed: {e}"),
+                                e,
+                            );
+                            if let Some(w) = guard.fail_write(err) {
+                                wake_writer = Some(w);
+                            }
+                            remove_pending = true;
+                            break;
+                        }
+                    };
+                    if capacity == 0 {
+                        // Arm watermark 1 so quiche wakes us as soon as positive credit opens.
+                        let _ = conn.stream_writable(stream_id, 1);
+                        break;
+                    }
+                    let budget = max_bytes.saturating_sub(bytes_written);
+                    buf_len.min(capacity).min(budget)
+                };
 
-            let Some(conn) = self.quic_conn.as_mut() else {
-                break;
-            };
-
-            let chunk_len = if buf_len == 0 {
-                0
-            } else {
-                if bytes_written >= max_bytes {
-                    hit_quantum = true;
-                    break;
-                }
-                let capacity = match conn.stream_capacity(stream_id) {
-                    Ok(cap) => cap,
+                let send_fin = fin_queued && chunk_len == buf_len;
+                match conn.stream_send(stream_id, &guard.write_buf[..chunk_len], send_fin) {
+                    Ok(written) => {
+                        if written > 0 {
+                            let to_drop = written.min(guard.write_buf.len());
+                            guard.write_buf.advance(to_drop);
+                            bytes_written += written;
+                            made_progress = true;
+                            if let Some(w) = guard.write_waker.take() {
+                                wake_writer = Some(w);
+                            }
+                        }
+                        let finished_fin = send_fin && written == chunk_len;
+                        if finished_fin {
+                            guard.local_fin_sent = true;
+                            if guard.write_buf.is_empty() {
+                                guard.write_buf = BytesMut::new();
+                            }
+                            made_progress = true;
+                            if let Some(w) = guard.write_waker.take() {
+                                wake_writer = Some(w);
+                            }
+                        }
+                        if !guard.has_pending_write() {
+                            remove_pending = true;
+                            break;
+                        }
+                        if written == 0 && !finished_fin {
+                            let _ = conn.stream_writable(stream_id, 1);
+                            break;
+                        }
+                    }
+                    Err(quiche::Error::Done) => {
+                        if buf_len > 0 {
+                            let _ = conn.stream_writable(stream_id, 1);
+                        }
+                        break;
+                    }
                     Err(quiche::Error::StreamStopped(code))
                     | Err(quiche::Error::StreamReset(code)) => {
                         let err = ChannelError::stream_reset(
                             code,
                             format!("Stream {stream_id} stopped by peer (code={code})"),
                         );
-                        if let Ok(mut g) = shared.lock()
-                            && let Some(w) = g.fail_write(err)
-                        {
-                            w.wake();
+                        if let Some(w) = guard.fail_write(err) {
+                            wake_writer = Some(w);
                         }
-                        self.remove_pending_write_stream(stream_id);
+                        remove_pending = true;
                         break;
                     }
-                    Err(quiche::Error::InvalidStreamState(_)) => buf_len,
                     Err(e) => {
                         let err = ChannelError::with_source(
                             ErrorCode::QuicError,
-                            format!("Stream {stream_id} capacity check failed: {e}"),
+                            format!("Stream {stream_id} write failed: {e}"),
                             e,
                         );
-                        if let Ok(mut g) = shared.lock()
-                            && let Some(w) = g.fail_write(err)
-                        {
-                            w.wake();
+                        if let Some(w) = guard.fail_write(err) {
+                            wake_writer = Some(w);
                         }
-                        self.remove_pending_write_stream(stream_id);
+                        remove_pending = true;
                         break;
                     }
-                };
-                if capacity == 0 {
-                    // Arm watermark 1 so quiche wakes us as soon as positive credit opens.
-                    let _ = conn.stream_writable(stream_id, 1);
-                    break;
-                }
-                let budget = max_bytes.saturating_sub(bytes_written);
-                buf_len
-                    .min(capacity)
-                    .min(budget)
-                    .min(self.stream_scratch.len())
-            };
-
-            let send_fin = fin_queued && chunk_len == buf_len;
-            if chunk_len > 0 {
-                let Ok(g) = shared.lock() else {
-                    break;
-                };
-                self.stream_scratch[..chunk_len].copy_from_slice(&g.write_buf[..chunk_len]);
-            }
-
-            match conn.stream_send(stream_id, &self.stream_scratch[..chunk_len], send_fin) {
-                Ok(written) => {
-                    if written > 0 {
-                        bytes_written += written;
-                        made_progress = true;
-                    }
-                    let finished_fin = send_fin && written == chunk_len;
-                    if finished_fin {
-                        made_progress = true;
-                    }
-                    let more_pending = {
-                        let Ok(mut g) = shared.lock() else {
-                            break;
-                        };
-                        if written > 0 {
-                            let to_drop = written.min(g.write_buf.len());
-                            let _ = g.write_buf.split_to(to_drop);
-                            wake_writer = true;
-                        }
-                        if finished_fin {
-                            g.local_fin_sent = true;
-                            wake_writer = true;
-                        }
-                        g.has_pending_write()
-                    };
-                    if !more_pending {
-                        self.remove_pending_write_stream(stream_id);
-                        break;
-                    }
-                    if written == 0 && !finished_fin {
-                        let _ = conn.stream_writable(stream_id, 1);
-                        break;
-                    }
-                }
-                Err(quiche::Error::Done) => {
-                    if buf_len > 0 {
-                        let _ = conn.stream_writable(stream_id, 1);
-                    }
-                    break;
-                }
-                Err(quiche::Error::StreamStopped(code)) | Err(quiche::Error::StreamReset(code)) => {
-                    let err = ChannelError::stream_reset(
-                        code,
-                        format!("Stream {stream_id} stopped by peer (code={code})"),
-                    );
-                    if let Ok(mut g) = shared.lock()
-                        && let Some(w) = g.fail_write(err)
-                    {
-                        w.wake();
-                    }
-                    self.remove_pending_write_stream(stream_id);
-                    break;
-                }
-                Err(e) => {
-                    let err = ChannelError::with_source(
-                        ErrorCode::QuicError,
-                        format!("Stream {stream_id} write failed: {e}"),
-                        e,
-                    );
-                    if let Ok(mut g) = shared.lock()
-                        && let Some(w) = g.fail_write(err)
-                    {
-                        w.wake();
-                    }
-                    self.remove_pending_write_stream(stream_id);
-                    break;
                 }
             }
         }
 
-        if hit_quantum && !self.ready_write_streams.contains(&stream_id) {
+        if remove_pending {
+            self.remove_pending_write_stream(stream_id);
+        } else if hit_quantum && !self.ready_write_streams.contains(&stream_id) {
             self.ready_write_streams.push_back(stream_id);
         }
-        if wake_writer
-            && let Ok(mut g) = shared.lock()
-            && let Some(w) = g.write_waker.take()
-        {
+        if let Some(w) = wake_writer {
             w.wake();
         }
         self.maybe_evict_stream(stream_id);
@@ -2683,30 +2705,59 @@ impl ChannelDriver {
             return;
         }
 
-        // Transmit previously paced packet if its release time has arrived.
-        if let Some(release_at) = self.paced_at {
+        let mut sent_in_burst = 0usize;
+
+        // Transmit previously paced, backpressured, or burst-yielded packet if ready.
+        let send_parked = if let Some(release_at) = self.paced_at {
             if Instant::now() + PACING_THRESHOLD < release_at {
                 self.update_quic_timer();
                 return;
             }
             self.paced_at = None;
+            true
+        } else if self.tx_burst_yield {
+            self.tx_burst_yield = false;
+            true
+        } else {
+            false
+        };
+        if send_parked {
             let len = self.paced_len;
             self.paced_len = 0;
             if len > 0 {
-                let mut tmp = [0u8; 2048];
-                let n = len.min(tmp.len());
-                tmp[..n].copy_from_slice(&self.paced_buf[..n]);
-                self.send_quic_payload_over_ice(&tmp[..n]);
+                let now = self.ice_now();
+                let res = send_quic_payload_fields(
+                    &mut self.ice_agent,
+                    self.ice_stream_id,
+                    self.ice_component_id,
+                    now,
+                    &self.udp_sockets,
+                    &self.udp_index_by_addr,
+                    &mut self.cached_tx_udp_idx,
+                    &self.tcp_writers,
+                    &self.paced_buf[..len],
+                );
+                if res == SendWireResult::WouldBlock
+                    && self.state != ChannelState::Closing
+                    && self.consecutive_send_backoffs < MAX_CONSECUTIVE_SEND_BACKOFFS
+                {
+                    self.consecutive_send_backoffs += 1;
+                    self.paced_len = len;
+                    self.paced_at = Some(Instant::now() + SEND_BACKOFF_DELAY);
+                    self.update_quic_timer();
+                    return;
+                }
+                self.consecutive_send_backoffs = 0;
+                sent_in_burst += 1;
             }
         }
 
-        let mut tx_buf = [0u8; 2048];
         loop {
             if self.disposed {
                 return;
             }
             let send_res = match self.quic_conn.as_mut() {
-                Some(conn) => conn.send(&mut tx_buf),
+                Some(conn) => conn.send(&mut self.tx_buf),
                 None => return,
             };
             match send_res {
@@ -2715,13 +2766,45 @@ impl ChannelDriver {
                         let target = Instant::from_std(send_info.at);
                         let now = Instant::now();
                         if target > now + PACING_THRESHOLD {
-                            self.paced_buf[..len].copy_from_slice(&tx_buf[..len]);
+                            std::mem::swap(&mut self.tx_buf, &mut self.paced_buf);
                             self.paced_len = len;
                             self.paced_at = Some(target);
                             break;
                         }
+                        if sent_in_burst >= UDP_MAX_SEND_BURST {
+                            // Yield to the event loop after a full TX burst so incoming UDP
+                            // packets (ACKs, flow-control updates, peer data) are drained
+                            // before sending the next burst.
+                            std::mem::swap(&mut self.tx_buf, &mut self.paced_buf);
+                            self.paced_len = len;
+                            self.tx_burst_yield = true;
+                            break;
+                        }
                     }
-                    self.send_quic_payload_over_ice(&tx_buf[..len]);
+                    let ice_now = self.ice_now();
+                    let res = send_quic_payload_fields(
+                        &mut self.ice_agent,
+                        self.ice_stream_id,
+                        self.ice_component_id,
+                        ice_now,
+                        &self.udp_sockets,
+                        &self.udp_index_by_addr,
+                        &mut self.cached_tx_udp_idx,
+                        &self.tcp_writers,
+                        &self.tx_buf[..len],
+                    );
+                    if res == SendWireResult::WouldBlock
+                        && self.state != ChannelState::Closing
+                        && self.consecutive_send_backoffs < MAX_CONSECUTIVE_SEND_BACKOFFS
+                    {
+                        self.consecutive_send_backoffs += 1;
+                        std::mem::swap(&mut self.tx_buf, &mut self.paced_buf);
+                        self.paced_len = len;
+                        self.paced_at = Some(Instant::now() + SEND_BACKOFF_DELAY);
+                        break;
+                    }
+                    self.consecutive_send_backoffs = 0;
+                    sent_in_burst += 1;
                 }
                 Err(quiche::Error::Done) => break,
                 Err(e) => {
@@ -2733,34 +2816,6 @@ impl ChannelDriver {
 
         self.update_quic_timer();
         self.check_quic_terminal_state();
-    }
-
-    fn send_quic_payload_over_ice(&mut self, payload: &[u8]) {
-        if self.disposed || payload.is_empty() {
-            return;
-        }
-        let now = self.ice_now();
-        let tx_out = {
-            let Some(agent) = self.ice_agent.as_mut() else {
-                return;
-            };
-            let Some(mut stream) = agent.mut_stream(self.ice_stream_id) else {
-                return;
-            };
-            let Some(mut comp) = stream.mut_component(self.ice_component_id) else {
-                return;
-            };
-            match comp.send(payload, now) {
-                Ok(t) => Some((t.transport, t.from, t.to, t.data.as_ref().to_vec())),
-                Err(e) => {
-                    debug!(error = %e, "ICE component.send dropped QUIC packet");
-                    None
-                }
-            }
-        };
-        if let Some((transport, from, to, wire)) = tx_out {
-            self.send_wire_packet(transport, from, to, &wire);
-        }
     }
 
     fn update_quic_timer(&mut self) {
@@ -3244,6 +3299,8 @@ impl ChannelDriver {
         self.keepalive_deadline = None;
         self.paced_at = None;
         self.paced_len = 0;
+        self.tx_burst_yield = false;
+        self.consecutive_send_backoffs = 0;
 
         // Flush QUIC CONNECTION_CLOSE frame before closing ICE / TURN.
         // Preserve any transport error (such as TLS CRYPTO_ERROR) already queued by quiche.
@@ -3319,6 +3376,7 @@ impl ChannelDriver {
         self.connect_deadline = None;
         self.close_deadline = None;
         self.paced_at = None;
+        self.tx_burst_yield = false;
         self.logged_remote_candidates = None;
 
         let terminal_state = if self.terminal_cause.is_some() {
@@ -3422,10 +3480,133 @@ impl ChannelDriver {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum SendWireResult {
+    Sent,
+    WouldBlock,
+    Dropped,
+}
+
+fn is_transient_send_error(err: &io::Error) -> bool {
+    if err.kind() == io::ErrorKind::WouldBlock {
+        return true;
+    }
+    #[cfg(any(
+        target_os = "macos",
+        target_os = "ios",
+        target_os = "freebsd",
+        target_os = "openbsd",
+        target_os = "netbsd",
+        target_os = "dragonfly"
+    ))]
+    if err.raw_os_error() == Some(55) {
+        return true;
+    }
+    #[cfg(target_os = "linux")]
+    if err.raw_os_error() == Some(105) {
+        return true;
+    }
+    false
+}
+
+#[allow(clippy::too_many_arguments)]
+fn send_wire_packet_fields(
+    udp_sockets: &[(SocketAddr, Arc<UdpSocket>)],
+    udp_index_by_addr: &HashMap<SocketAddr, usize>,
+    cached_tx_udp_idx: &mut Option<(SocketAddr, usize)>,
+    tcp_writers: &HashMap<(SocketAddr, SocketAddr), mpsc::UnboundedSender<Bytes>>,
+    transport: RiceTransportType,
+    from: SocketAddr,
+    to: SocketAddr,
+    data: &[u8],
+) -> SendWireResult {
+    match transport {
+        RiceTransportType::Udp => {
+            let idx = if let Some((cached_addr, cached_idx)) = *cached_tx_udp_idx
+                && cached_addr == from
+            {
+                Some(cached_idx)
+            } else {
+                let found = udp_index_by_addr.get(&from).copied();
+                if let Some(i) = found {
+                    *cached_tx_udp_idx = Some((from, i));
+                }
+                found
+            };
+            if let Some(i) = idx
+                && let Some((_, sock)) = udp_sockets.get(i)
+            {
+                match sock.try_send_to(data, to) {
+                    Ok(_) => SendWireResult::Sent,
+                    Err(ref e) if is_transient_send_error(e) => SendWireResult::WouldBlock,
+                    Err(_) => SendWireResult::Dropped,
+                }
+            } else {
+                SendWireResult::Dropped
+            }
+        }
+        RiceTransportType::Tcp => {
+            if let Some(writer) = tcp_writers.get(&(from, to)) {
+                if writer.send(Bytes::copy_from_slice(data)).is_ok() {
+                    SendWireResult::Sent
+                } else {
+                    SendWireResult::Dropped
+                }
+            } else {
+                SendWireResult::Dropped
+            }
+        }
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn send_quic_payload_fields(
+    ice_agent: &mut Option<Agent>,
+    ice_stream_id: usize,
+    ice_component_id: usize,
+    now: IceInstant,
+    udp_sockets: &[(SocketAddr, Arc<UdpSocket>)],
+    udp_index_by_addr: &HashMap<SocketAddr, usize>,
+    cached_tx_udp_idx: &mut Option<(SocketAddr, usize)>,
+    tcp_writers: &HashMap<(SocketAddr, SocketAddr), mpsc::UnboundedSender<Bytes>>,
+    payload: &[u8],
+) -> SendWireResult {
+    if payload.is_empty() {
+        return SendWireResult::Dropped;
+    }
+    let Some(agent) = ice_agent.as_mut() else {
+        return SendWireResult::Dropped;
+    };
+    let Some(mut stream) = agent.mut_stream(ice_stream_id) else {
+        return SendWireResult::Dropped;
+    };
+    let Some(mut comp) = stream.mut_component(ice_component_id) else {
+        return SendWireResult::Dropped;
+    };
+    match comp.send(payload, now) {
+        Ok(t) => send_wire_packet_fields(
+            udp_sockets,
+            udp_index_by_addr,
+            cached_tx_udp_idx,
+            tcp_writers,
+            t.transport,
+            t.from,
+            t.to,
+            t.data.as_ref(),
+        ),
+        Err(e) => {
+            debug!(error = %e, "ICE component.send dropped QUIC packet");
+            SendWireResult::Dropped
+        }
+    }
+}
+
 fn reset_timer(mut sleep: Pin<&mut Sleep>, deadline: Option<Instant>) -> bool {
     match deadline {
         Some(at) => {
-            sleep.as_mut().reset(at);
+            if sleep.is_elapsed() || sleep.deadline() != at {
+                sleep.as_mut().reset(at);
+            }
             true
         }
         None => false,

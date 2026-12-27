@@ -21,20 +21,20 @@
 //! QUIC stream handles implementing Tokio [`AsyncRead`] and [`AsyncWrite`] with
 //! end-to-end flow-control backpressure.
 
-use std::collections::VecDeque;
 use std::fmt;
 use std::io;
 use std::pin::Pin;
 use std::sync::{Arc, Mutex};
 use std::task::{Context, Poll, Waker};
 
-use bytes::{Buf, Bytes, BytesMut};
+use bytes::BytesMut;
 use tokio::io::{AsyncRead, AsyncWrite, ReadBuf};
 use tokio::sync::mpsc;
 
 use crate::error::{ChannelError, ErrorCode};
 
 const DEFAULT_WRITE_HIGH_WATER: usize = 256 * 1024;
+const INITIAL_READ_RING_BYTES: usize = 32 * 1024;
 
 /// Wakeup signal sent from stream handles to the channel driver task.
 #[derive(Debug, Clone, Copy)]
@@ -57,8 +57,9 @@ pub(crate) struct StreamShared {
     pub(crate) write_high_water: usize,
 
     // Read direction (owned when `readable` is true)
-    pub(crate) read_queue: VecDeque<Bytes>,
-    pub(crate) read_buffered_bytes: usize,
+    pub(crate) read_ring: Vec<u8>,
+    pub(crate) read_head: usize,
+    pub(crate) read_len: usize,
     pub(crate) remote_fin: bool,
     pub(crate) read_stopped: bool,
     pub(crate) read_backpressured: bool,
@@ -92,8 +93,9 @@ impl StreamShared {
             writable,
             max_read_buffer: max_read_buffer.max(1024),
             write_high_water: DEFAULT_WRITE_HIGH_WATER,
-            read_queue: VecDeque::new(),
-            read_buffered_bytes: 0,
+            read_ring: Vec::new(),
+            read_head: 0,
+            read_len: 0,
             remote_fin: !readable,
             read_stopped: !readable,
             read_backpressured: false,
@@ -109,33 +111,70 @@ impl StreamShared {
         }
     }
 
-    /// Returns `true` if the driver can pull more bytes from `quiche::Connection::stream_recv`.
-    pub(crate) fn can_accept_read_bytes(&mut self) -> bool {
+    /// Returns a contiguous writable slice inside the stream's read ring buffer for
+    /// direct `quiche::Connection::stream_recv`, or `None` when the read side is closed
+    /// or backpressured at `max_read_buffer`.
+    pub(crate) fn read_writable_slice(&mut self) -> Option<&mut [u8]> {
         if !self.readable || self.remote_fin || self.read_stopped || self.read_error.is_some() {
-            return false;
+            return None;
         }
-        if self.read_buffered_bytes >= self.max_read_buffer {
+        if self.read_len >= self.max_read_buffer {
             self.read_backpressured = true;
-            return false;
+            return None;
         }
-        true
+        if self.read_ring.is_empty() {
+            let initial = self.max_read_buffer.min(INITIAL_READ_RING_BYTES);
+            self.read_ring.resize(initial, 0);
+            self.read_head = 0;
+            self.read_len = 0;
+        } else if self.read_len == self.read_ring.len() {
+            let old_cap = self.read_ring.len();
+            let new_cap = old_cap.saturating_mul(2).min(self.max_read_buffer);
+            let mut next = vec![0u8; new_cap];
+            let first = (old_cap - self.read_head).min(self.read_len);
+            next[..first].copy_from_slice(&self.read_ring[self.read_head..self.read_head + first]);
+            let second = self.read_len - first;
+            if second > 0 {
+                next[first..self.read_len].copy_from_slice(&self.read_ring[..second]);
+            }
+            self.read_ring = next;
+            self.read_head = 0;
+        }
+
+        if self.read_len == 0 {
+            self.read_head = 0;
+            let limit = self.read_ring.len().min(self.max_read_buffer);
+            return Some(&mut self.read_ring[..limit]);
+        }
+
+        let cap = self.read_ring.len();
+        let tail = (self.read_head + self.read_len) % cap;
+        let contiguous = if tail >= self.read_head {
+            cap - tail
+        } else {
+            self.read_head - tail
+        };
+        let allowed = (self.max_read_buffer - self.read_len).min(contiguous);
+        Some(&mut self.read_ring[tail..tail + allowed])
     }
 
-    /// Pushes decoded bytes and/or FIN from `quiche` into the read buffer and returns
-    /// any waker that should be woken after unlocking.
-    pub(crate) fn push_read_data(&mut self, chunk: Option<Bytes>, fin: bool) -> Option<Waker> {
+    /// Commits `n` bytes written into the slice returned by [`Self::read_writable_slice`]
+    /// and/or `fin`, returning any reader waker that should be woken after unlocking.
+    pub(crate) fn commit_read_bytes(&mut self, n: usize, fin: bool) -> Option<Waker> {
         // Record FIN before waking so an inline channel close never turns EOF into Closed.
         if fin {
             self.remote_fin = true;
         }
-        if let Some(bytes) = chunk
-            && !bytes.is_empty()
-            && !self.read_stopped
-        {
-            self.read_buffered_bytes += bytes.len();
-            self.read_queue.push_back(bytes);
+        if n > 0 && !self.read_stopped {
+            self.read_len += n;
+            debug_assert!(self.read_len <= self.read_ring.len());
+            debug_assert!(self.read_len <= self.max_read_buffer);
         }
-        if self.remote_fin || !self.read_queue.is_empty() {
+        if self.remote_fin && self.read_len == 0 {
+            self.read_ring = Vec::new();
+            self.read_head = 0;
+        }
+        if self.remote_fin || self.read_len > 0 {
             self.read_waker.take()
         } else {
             None
@@ -156,7 +195,7 @@ impl StreamShared {
         if !self.writable || self.local_fin_sent || self.write_error.is_some() {
             return None;
         }
-        self.write_buf.clear();
+        self.write_buf = BytesMut::new();
         self.write_error = Some(err);
         self.write_waker.take()
     }
@@ -254,8 +293,9 @@ impl RecvStream {
             && !guard.remote_fin
         {
             guard.read_stopped = true;
-            guard.read_queue.clear();
-            guard.read_buffered_bytes = 0;
+            guard.read_ring = Vec::new();
+            guard.read_head = 0;
+            guard.read_len = 0;
             if let Some(w) = guard.read_waker.take() {
                 w.wake();
             }
@@ -286,16 +326,29 @@ impl AsyncRead for RecvStream {
                 return Poll::Ready(Err(io::Error::other("stream state lock poisoned")));
             };
 
-            if let Some(front) = guard.read_queue.front_mut() {
-                let to_copy = front.len().min(buf.remaining());
-                buf.put_slice(&front[..to_copy]);
-                front.advance(to_copy);
-                if front.is_empty() {
-                    guard.read_queue.pop_front();
+            if guard.read_len > 0 {
+                let cap = guard.read_ring.len();
+                let mut copied = 0usize;
+                while guard.read_len > 0 && buf.remaining() > 0 {
+                    let first = (cap - guard.read_head).min(guard.read_len);
+                    let to_copy = first.min(buf.remaining());
+                    buf.put_slice(&guard.read_ring[guard.read_head..guard.read_head + to_copy]);
+                    guard.read_head += to_copy;
+                    if guard.read_head == cap {
+                        guard.read_head = 0;
+                    }
+                    guard.read_len -= to_copy;
+                    copied += to_copy;
                 }
-                guard.read_buffered_bytes = guard.read_buffered_bytes.saturating_sub(to_copy);
-                if guard.read_backpressured
-                    && guard.read_buffered_bytes <= guard.max_read_buffer / 2
+                if guard.read_len == 0 {
+                    guard.read_head = 0;
+                    if guard.remote_fin || guard.read_stopped {
+                        guard.read_ring = Vec::new();
+                    }
+                }
+                if copied > 0
+                    && guard.read_backpressured
+                    && guard.read_len <= guard.max_read_buffer / 2
                 {
                     guard.read_backpressured = false;
                     notify_driver = true;
@@ -393,7 +446,7 @@ impl SendStream {
         let waker = if let Ok(mut guard) = self.shared.lock() {
             if !guard.write_reset && !guard.local_fin_sent {
                 guard.write_reset = true;
-                guard.write_buf.clear();
+                guard.write_buf = BytesMut::new();
                 if guard.write_error.is_none() {
                     guard.write_error = Some(ChannelError::stream_reset(
                         error_code,
