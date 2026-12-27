@@ -94,6 +94,10 @@ pub struct ChannelStats {
     pub sent_bytes: u64,
     /// Total QUIC bytes received on the wire.
     pub recv_bytes: u64,
+    /// Number of `DATA_BLOCKED` frames sent (connection flow-control limit hit).
+    pub data_blocked_sent_count: u64,
+    /// Number of `STREAM_DATA_BLOCKED` frames sent (stream flow-control limit hit).
+    pub stream_data_blocked_sent_count: u64,
     /// Estimated smoothed path round-trip time.
     pub rtt: Duration,
     /// Number of streams currently tracked by the channel driver.
@@ -2910,6 +2914,8 @@ impl ChannelDriver {
                             retrans: s.retrans,
                             sent_bytes: s.sent_bytes,
                             recv_bytes: s.recv_bytes,
+                            data_blocked_sent_count: s.data_blocked_sent_count,
+                            stream_data_blocked_sent_count: s.stream_data_blocked_sent_count,
                             rtt,
                             tracked_streams: self.streams.len(),
                         }
