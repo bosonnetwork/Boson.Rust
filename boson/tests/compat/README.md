@@ -8,6 +8,7 @@ The launchers are organized by public API area:
 - `dht/` - DHT public APIs and payloads
 - `identifier/` - identifier objects, Card, Credential, Vouch and DID APIs
 - `activeproxy/` - Active Proxy public APIs
+- `datachannel/` - DataChannel & Tunnel wire formats, DHT slot derivation, and identity bindings (enable with `--all-features` or `--features full,datachannel`)
 - `messaging/` - Messaging Client public APIs
 
 Place generated compatibility vectors under `vectors/` and add the vector-driven tests

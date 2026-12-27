@@ -24,6 +24,8 @@
 mod activeproxy;
 #[cfg(test)]
 mod api;
+#[cfg(all(test, feature = "datachannel"))]
+mod datachannel;
 #[cfg(test)]
 mod dht;
 #[cfg(test)]

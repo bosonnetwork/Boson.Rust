@@ -48,6 +48,9 @@ pub use boson_ion_store_client as ion_store;
 #[cfg(feature = "active-proxy")]
 pub use boson_active_proxy_client as active_proxy;
 
+#[cfg(feature = "datachannel")]
+pub use boson_datachannel as datachannel;
+
 #[cfg(feature = "messaging")]
 pub use boson_messaging_client as messaging;
 

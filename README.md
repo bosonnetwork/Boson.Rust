@@ -29,6 +29,7 @@ At a high level, this project provides:
 | `clients/director/` | `boson-director-client` | Director client |
 | `clients/ion-store/` | `boson-ion-store-client` | IonStore client |
 | `clients/active-proxy/` | `boson-active-proxy-client` | Active proxy client |
+| `clients/data-channel/` | `boson-datachannel` | End-to-end encrypted P2P QUIC-over-ICE data channel and TCP tunnel |
 | `clients/messaging/` | `boson-messaging-client` | Messaging client |
 | `tools/common/` | `boson-tools-common` | Shared code of the tools |
 | `tools/cli/` | `boson-cli` | Command-line client |

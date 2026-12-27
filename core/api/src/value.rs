@@ -371,6 +371,11 @@ impl Value {
 
     /// Decrypts an encrypted value for its intended recipient.
     pub fn decrypt_data(&self, recipient: &CryptoIdentity) -> ApiResult<Vec<u8>> {
+        self.decrypt_data_with_identity(recipient)
+    }
+
+    /// Decrypts an encrypted value using any [`Identity`] matching its recipient.
+    pub fn decrypt_data_with_identity(&self, recipient: &dyn Identity) -> ApiResult<Vec<u8>> {
         let Some(pk) = self.pk.as_ref() else {
             return Err(ApiError::invalid_state("Cannot decrypt: value is immutable"));
         };
@@ -393,12 +398,7 @@ impl Value {
         if self.data.len() < cryptobox::CryptoBox::MAC_BYTES {
             return Err(ApiError::Crypto(boson_crypto::Error::DecryptionFailed));
         }
-        Ok(cryptobox::decrypt(
-            &self.data,
-            nonce,
-            &pk.to_encryption_key()?,
-            recipient.encryption_key().private_key(),
-        )?)
+        recipient.decrypt_with_nonce(pk, nonce.as_bytes(), &self.data)
     }
 
     pub(crate) fn serialize_signature_data(&self) -> Vec<u8> {
