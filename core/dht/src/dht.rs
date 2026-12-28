@@ -33,6 +33,7 @@ use log::{debug, error, info, trace, warn};
 use tokio::task;
 
 use boson_api::{
+    AnnounceResult,
     ConnectionStatus,
     ConnectionStatusListener,
     EasyHandler,
@@ -1525,11 +1526,20 @@ impl DHT {
         self.task_man.add(task);
     }
 
+    fn complete_announce(promise: &Promise<AnnounceResult>, result: AnnounceResult, what: &str) {
+        if !result.is_failure() {
+            promise.complete(Ok(result));
+        } else {
+            let message = format!("{what}: {result}");
+            promise.complete(Err(Error::announce_failed(message, result)));
+        }
+    }
+
     pub(crate) fn store_value(
         self: &Rc<Self>,
         value: Value,
         expected_seq: i32,
-        promise: Promise<()>,
+        promise: Promise<AnnounceResult>,
     ) {
         let valueid = value.id();
         let mut nested = Box::new(ValueAnnounceTask::new(
@@ -1538,7 +1548,11 @@ impl DHT {
             expected_seq,
         ));
         nested.with_name(format!("Store value:{valueid}"));
-        nested.with_listener(TaskListener::default().ended_fn(move |_| promise.complete(Ok(()))));
+        let what = format!("Value {valueid} was not stored");
+        nested.with_listener(TaskListener::default().ended_fn(move |t: &dyn Task| {
+            let task = t.as_any().downcast_ref::<ValueAnnounceTask>().unwrap();
+            Self::complete_announce(&promise, task.result(), &what);
+        }));
 
         let task_man = self.task_man.clone();
         // Lookup task to find the closest nodes to the valueid, and
@@ -1610,7 +1624,7 @@ impl DHT {
         self: &Rc<Self>,
         peer: PeerInfo,
         expected_seq: i32,
-        promise: Promise<()>,
+        promise: Promise<AnnounceResult>,
     ) {
         // Announce task to announce the peer to the closest nodes found
         // by the lookup task.
@@ -1620,7 +1634,11 @@ impl DHT {
             expected_seq,
         ));
         nested.with_name(format!("Announce peer: {}", peer.id()));
-        nested.with_listener(TaskListener::default().ended_fn(move |_| promise.complete(Ok(()))));
+        let what = format!("Peer {} was not announced", peer.id());
+        nested.with_listener(TaskListener::default().ended_fn(move |t: &dyn Task| {
+            let task = t.as_any().downcast_ref::<PeerAnnounceTask>().unwrap();
+            Self::complete_announce(&promise, task.result(), &what);
+        }));
 
         let task_man = self.task_man.clone();
         // Lookup task to find the closest nodes to the targetid.

@@ -50,6 +50,7 @@ use crate::{
     Error, Promise, Result,
 };
 use boson_api::{
+    AnnounceResult,
     Id,
     ConnectionStatusListener,
     CryptoIdentity,
@@ -99,7 +100,7 @@ enum CallEvent {
     StoreValue {
         value: Value,
         expected_seq: i32,
-        complete: oneshot::Sender<CmdResult<()>>,
+        complete: oneshot::Sender<CmdResult<AnnounceResult>>,
     },
     FindPeer {
         target: Id,
@@ -111,7 +112,7 @@ enum CallEvent {
     AnnouncePeer {
         peer: PeerInfo,
         expected_seq: i32,
-        complete: oneshot::Sender<CmdResult<()>>,
+        complete: oneshot::Sender<CmdResult<AnnounceResult>>,
     },
     Start {
         complete: oneshot::Sender<CmdResult<()>>,
@@ -182,7 +183,11 @@ impl VerticleClient {
         .await
     }
 
-    pub(crate) async fn store_value(&self, value: Value, expected_seq: i32) -> Result<()> {
+    pub(crate) async fn store_value(
+        &self,
+        value: Value,
+        expected_seq: i32,
+    ) -> Result<AnnounceResult> {
         self.call(|complete| CallEvent::StoreValue {
             value,
             expected_seq,
@@ -208,7 +213,11 @@ impl VerticleClient {
         .await
     }
 
-    pub(crate) async fn announce_peer(&self, peer: PeerInfo, expected_seq: i32) -> Result<()> {
+    pub(crate) async fn announce_peer(
+        &self,
+        peer: PeerInfo,
+        expected_seq: i32,
+    ) -> Result<AnnounceResult> {
         self.call(|complete| CallEvent::AnnouncePeer {
             peer,
             expected_seq,
@@ -331,7 +340,7 @@ impl Verticle {
                 expected_seq,
                 complete,
             } => {
-                let (promise, future) = Promise::<()>::pair();
+                let (promise, future) = Promise::<AnnounceResult>::pair();
                 self.dht.store_value(value, expected_seq, promise);
                 forward(future, complete, pending);
             }
@@ -357,7 +366,7 @@ impl Verticle {
                 expected_seq,
                 complete,
             } => {
-                let (promise, future) = Promise::<()>::pair();
+                let (promise, future) = Promise::<AnnounceResult>::pair();
                 self.dht.announce_peer(peer, expected_seq, promise);
                 forward(future, complete, pending);
             }

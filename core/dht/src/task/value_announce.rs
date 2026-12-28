@@ -22,10 +22,13 @@ use std::{any::Any, cell::RefCell, collections::VecDeque, rc::Rc};
 
 use crate::{
     dht::DHT,
-    msg::msg,
+    msg::msg::{self, Body},
+    rpc::RpcCall,
     task::{CandidateNode, ClosestSet, Task, TaskData},
 };
-use boson_api::{EasyHandler, Value};
+use boson_api::{
+    AnnounceCause, AnnounceOutcome, AnnounceResult, AnnounceTarget, EasyHandler, Id, Value,
+};
 
 const MAX_TODO_ENTRIES: usize = 24;
 
@@ -33,6 +36,7 @@ pub(crate) struct ValueAnnounceTask {
     base_data: TaskData,
 
     todo: Rc<RefCell<VecDeque<Rc<RefCell<CandidateNode>>>>>,
+    outcomes: RefCell<Vec<AnnounceTarget>>,
     value: Value,
     expected_seq: i32,
 
@@ -44,9 +48,35 @@ impl ValueAnnounceTask {
         Self {
             base_data: TaskData::new(),
             todo: Rc::new(RefCell::new(VecDeque::with_capacity(MAX_TODO_ENTRIES))),
+            outcomes: RefCell::new(Vec::new()),
             value,
             expected_seq,
             dht,
+        }
+    }
+
+    pub(crate) fn result(&self) -> AnnounceResult {
+        AnnounceResult::of(self.outcomes.borrow().iter().cloned())
+    }
+
+    fn record(&self, node_id: Id, outcome: AnnounceOutcome, cause: Option<AnnounceCause>) {
+        let mut outcomes = self.outcomes.borrow_mut();
+        if outcomes.iter().any(|t| t.node_id() == &node_id) {
+            return;
+        }
+        outcomes.push(AnnounceTarget::new(node_id, outcome, cause));
+    }
+
+    fn record_not_sent(&self, node_id: Id, cause: Option<AnnounceCause>) {
+        let mut outcomes = self.outcomes.borrow_mut();
+        if let Some(existing) = outcomes.iter_mut().find(|t| t.node_id() == &node_id) {
+            *existing = AnnounceTarget::new(node_id, AnnounceOutcome::NotSent, cause);
+        } else {
+            outcomes.push(AnnounceTarget::new(
+                node_id,
+                AnnounceOutcome::NotSent,
+                cause,
+            ));
         }
     }
 
@@ -100,6 +130,7 @@ impl Task for ValueAnnounceTask {
 
             let token = cn.borrow().token();
             if token == 0 {
+                self.record_not_sent(cn.borrow().id().clone(), None);
                 self.todo.borrow_mut().pop_front();
                 continue;
             }
@@ -112,6 +143,29 @@ impl Task for ValueAnnounceTask {
 
             self.send_call(cn.into(), msg, Some(handler));
         }
+    }
+
+    fn call_responded(&mut self, call: &RpcCall) {
+        self.record(call.target_id(), AnnounceOutcome::Acknowledged, None);
+    }
+
+    fn call_error(&mut self, call: &RpcCall) {
+        if let Some(rsp) = call.rsp()
+            && let Some(Body::Error(err)) = rsp.body()
+        {
+            let detail = (!err.description().is_empty()).then(|| err.description().to_owned());
+            self.record(
+                call.target_id(),
+                AnnounceOutcome::Refused,
+                Some(AnnounceCause::new(err.code(), detail)),
+            );
+        } else {
+            self.record_not_sent(call.target_id(), None);
+        }
+    }
+
+    fn call_timeout(&mut self, call: &RpcCall) {
+        self.record(call.target_id(), AnnounceOutcome::TimedOut, None);
     }
 
     fn is_done(&self) -> bool {

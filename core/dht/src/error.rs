@@ -22,7 +22,7 @@
 
 use std::{borrow::Cow, fmt};
 
-use boson_api::{ApiError, NodeError, NodeErrorKind};
+use boson_api::{AnnounceResult, ApiError, NodeError, NodeErrorKind};
 
 /// Result alias for `boson-dht` operations.
 pub type Result<T> = std::result::Result<T, Error>;
@@ -43,6 +43,13 @@ pub enum Error {
     SeqNotExpected,
     /// Candidate record sequence number was smaller than the stored sequence number.
     SeqNotMonotonic,
+    /// Every DHT target considered for an announce failed to acknowledge the write.
+    AnnounceFailed {
+        /// Summary of the failed publish operation.
+        message: String,
+        /// Per-node outcomes collected during the publish.
+        result: AnnounceResult,
+    },
     /// Operation is not supported by [`crate::KadNode`].
     Unsupported(Cow<'static, str>),
     /// UDP socket or network operation failed.
@@ -93,6 +100,22 @@ impl Error {
     pub fn storage(message: impl Into<Cow<'static, str>>) -> Self {
         Self::Storage(message.into())
     }
+
+    /// Creates an [`Error::AnnounceFailed`] carrying the per-node publish outcome.
+    pub fn announce_failed(message: impl Into<String>, result: AnnounceResult) -> Self {
+        Self::AnnounceFailed {
+            message: message.into(),
+            result,
+        }
+    }
+
+    /// Returns the attached [`AnnounceResult`] if this is an [`Error::AnnounceFailed`].
+    pub fn announce_result(&self) -> Option<&AnnounceResult> {
+        match self {
+            Self::AnnounceFailed { result, .. } => Some(result),
+            _ => None,
+        }
+    }
 }
 
 impl From<ApiError> for Error {
@@ -134,6 +157,12 @@ impl From<Error> for NodeError {
                 NodeErrorKind::PreconditionFailed
             }
             Error::NotOwner => NodeErrorKind::Forbidden,
+            Error::AnnounceFailed { result, .. } => match result.unanimous_refusal().map(|c| c.code()) {
+                Some(300..=303) => NodeErrorKind::PreconditionFailed,
+                Some(304) => NodeErrorKind::Forbidden,
+                Some(201..=206) => NodeErrorKind::Protocol,
+                _ => NodeErrorKind::Network,
+            },
             Error::Unsupported(_) => NodeErrorKind::Unsupported,
             Error::Network(_) => NodeErrorKind::Network,
             Error::Protocol(_) | Error::Cbor(_) => NodeErrorKind::Protocol,
@@ -176,6 +205,7 @@ impl fmt::Display for Error {
             Self::NotOwner => f.write_str("Not owner of the record"),
             Self::SeqNotExpected => f.write_str("sequence number not expected"),
             Self::SeqNotMonotonic => f.write_str("Sequence number not monotonic"),
+            Self::AnnounceFailed { message, .. } => f.write_str(message),
             Self::Unsupported(msg) => f.write_str(msg),
             Self::Network(msg) => f.write_str(msg),
             Self::Protocol(msg) => f.write_str(msg),

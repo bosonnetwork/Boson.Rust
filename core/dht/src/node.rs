@@ -47,7 +47,7 @@ use crate::{
     version, Error, NodeOptions, Result,
 };
 use boson_api::{
-    logger, signature, ApiResult, BoxFuture, BoxHandler, ConnectionStatus,
+    logger, signature, AnnounceResult, ApiResult, BoxFuture, BoxHandler, ConnectionStatus,
     ConnectionStatusListener, CryptoContext, CryptoIdentity, Id, Identity, ListenerRegistration,
     LookupOption, Network, Node, NodeError, NodeErrorKind, NodeInfo, NodeResult, PeerInfo,
     Subscription, SubscriptionListener, Value,
@@ -754,7 +754,7 @@ impl Node for KadNode {
         value: &'a Value,
         expected_seq: i32,
         persistent: bool,
-    ) -> BoxFuture<'a, NodeResult<()>> {
+    ) -> BoxFuture<'a, NodeResult<AnnounceResult>> {
         Box::pin(async move {
             if !value.is_valid() {
                 return Err(NodeError::plain(
@@ -797,33 +797,43 @@ impl Node for KadNode {
             let dht4 = self.dht4.lock().unwrap().clone();
             let dht6 = self.dht6.lock().unwrap().clone();
 
-            let cb = async move |dht: Option<Arc<DHTVerticleClient>>| {
-                let value = value.clone();
-
-                if let Some(dht) = dht {
-                    dht.store_value(value, expected_seq).await
-                } else {
-                    Ok(())
+            let merged = match (dht4, dht6) {
+                (None, None) => {
+                    return Err(NodeError::plain(
+                        NodeErrorKind::NotRunning,
+                        "No DHT available",
+                    ));
+                }
+                (Some(dht), None) | (None, Some(dht)) => dht.store_value(value.clone(), expected_seq).await?,
+                (Some(dht4), Some(dht6)) => {
+                    let (r4, r6) = tokio::join!(
+                        dht4.store_value(value.clone(), expected_seq),
+                        dht6.store_value(value.clone(), expected_seq),
+                    );
+                    merge_family_announces("store_value", &value_id, r4, r6)?
                 }
             };
-            let result = tokio::join!(cb(dht4), cb(dht6),);
 
-            for item in [result.0, result.1] {
-                item?;
-            }
-
-            if let Err(e) = self
-                .storage
-                .lock()
-                .unwrap()
-                .update_value_announced_time(&value_id)
-            {
+            if merged.is_announced() {
+                if let Err(e) = self
+                    .storage
+                    .lock()
+                    .unwrap()
+                    .update_value_announced_time(&value_id)
+                {
+                    warn!(
+                        "Stored value {} but failed to update its announcement time: {e}",
+                        value_id
+                    );
+                }
+            } else {
                 warn!(
-                    "Stored value {} but failed to update its announcement time: {e}",
-                    value_id
+                    "Could not store value {}: no node on the network took it ({}). It is held locally and will be offered again if it is persistent.",
+                    value_id,
+                    merged.status()
                 );
             }
-            Ok(())
+            Ok(merged)
         })
     }
 
@@ -832,7 +842,7 @@ impl Node for KadNode {
         peer: &'a PeerInfo,
         expected_seq: i32,
         persistent: bool,
-    ) -> BoxFuture<'a, NodeResult<()>> {
+    ) -> BoxFuture<'a, NodeResult<AnnounceResult>> {
         Box::pin(async move {
             if !peer.is_valid() {
                 return Err(NodeError::plain(
@@ -869,33 +879,45 @@ impl Node for KadNode {
             let dht4 = self.dht4.lock().unwrap().clone();
             let dht6 = self.dht6.lock().unwrap().clone();
 
-            let cb = async move |dht: Option<Arc<DHTVerticleClient>>| {
-                let peer = peer.clone();
-
-                if let Some(dht) = dht {
-                    dht.announce_peer(peer, expected_seq).await
-                } else {
-                    Ok(())
+            let merged = match (dht4, dht6) {
+                (None, None) => {
+                    return Err(NodeError::plain(
+                        NodeErrorKind::NotRunning,
+                        "No DHT available",
+                    ));
+                }
+                (Some(dht), None) | (None, Some(dht)) => {
+                    dht.announce_peer(peer.clone(), expected_seq).await?
+                }
+                (Some(dht4), Some(dht6)) => {
+                    let (r4, r6) = tokio::join!(
+                        dht4.announce_peer(peer.clone(), expected_seq),
+                        dht6.announce_peer(peer.clone(), expected_seq),
+                    );
+                    merge_family_announces("announce_peer", peer.id(), r4, r6)?
                 }
             };
 
-            let result = tokio::join!(cb(dht4), cb(dht6),);
-            for item in [result.0, result.1] {
-                item?;
-            }
-
-            if let Err(e) = self
-                .storage
-                .lock()
-                .unwrap()
-                .update_peer_announced_time(peer.id(), peer.fingerprint())
-            {
+            if merged.is_announced() {
+                if let Err(e) = self
+                    .storage
+                    .lock()
+                    .unwrap()
+                    .update_peer_announced_time(peer.id(), peer.fingerprint())
+                {
+                    warn!(
+                        "Stored peer {} but failed to update its announcement time: {e}",
+                        peer.id()
+                    );
+                }
+            } else {
                 warn!(
-                    "Stored peer {} but failed to update its announcement time: {e}",
-                    peer.id()
+                    "Could not announce peer {}: no node on the network took it ({}). It is held locally and will be offered again if it is persistent.",
+                    peer.id(),
+                    merged.status()
                 );
             }
-            Ok(())
+            Ok(merged)
         })
     }
 
@@ -1178,6 +1200,46 @@ impl ConnectionStatusListener for DefaultConnectionStatusListener {
         info!("Disconnected from DHT{{{}}}.", network);
         self.notify(|listener| listener.disconnected(network));
     }
+}
+
+fn merge_family_announces(
+    operation: &str,
+    target: &Id,
+    r4: Result<AnnounceResult>,
+    r6: Result<AnnounceResult>,
+) -> NodeResult<AnnounceResult> {
+    let extract = |family: &str, res: Result<AnnounceResult>| -> (AnnounceResult, Option<Error>) {
+        match res {
+            Ok(ar) => (ar, None),
+            Err(err) => {
+                if let Some(ar) = err.announce_result().cloned() {
+                    warn!("{operation} {target} failed on {family}: {err}");
+                    (ar, None)
+                } else {
+                    warn!("{operation} {target} failed on {family}: {err}");
+                    (AnnounceResult::empty(), Some(err))
+                }
+            }
+        }
+    };
+
+    let (ar4, err4) = extract("IPv4", r4);
+    let (ar6, err6) = extract("IPv6", r6);
+    if ar4.targets().is_empty() && ar6.targets().is_empty() {
+        if let Some(err) = err4.or(err6) {
+            return Err(err.into());
+        }
+    }
+
+    let merged = AnnounceResult::merge(&ar4, &ar6);
+    if merged.is_failure() {
+        return Err(Error::announce_failed(
+            format!("{operation} {target} reached no node: {merged}"),
+            merged,
+        )
+        .into());
+    }
+    Ok(merged)
 }
 
 #[cfg(test)]

@@ -23,8 +23,8 @@
 use std::{future::Future, pin::Pin};
 
 use crate::{
-    ConnectionStatusListener, Id, Identity, ListenerRegistration, LookupOption, NodeError,
-    NodeInfo, PeerInfo, Subscription, SubscriptionListener, Value,
+    AnnounceResult, ConnectionStatusListener, Id, Identity, ListenerRegistration, LookupOption,
+    NodeError, NodeInfo, PeerInfo, Subscription, SubscriptionListener, Value,
 };
 
 /// Boxed `Send` future returned by dyn-compatible async trait methods.
@@ -110,7 +110,7 @@ pub trait Node: Identity + Send + Sync {
         value: &'a Value,
         expected_seq: i32,
         persistent: bool,
-    ) -> BoxFuture<'a, NodeResult<()>>;
+    ) -> BoxFuture<'a, NodeResult<AnnounceResult>>;
 
     /// Announces a peer. Use `-1` when no write precondition is required.
     fn announce_peer<'a>(
@@ -118,7 +118,7 @@ pub trait Node: Identity + Send + Sync {
         peer: &'a PeerInfo,
         expected_seq: i32,
         persistent: bool,
-    ) -> BoxFuture<'a, NodeResult<()>>;
+    ) -> BoxFuture<'a, NodeResult<AnnounceResult>>;
 
     /// Subscribes to validated value updates newer than `known_seq`. Use `-1` for an initial snapshot.
     ///
@@ -159,11 +159,7 @@ pub trait Node: Identity + Send + Sync {
     fn remove_peers<'a>(&'a self, id: &'a Id) -> BoxFuture<'a, NodeResult<bool>>;
 
     /// Removes a peer by identity and fingerprint and returns whether it was present.
-    fn remove_peer<'a>(
-        &'a self,
-        id: &'a Id,
-        fingerprint: u64,
-    ) -> BoxFuture<'a, NodeResult<bool>>;
+    fn remove_peer<'a>(&'a self, id: &'a Id, fingerprint: u64) -> BoxFuture<'a, NodeResult<bool>>;
 }
 
 const _: Option<&dyn Node> = None;

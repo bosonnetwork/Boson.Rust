@@ -56,6 +56,9 @@ pub use boson_messaging_client as messaging;
 
 // Common API types are available at the facade root.
 pub use boson_api::{
+    announce_result::{
+        self, AnnounceCause, AnnounceOutcome, AnnounceResult, AnnounceStatus, AnnounceTarget,
+    },
     api_error::{self, ApiError, ApiResult},
     connection_status::{self, ConnectionStatus},
     connection_status_listener::{self, ConnectionStatusListener, ListenerRegistration},

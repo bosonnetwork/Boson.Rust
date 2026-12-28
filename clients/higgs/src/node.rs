@@ -25,9 +25,9 @@ use std::{
 };
 
 use boson_api::{
-    ApiResult, BoxFuture, ConnectionStatusListener, CryptoContext, CryptoIdentity, Id, Identity,
-    ListenerRegistration, LookupOption, Node, NodeInfo, NodeResult, PeerInfo, Subscription,
-    SubscriptionListener, Value, signature::KeyPair,
+    AnnounceResult, ApiResult, BoxFuture, ConnectionStatusListener, CryptoContext, CryptoIdentity,
+    Id, Identity, ListenerRegistration, LookupOption, Node, NodeInfo, NodeResult, PeerInfo,
+    Subscription, SubscriptionListener, Value, signature::KeyPair,
 };
 use reqwest::{Method, StatusCode};
 use serde::{Deserialize, de::DeserializeOwned};
@@ -373,7 +373,7 @@ impl HiggsNode {
         record: JsonValue,
         expected_seq: i32,
         persistent: bool,
-    ) -> Result<()> {
+    ) -> Result<AnnounceResult> {
         check_sequence(expected_seq)?;
         let mut body = json!({ field: record });
         if expected_seq >= 0 {
@@ -386,11 +386,8 @@ impl HiggsNode {
             .transport()?
             .request(Method::POST, path, &[], Some(&body))
             .await?;
-        expect_status(response, StatusCode::CREATED)
-            .await?
-            .bytes()
-            .await?;
-        Ok(())
+        let response = expect_status(response, StatusCode::CREATED).await?;
+        json_body(response).await
     }
 
     async fn delete(&self, path: &str) -> Result<bool> {
@@ -427,12 +424,7 @@ impl Identity for HiggsNode {
         self.device.encrypt(receiver, data)
     }
 
-    fn encrypt_into(
-        &self,
-        receiver: &Id,
-        data: &[u8],
-        cipher: &mut [u8],
-    ) -> ApiResult<usize> {
+    fn encrypt_into(&self, receiver: &Id, data: &[u8], cipher: &mut [u8]) -> ApiResult<usize> {
         self.device.encrypt_into(receiver, data, cipher)
     }
 
@@ -444,21 +436,11 @@ impl Identity for HiggsNode {
         self.device.decrypt_into(sender, data, plain)
     }
 
-    fn encrypt_with_nonce(
-        &self,
-        receiver: &Id,
-        nonce: &[u8],
-        data: &[u8],
-    ) -> ApiResult<Vec<u8>> {
+    fn encrypt_with_nonce(&self, receiver: &Id, nonce: &[u8], data: &[u8]) -> ApiResult<Vec<u8>> {
         self.device.encrypt_with_nonce(receiver, nonce, data)
     }
 
-    fn decrypt_with_nonce(
-        &self,
-        sender: &Id,
-        nonce: &[u8],
-        data: &[u8],
-    ) -> ApiResult<Vec<u8>> {
+    fn decrypt_with_nonce(&self, sender: &Id, nonce: &[u8], data: &[u8]) -> ApiResult<Vec<u8>> {
         self.device.decrypt_with_nonce(sender, nonce, data)
     }
 
@@ -646,20 +628,20 @@ impl Node for HiggsNode {
         value: &'a Value,
         expected_seq: i32,
         persistent: bool,
-    ) -> BoxFuture<'a, NodeResult<()>> {
+    ) -> BoxFuture<'a, NodeResult<AnnounceResult>> {
         Box::pin(async move {
             if !value.is_valid() {
                 return Err(HiggsError::InvalidInput("invalid DHT value").into());
             }
-            self.write_record(
-                "values",
-                "value",
-                value_json(value)?,
-                expected_seq,
-                persistent,
-            )
-            .await?;
-            Ok(())
+            Ok(self
+                .write_record(
+                    "values",
+                    "value",
+                    value_json(value)?,
+                    expected_seq,
+                    persistent,
+                )
+                .await?)
         })
     }
 
@@ -669,14 +651,14 @@ impl Node for HiggsNode {
         peer: &'a PeerInfo,
         expected_seq: i32,
         persistent: bool,
-    ) -> BoxFuture<'a, NodeResult<()>> {
+    ) -> BoxFuture<'a, NodeResult<AnnounceResult>> {
         Box::pin(async move {
             if !peer.is_valid() {
                 return Err(HiggsError::InvalidInput("invalid DHT peer").into());
             }
-            self.write_record("peers", "peer", peer_json(peer)?, expected_seq, persistent)
-                .await?;
-            Ok(())
+            Ok(self
+                .write_record("peers", "peer", peer_json(peer)?, expected_seq, persistent)
+                .await?)
         })
     }
 
@@ -688,7 +670,10 @@ impl Node for HiggsNode {
     ) -> BoxFuture<'a, NodeResult<Box<dyn Subscription>>> {
         Box::pin(async move {
             check_sequence(known_seq)?;
-            let subscription = self.subscriptions()?.value(*id, known_seq, listener).await?;
+            let subscription = self
+                .subscriptions()?
+                .value(*id, known_seq, listener)
+                .await?;
             Ok(Box::new(subscription) as Box<dyn Subscription>)
         })
     }
@@ -716,7 +701,11 @@ impl Node for HiggsNode {
 
     /// Removes an account's persistent value. Returns whether it was present.
     fn remove_value<'a>(&'a self, id: &'a Id) -> BoxFuture<'a, NodeResult<bool>> {
-        Box::pin(async move { Ok(self.delete(&format!("user/values/{}", id.to_base58())).await?) })
+        Box::pin(async move {
+            Ok(self
+                .delete(&format!("user/values/{}", id.to_base58()))
+                .await?)
+        })
     }
 
     /// Reads the account's persistent peers under an identity.
@@ -749,15 +738,15 @@ impl Node for HiggsNode {
 
     /// Removes all persistent peers under an identity. Returns whether any were present.
     fn remove_peers<'a>(&'a self, id: &'a Id) -> BoxFuture<'a, NodeResult<bool>> {
-        Box::pin(async move { Ok(self.delete(&format!("user/peers/{}", id.to_base58())).await?) })
+        Box::pin(async move {
+            Ok(self
+                .delete(&format!("user/peers/{}", id.to_base58()))
+                .await?)
+        })
     }
 
     /// Removes one persistent peer. Returns whether it was present.
-    fn remove_peer<'a>(
-        &'a self,
-        id: &'a Id,
-        fingerprint: u64,
-    ) -> BoxFuture<'a, NodeResult<bool>> {
+    fn remove_peer<'a>(&'a self, id: &'a Id, fingerprint: u64) -> BoxFuture<'a, NodeResult<bool>> {
         Box::pin(async move { Ok(self.delete(&user_peer_path(id, fingerprint)).await?) })
     }
 }

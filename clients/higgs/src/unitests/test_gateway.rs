@@ -278,15 +278,28 @@ async fn lifecycle_and_gateway_operations() {
         });
         assert_eq!(result.unwrap().unwrap().sequence_number(), 1);
 
+        let target_node = Id::random();
         let (result, ()) = tokio::join!(node.store_value(&value, 0, true), async {
             let request = gateway.request("POST", "/gateway/v1/values").await;
             let body = request.body();
             assert_eq!(body["expectedSequenceNumber"], 0);
             assert_eq!(body["persistent"], true);
             assert_eq!(body["value"], java_value(&value));
-            request.json("201 Created", &json!({ "targets": [] })).await;
+            request
+                .json(
+                    "201 Created",
+                    &json!({
+                        "targets": [
+                            { "id": target_node.to_base58(), "outcome": "acknowledged" }
+                        ]
+                    }),
+                )
+                .await;
         });
-        result.unwrap();
+        let stored_res = result.unwrap();
+        assert_eq!(stored_res.status(), boson_api::AnnounceStatus::Success);
+        assert!(stored_res.is_announced());
+        assert_eq!(stored_res.acknowledged(), 1);
 
         let (result, ()) = tokio::join!(node.announce_peer(&peer, -1, false), async {
             let request = gateway.request("POST", "/gateway/v1/peers").await;
@@ -297,7 +310,16 @@ async fn lifecycle_and_gateway_operations() {
             assert!(body.get("persistent").is_none());
             request.json("201 Created", &json!({ "targets": [] })).await;
         });
-        result.unwrap();
+        let peer_res = result.unwrap();
+        assert_eq!(peer_res.status(), boson_api::AnnounceStatus::NoTargets);
+        assert!(!peer_res.is_announced());
+        assert!(!peer_res.is_failure());
+
+        let (result, ()) = tokio::join!(node.store_value(&value, -1, false), async {
+            let request = gateway.request("POST", "/gateway/v1/values").await;
+            request.json("201 Created", &json!({})).await;
+        });
+        assert_eq!(result.unwrap_err().kind(), NodeErrorKind::Protocol);
 
         let (result, ()) = tokio::join!(node.get_peer(peer.id(), u64::MAX), async {
             let mut body = json!(peer);
@@ -399,7 +421,10 @@ async fn lifecycle_and_gateway_operations() {
         assert_eq!(error.kind(), NodeErrorKind::RateLimited);
         let source = error.downcast_ref::<HiggsError>().unwrap();
         assert!(matches!(source, HiggsError::RateLimited { .. }));
-        assert_eq!(source.status(), Some(reqwest::StatusCode::TOO_MANY_REQUESTS));
+        assert_eq!(
+            source.status(),
+            Some(reqwest::StatusCode::TOO_MANY_REQUESTS)
+        );
         assert_eq!(source.retry_after(), Some(Duration::from_secs(7)));
 
         let (result, ()) = tokio::join!(higgs.find_value(&id, -1, None), async {
@@ -597,35 +622,34 @@ async fn peer_subscription_ends_when_the_reader_is_replaced() {
             .unwrap();
         let id = *peer.id();
         let (listener, mut updates) = listener();
-        let (subscription, mut reader) = tokio::join!(
-            node.subscribe_peer(&id, Box::new(listener)),
-            async {
-            let request = gateway.request("POST", "/gateway/v1/subscriptions").await;
-            assert_eq!(
-                request.body(),
-                json!({ "targets": [{ "id": id, "kind": "peer" }] })
-            );
-            request
-                .json("200 OK", &json!({ "targets": [{ "accepted": true }] }))
-                .await;
-            let mut record = json!(peer);
-            record["seq"] = json!(7);
-            record["f"] = json!(-1);
-            let frames = event(
-                1,
-                "status",
-                json!({ "id": id, "kind": "peer", "subscribedNodes": 2 }),
-            ) + &event(
-                2,
-                "update",
-                json!({ "id": id, "kind": "peer", "record": record }),
-            );
-            gateway
-                .request("GET", "/gateway/v1/subscriptions/events")
-                .await
-                .events(&frames)
-                .await
-        });
+        let (subscription, mut reader) =
+            tokio::join!(node.subscribe_peer(&id, Box::new(listener)), async {
+                let request = gateway.request("POST", "/gateway/v1/subscriptions").await;
+                assert_eq!(
+                    request.body(),
+                    json!({ "targets": [{ "id": id, "kind": "peer" }] })
+                );
+                request
+                    .json("200 OK", &json!({ "targets": [{ "accepted": true }] }))
+                    .await;
+                let mut record = json!(peer);
+                record["seq"] = json!(7);
+                record["f"] = json!(-1);
+                let frames = event(
+                    1,
+                    "status",
+                    json!({ "id": id, "kind": "peer", "subscribedNodes": 2 }),
+                ) + &event(
+                    2,
+                    "update",
+                    json!({ "id": id, "kind": "peer", "record": record }),
+                );
+                gateway
+                    .request("GET", "/gateway/v1/subscriptions/events")
+                    .await
+                    .events(&frames)
+                    .await
+            });
         let subscription = subscription.unwrap();
         assert!(matches!(
             updates.recv().await,
