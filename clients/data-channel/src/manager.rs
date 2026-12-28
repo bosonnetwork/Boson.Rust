@@ -541,7 +541,7 @@ pub struct IncomingOffer {
     offer: SignalMessage,
     default_config: DataChannelConfig,
     cancel_token: CancellationToken,
-    cmd_tx: mpsc::UnboundedSender<ManagerCmd>,
+    cmd_tx: mpsc::WeakUnboundedSender<ManagerCmd>,
     decided: bool,
 }
 
@@ -626,13 +626,15 @@ impl IncomingOffer {
             ));
         }
         self.decided = true;
-        let (done_tx, done_rx) = oneshot::channel();
-        let _ = self.cmd_tx.send(ManagerCmd::RejectOffer {
-            offer_id: self.offer_id,
-            reason_code,
-            done: Some(done_tx),
-        });
-        let _ = done_rx.await;
+        if let Some(tx) = self.cmd_tx.upgrade() {
+            let (done_tx, done_rx) = oneshot::channel();
+            let _ = tx.send(ManagerCmd::RejectOffer {
+                offer_id: self.offer_id,
+                reason_code,
+                done: Some(done_tx),
+            });
+            let _ = done_rx.await;
+        }
         Ok(())
     }
 
@@ -644,8 +646,11 @@ impl IncomingOffer {
 
 impl Drop for IncomingOffer {
     fn drop(&mut self) {
-        if !self.decided && !self.cancel_token.is_cancelled() {
-            let _ = self.cmd_tx.send(ManagerCmd::RejectOffer {
+        if !self.decided
+            && !self.cancel_token.is_cancelled()
+            && let Some(tx) = self.cmd_tx.upgrade()
+        {
+            let _ = tx.send(ManagerCmd::RejectOffer {
                 offer_id: self.offer_id,
                 reason_code: 1,
                 done: None,
@@ -660,7 +665,7 @@ pub struct AcceptOffer {
     offer_alpn: String,
     default_config: DataChannelConfig,
     cancel_token: CancellationToken,
-    cmd_tx: mpsc::UnboundedSender<ManagerCmd>,
+    cmd_tx: mpsc::WeakUnboundedSender<ManagerCmd>,
     config: Option<DataChannelConfig>,
     answer_app_data: Option<Vec<u8>>,
     submitted: bool,
@@ -703,8 +708,11 @@ impl AcceptOffer {
 
 impl Drop for AcceptOffer {
     fn drop(&mut self) {
-        if !self.submitted && !self.cancel_token.is_cancelled() {
-            let _ = self.cmd_tx.send(ManagerCmd::RejectOffer {
+        if !self.submitted
+            && !self.cancel_token.is_cancelled()
+            && let Some(tx) = self.cmd_tx.upgrade()
+        {
+            let _ = tx.send(ManagerCmd::RejectOffer {
                 offer_id: self.offer_id,
                 reason_code: 1,
                 done: None,
@@ -723,11 +731,13 @@ impl IntoFuture for AcceptOffer {
             Ok(data) => data,
             Err(err) => {
                 // Reject offer so peer slot is not leaked on invalid answer_app_data.
-                let _ = self.cmd_tx.send(ManagerCmd::RejectOffer {
-                    offer_id: self.offer_id,
-                    reason_code: 1,
-                    done: None,
-                });
+                if let Some(tx) = self.cmd_tx.upgrade() {
+                    let _ = tx.send(ManagerCmd::RejectOffer {
+                        offer_id: self.offer_id,
+                        reason_code: 1,
+                        done: None,
+                    });
+                }
                 return AcceptOfferFuture::immediate(Err(err));
             }
         };
@@ -742,19 +752,26 @@ impl IntoFuture for AcceptOffer {
             {
                 Ok(cfg) => cfg,
                 Err(err) => {
-                    let _ = self.cmd_tx.send(ManagerCmd::RejectOffer {
-                        offer_id: self.offer_id,
-                        reason_code: 1,
-                        done: None,
-                    });
+                    if let Some(tx) = self.cmd_tx.upgrade() {
+                        let _ = tx.send(ManagerCmd::RejectOffer {
+                            offer_id: self.offer_id,
+                            reason_code: 1,
+                            done: None,
+                        });
+                    }
                     return AcceptOfferFuture::immediate(Err(err));
                 }
             },
         };
 
+        let Some(strong_tx) = self.cmd_tx.upgrade() else {
+            return AcceptOfferFuture::immediate(Err(ChannelError::closed(
+                "DataChannelManager is closed",
+            )));
+        };
+
         let (reply_tx, reply_rx) = oneshot::channel();
-        if self
-            .cmd_tx
+        if strong_tx
             .send(ManagerCmd::AcceptOffer {
                 offer_id: self.offer_id,
                 config: effective_cfg,
@@ -770,7 +787,7 @@ impl IntoFuture for AcceptOffer {
 
         AcceptOfferFuture {
             offer_id: self.offer_id,
-            cmd_tx: Some(self.cmd_tx.clone()),
+            cmd_tx: Some(strong_tx),
             rx: Some(reply_rx),
             immediate: None,
             completed: false,
@@ -1865,10 +1882,10 @@ impl ManagerActor {
             return false;
         }
 
-        let Some(offer_cmd_tx) = self.cmd_tx.upgrade() else {
+        if self.cmd_tx.upgrade().is_none() {
             self.handle_close_all();
             return false;
-        };
+        }
 
         let offer_id = self.next_offer_id;
         self.next_offer_id += 1;
@@ -1894,7 +1911,7 @@ impl ManagerActor {
             offer: offer.clone(),
             default_config: self.config.clone(),
             cancel_token: cancel_token.clone(),
-            cmd_tx: offer_cmd_tx,
+            cmd_tx: self.cmd_tx.clone(),
             decided: false,
         };
 

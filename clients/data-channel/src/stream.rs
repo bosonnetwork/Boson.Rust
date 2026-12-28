@@ -115,11 +115,12 @@ impl StreamShared {
     }
 
     /// Returns a contiguous writable slice inside the stream's read ring buffer for
-    /// direct `quiche::Connection::stream_recv`, or `None` when the read side is closed
-    /// or backpressured at `max_read_buffer`.
-    pub(crate) fn read_writable_slice(&mut self) -> Option<&mut [u8]> {
+    /// direct `quiche::Connection::stream_recv`, or `None` when the read side is closed,
+    /// not yet accepted (unless `allow_unaccepted` is `true` for teardown draining), or
+    /// backpressured at `max_read_buffer`.
+    pub(crate) fn read_writable_slice(&mut self, allow_unaccepted: bool) -> Option<&mut [u8]> {
         if !self.readable
-            || !self.accepted
+            || (!self.accepted && !allow_unaccepted)
             || self.remote_fin
             || self.read_stopped
             || self.read_error.is_some()

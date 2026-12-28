@@ -953,4 +953,56 @@ async fn manager_dropping_last_handle_stops_actor_and_releases_signaling() {
     })
     .await
     .expect("ManagerActor remained alive and retained SignalingChannel after last handle drop");
+
+    // 2. An expired queued offer sitting unconsumed in IncomingOffers must NOT keep
+    // ManagerActor alive after the last DataChannelManager handle is dropped.
+    let bob_id = Arc::new(CryptoIdentity::random());
+    let sender_id = *CryptoIdentity::random().id();
+    let bus2 = ManagerTestBus::new();
+    let bob_sig: Arc<dyn SignalingChannel> = bus2.channel_for(*bob_id.id());
+    let weak_bob_sig = Arc::downgrade(&bob_sig);
+    let sender_sig = bus2.channel_for(sender_id);
+
+    let short_adm_cfg = fast_config()
+        .to_builder()
+        .offer_admission_timeout(Duration::from_millis(80))
+        .build()
+        .unwrap();
+    let (bob_mgr, mut bob_offers) = DataChannelManager::builder(bob_sig, user_id, bob_id.clone())
+        .config(short_adm_cfg)
+        .build()
+        .unwrap();
+
+    let now_secs = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_secs();
+    let offer = SignalMessage::builder(SignalType::Offer, "expired-queued-offer-01")
+        .ice_credentials("ufrag001", "password0000000000000001")
+        .cert_fingerprint([0x55; 32])
+        .tie_breaker(42)
+        .created_at(now_secs)
+        .build()
+        .unwrap();
+    sender_sig.send(*bob_id.id(), offer).await.unwrap();
+
+    // Let the offer expire in the queue without receiving it from bob_offers.
+    tokio::time::sleep(Duration::from_millis(180)).await;
+    drop(bob_mgr);
+
+    // Keep bob_offers alive while asserting ManagerActor exits and drops bob_sig.
+    timeout(Duration::from_secs(2), async {
+        while weak_bob_sig.upgrade().is_some() {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .expect("expired queued IncomingOffer kept ManagerActor and SignalingChannel alive");
+
+    // Draining the leftover expired offer cleanly fails accept() with Closed.
+    if let Some(stale) = bob_offers.recv().await {
+        assert!(stale.is_cancelled());
+        let err = stale.accept().await.unwrap_err();
+        assert_eq!(err.code(), ErrorCode::Closed);
+    }
 }

@@ -19,7 +19,7 @@
 // SOFTWARE.
 
 use clap::{arg, ArgMatches, Command};
-use boson::{dht::KadNode, ImmutableBuilder, Node};
+use boson::{dht::KadNode, AnnounceCause, AnnounceResult, ImmutableBuilder, Node};
 
 pub(crate) fn command() -> Command {
     Command::new("value")
@@ -49,7 +49,108 @@ pub(crate) async fn announce(node: &KadNode, data: &str) {
     );
 
     match node.store_value(&value, -1, false).await {
-        Ok(_) => green_println!("Value {} announced successfully.", valueid),
+        Ok(result) => report_announce(&format!("Value {valueid}"), &result),
         Err(e) => red_print!("Failed to announce value {}: {}", valueid, e),
+    }
+}
+
+pub(crate) fn report_announce(what: &str, result: &AnnounceResult) {
+    let summary = format!(
+        "{what} reached {} of {} nodes ({}).",
+        result.acknowledged(),
+        result.targets().len(),
+        result.status()
+    );
+    if result.is_announced() {
+        green_println!("{summary}");
+    } else {
+        println!("{summary}");
+    }
+
+    for target in result.targets() {
+        if !target.is_acknowledged() {
+            match target.cause() {
+                Some(cause) => println!(
+                    "  {}: {} - {}",
+                    target.node_id(),
+                    target.outcome(),
+                    format_cause(cause)
+                ),
+                None => println!("  {}: {}", target.node_id(), target.outcome()),
+            }
+        }
+    }
+}
+
+fn format_cause(cause: &AnnounceCause) -> String {
+    match cause.message() {
+        Some(msg) => format!("{}: {}", cause.code(), sanitize_peer_detail(msg)),
+        None => cause.code().to_string(),
+    }
+}
+
+fn sanitize_peer_detail(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    for ch in text.chars() {
+        if ch.is_control() {
+            for escaped in ch.escape_default() {
+                out.push(escaped);
+            }
+        } else {
+            out.push(ch);
+        }
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use boson::{AnnounceOutcome, AnnounceTarget, Id};
+    use std::sync::{Arc, Mutex};
+
+    #[test]
+    fn report_announce_matches_java_shell_summary() {
+        let lines = Arc::new(Mutex::new(Vec::<String>::new()));
+        let captured = lines.clone();
+        crate::shell::cmds::set_result_output(move |line| {
+            captured.lock().unwrap().push(line);
+        });
+
+        let empty = AnnounceResult::empty();
+        report_announce("Value abc", &empty);
+
+        let ack_id = Id::random();
+        let ref_id = Id::random();
+        let hostile_id = Id::random();
+        let partial = AnnounceResult::of([
+            AnnounceTarget::new(ack_id, AnnounceOutcome::Acknowledged, None),
+            AnnounceTarget::new(
+                ref_id,
+                AnnounceOutcome::Refused,
+                Some(AnnounceCause::new(301, Some("stale".to_owned()))),
+            ),
+            AnnounceTarget::new(
+                hostile_id,
+                AnnounceOutcome::Refused,
+                Some(AnnounceCause::new(
+                    300,
+                    Some("\x1b[2Jspoof\r\nfake line".to_owned()),
+                )),
+            ),
+        ]);
+        report_announce("Peer def", &partial);
+
+        let out = lines.lock().unwrap().clone();
+        assert_eq!(out[0], "Value abc reached 0 of 0 nodes (NO_TARGETS).");
+        assert!(out[1].contains("Peer def reached 1 of 3 nodes (PARTIAL_SUCCESS)."));
+        assert_eq!(out[2], format!("  {ref_id}: REFUSED - 301: stale"));
+        assert!(!out[3].contains('\x1b'));
+        assert!(!out[3].contains('\n'));
+        assert!(!out[3].contains('\r'));
+        assert_eq!(
+            out[3],
+            format!("  {hostile_id}: REFUSED - 300: \\u{{1b}}[2Jspoof\\r\\nfake line")
+        );
     }
 }

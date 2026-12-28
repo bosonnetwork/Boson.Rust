@@ -536,13 +536,22 @@ async fn e2e_empty_fin_only_stream_and_eof_survives_channel_close() {
         .await
         .unwrap()
         .expect("bob final uni");
-    // Read first byte to confirm stream data+FIN has reached Bob's driver buffer, then close channel.
+    // Read first byte to confirm stream data+FIN has reached Bob's driver buffer.
     let mut first = [0u8; 5];
     bob_final.read_exact(&mut first).await.unwrap();
     assert_eq!(&first, b"final");
 
-    // Allow FIN to arrive in Bob's driver, then close channel from Alice.
-    tokio::time::sleep(Duration::from_millis(50)).await;
+    // 3. A completed stream still waiting in Bob's accept queue when Alice closes gracefully
+    // must also preserve its buffered payload and clean EOF after channel close.
+    let mut unaccepted_uni = pair.alice.open_uni_stream().await.unwrap();
+    unaccepted_uni
+        .write_all(b"unaccepted-before-close")
+        .await
+        .unwrap();
+    unaccepted_uni.shutdown().await.unwrap();
+
+    // Allow both streams' FINs to arrive in Bob's driver, then close channel from Alice.
+    tokio::time::sleep(Duration::from_millis(80)).await;
     pair.alice.close(0, "done").await.unwrap();
     let _ = timeout(Duration::from_secs(5), pair.bob.when_closed()).await;
 
@@ -552,6 +561,17 @@ async fn e2e_empty_fin_only_stream_and_eof_survives_channel_close() {
         .await
         .expect("buffered EOF must survive channel close");
     assert_eq!(rest, b"-chunk-before-close");
+
+    let mut bob_unaccepted = timeout(Duration::from_secs(2), pair.bob.accept_stream())
+        .await
+        .unwrap()
+        .expect("queued unaccepted stream must remain available after graceful close");
+    let mut queued_payload = Vec::new();
+    bob_unaccepted
+        .read_to_end(&mut queued_payload)
+        .await
+        .expect("unaccepted completed stream payload and EOF must survive graceful close");
+    assert_eq!(queued_payload, b"unaccepted-before-close");
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
