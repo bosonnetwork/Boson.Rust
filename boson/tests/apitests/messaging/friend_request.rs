@@ -30,36 +30,9 @@ use boson::{
         ContactType,
         FriendRequest,
         FriendRequestListener,
-        Options,
-        OptionsBuilder,
     },
 };
-use super::setup::{self, ALICE_YAML, BOB_YAML};
-
-fn load_options(path: impl AsRef<std::path::Path>) -> Options {
-    setup::load_options(path).unwrap()
-}
-
-fn options_builder_from(options: &Options) -> OptionsBuilder {
-    let mut builder = Options::builder();
-    builder.with_peer_id(*options.peer_id());
-    builder
-        .with_peer_endpoint(options.peer_endpoint().as_str())
-        .unwrap();
-    builder.with_user_keypair(options.user_key().clone());
-    builder.with_device_keypair(options.device_key().clone());
-    builder.with_data_dir(options.data_dir());
-    builder
-        .with_database(options.database_uri(), options.database_pool_size())
-        .unwrap();
-    builder.with_database_schema(options.database_schema());
-    builder.with_log_level(options.log_level());
-    builder.with_log_console(options.log_console());
-    if let Some(log_file) = options.log_file() {
-        builder.with_log_file(log_file);
-    }
-    builder
-}
+use super::setup::{self, TestUser};
 
 #[derive(Debug)]
 enum FriendRequestEvent {
@@ -89,11 +62,10 @@ impl FriendRequestListener for FriendRequestCapture {
 }
 
 fn create_client_with_friend_request_capture(
-    config: &str,
+    user: TestUser,
 ) -> (Client, mpsc::UnboundedReceiver<FriendRequestEvent>) {
-    let options = load_options(config);
     let (events, receiver) = mpsc::unbounded_channel();
-    let mut builder = options_builder_from(&options);
+    let mut builder = setup::options_builder(user).unwrap();
     builder.with_friend_request_listener(FriendRequestCapture { events });
     (Client::new(builder.build().unwrap()), receiver)
 }
@@ -319,9 +291,9 @@ where
 #[tokio::test]
 #[serial]
 async fn test_sent_request_before_acceptance() {
-    let (sender, _sender_events) = create_client_with_friend_request_capture(BOB_YAML);
+    let (sender, _sender_events) = create_client_with_friend_request_capture(TestUser::Bob);
     let (recipient, mut recipient_events) =
-        create_client_with_friend_request_capture(ALICE_YAML);
+        create_client_with_friend_request_capture(TestUser::Alice);
 
     with_clients(sender, recipient, async |sender, recipient| {
         let sender_id = *sender.user_id();
@@ -358,9 +330,9 @@ async fn test_sent_request_before_acceptance() {
 #[tokio::test]
 #[serial]
 async fn test_sent_request_after_acceptance() {
-    let (sender, mut sender_events) = create_client_with_friend_request_capture(BOB_YAML);
+    let (sender, mut sender_events) = create_client_with_friend_request_capture(TestUser::Bob);
     let (recipient, mut recipient_events) =
-        create_client_with_friend_request_capture(ALICE_YAML);
+        create_client_with_friend_request_capture(TestUser::Alice);
 
     with_clients(sender, recipient, async |sender, recipient| {
         let sender_id = *sender.user_id();
@@ -411,9 +383,9 @@ async fn test_sent_request_after_acceptance() {
 #[tokio::test]
 #[serial]
 async fn test_received_request_before_acceptance() {
-    let (sender, _sender_events) = create_client_with_friend_request_capture(BOB_YAML);
+    let (sender, _sender_events) = create_client_with_friend_request_capture(TestUser::Bob);
     let (recipient, mut recipient_events) =
-        create_client_with_friend_request_capture(ALICE_YAML);
+        create_client_with_friend_request_capture(TestUser::Alice);
 
     with_clients(sender, recipient, async |sender, recipient| {
         let sender_id = *sender.user_id();
@@ -453,9 +425,9 @@ async fn test_received_request_before_acceptance() {
 #[tokio::test]
 #[serial]
 async fn test_received_request_after_acceptance() {
-    let (sender, mut sender_events) = create_client_with_friend_request_capture(BOB_YAML);
+    let (sender, mut sender_events) = create_client_with_friend_request_capture(TestUser::Bob);
     let (recipient, mut recipient_events) =
-        create_client_with_friend_request_capture(ALICE_YAML);
+        create_client_with_friend_request_capture(TestUser::Alice);
 
     with_clients(sender, recipient, async |sender, recipient| {
         let sender_id = *sender.user_id();
