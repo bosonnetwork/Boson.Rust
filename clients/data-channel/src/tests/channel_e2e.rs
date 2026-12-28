@@ -1300,3 +1300,252 @@ async fn e2e_turn_udp_relay_only_and_graceful_delete() {
 async fn e2e_turn_tcp_relay_only_and_graceful_delete() {
     run_turn_relay_only_case(true).await;
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn e2e_incoming_datagram_and_stream_queues_respect_bounds() {
+    if !require_usable_host_ip() {
+        return;
+    }
+
+    let alice_cfg = DataChannelConfig::builder()
+        .connect_timeout(Duration::from_secs(10))
+        .datagram_queue_capacity(16)
+        .require_identity_binding(false)
+        .build()
+        .unwrap();
+    let bob_cfg = DataChannelConfig::builder()
+        .connect_timeout(Duration::from_secs(10))
+        .datagram_queue_capacity(2)
+        .max_uni_streams(4)
+        .require_identity_binding(false)
+        .build()
+        .unwrap();
+
+    let pair = spawn_connected_pair(alice_cfg, bob_cfg, None, None, None).await;
+
+    // 1. Sending 12 datagrams while Bob is not consuming must retain at most capacity=2.
+    for i in 0..12u8 {
+        pair.alice
+            .send_datagram(format!("dgram-{i:02}"))
+            .await
+            .unwrap();
+    }
+    tokio::time::sleep(Duration::from_millis(150)).await;
+
+    let d1 = timeout(Duration::from_secs(2), pair.bob.recv_datagram())
+        .await
+        .unwrap()
+        .expect("first datagram");
+    let d2 = timeout(Duration::from_secs(2), pair.bob.recv_datagram())
+        .await
+        .unwrap()
+        .expect("second datagram");
+    assert_ne!(d1, d2);
+    assert!(
+        timeout(Duration::from_millis(150), pair.bob.recv_datagram())
+            .await
+            .is_err(),
+        "datagram queue exceeded configured capacity of 2"
+    );
+
+    // 2. With max_uni_streams=4 and Bob not calling accept_stream(), Alice can open at most 4
+    // completed unidirectional streams; QUIC MAX_STREAMS credit must not replenish until Bob
+    // actually accepts and drains a stream.
+    for i in 0..4u8 {
+        let mut s = pair
+            .alice
+            .open_uni_stream()
+            .await
+            .expect("within max_uni_streams=4");
+        s.write_all(format!("uni-{i}").as_bytes()).await.unwrap();
+        s.shutdown().await.unwrap();
+    }
+    tokio::time::sleep(Duration::from_millis(150)).await;
+
+    let limit_err = pair
+        .alice
+        .open_uni_stream()
+        .await
+        .expect_err("5th uni stream must be blocked by MAX_STREAMS while 4 are unaccepted");
+    assert_eq!(limit_err.code(), ErrorCode::QuicError);
+
+    // Accepting and draining one stream releases QUIC MAX_STREAMS credit for stream #5.
+    let mut first = timeout(Duration::from_secs(2), pair.bob.accept_stream())
+        .await
+        .unwrap()
+        .expect("first uni stream");
+    let mut first_buf = Vec::new();
+    timeout(Duration::from_secs(2), first.read_to_end(&mut first_buf))
+        .await
+        .unwrap()
+        .unwrap();
+    assert!(first_buf.starts_with(b"uni-"));
+
+    let mut fifth = timeout(Duration::from_secs(3), async {
+        loop {
+            match pair.alice.open_uni_stream().await {
+                Ok(s) => break s,
+                Err(_) => tokio::time::sleep(Duration::from_millis(20)).await,
+            }
+        }
+    })
+    .await
+    .expect("5th uni stream should open after Bob accepts one stream");
+    fifth.write_all(b"uni-4").await.unwrap();
+    fifth.shutdown().await.unwrap();
+
+    let mut payloads = vec![first_buf];
+    for _ in 0..4 {
+        let mut s = timeout(Duration::from_secs(3), pair.bob.accept_stream())
+            .await
+            .unwrap()
+            .expect("remaining uni stream");
+        let mut buf = Vec::new();
+        timeout(Duration::from_secs(3), s.read_to_end(&mut buf))
+            .await
+            .unwrap()
+            .unwrap();
+        payloads.push(buf);
+    }
+    payloads.sort();
+    assert_eq!(
+        payloads,
+        vec![
+            b"uni-0".to_vec(),
+            b"uni-1".to_vec(),
+            b"uni-2".to_vec(),
+            b"uni-3".to_vec(),
+            b"uni-4".to_vec(),
+        ]
+    );
+
+    pair.alice.close(0, "done").await.unwrap();
+    let _ = timeout(Duration::from_secs(5), pair.bob.when_closed()).await;
+}
+
+struct FailingSignalingChannel;
+
+impl SignalingChannel for FailingSignalingChannel {
+    fn send(&self, _remote_peer_id: Id, _message: SignalMessage) -> BoxFuture<'_, Result<()>> {
+        Box::pin(async { Err(ChannelError::signaling("simulated OFFER send failure")) })
+    }
+
+    fn subscribe_messages(&self) -> mpsc::UnboundedReceiver<IncomingSignal> {
+        let (_tx, rx) = mpsc::unbounded_channel();
+        rx
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn e2e_signaling_write_failure_fails_fast_with_signaling_error() {
+    if !require_usable_host_ip() {
+        return;
+    }
+
+    let alice_id = Arc::new(CryptoIdentity::random());
+    let bob_peer_id = *CryptoIdentity::random().id();
+    let cfg = DataChannelConfig::builder()
+        .connect_timeout(Duration::from_secs(10))
+        .require_identity_binding(false)
+        .build()
+        .unwrap();
+
+    let ch = DataChannel::spawn(ChannelSpawnParams {
+        device_identity: alice_id,
+        remote_peer_id: bob_peer_id,
+        session_id: "sig-send-fail-01".to_owned(),
+        offerer: true,
+        tie_breaker: 1,
+        config: cfg,
+        local_app_data: None,
+        initial_offer: None,
+        signaling: Arc::new(FailingSignalingChannel),
+        ice_server_provider: Arc::new(StaticIceServerProvider::new(Vec::new())),
+        on_terminate: None,
+    })
+    .unwrap();
+
+    // Must fail promptly with SignalingError rather than waiting for the 10s connect_timeout.
+    let err = timeout(Duration::from_secs(3), ch.when_ready())
+        .await
+        .expect("channel waited for connect timeout instead of failing fast")
+        .expect_err("OFFER send failure must fail channel");
+    assert_eq!(err.code(), ErrorCode::SignalingError);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn e2e_turn_tcp_socket_closed_before_when_closed_completes() {
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let server_addr = listener.local_addr().unwrap();
+    let (accepted_tx, accepted_rx) = oneshot::channel();
+    let (eof_tx, eof_rx) = oneshot::channel();
+
+    // Silent TURN-TCP server: accepts the socket and keeps its write half open indefinitely,
+    // verifying the client tears down both halves on close.
+    tokio::spawn(async move {
+        let (mut sock, _) = listener.accept().await.unwrap();
+        let mut buf = [0u8; 256];
+        // Wait for initial STUN Allocate request bytes so we know the TCP task is active.
+        let n = sock.read(&mut buf).await.unwrap_or(0);
+        let _ = accepted_tx.send(n > 0);
+        // Never close our write half; wait until the client closes its TCP socket.
+        loop {
+            match sock.read(&mut buf).await {
+                Ok(0) | Err(_) => {
+                    let _ = eof_tx.send(());
+                    break;
+                }
+                Ok(_) => {}
+            }
+        }
+    });
+
+    let alice_id = Arc::new(CryptoIdentity::random());
+    let bob_peer_id = *CryptoIdentity::random().id();
+    let cfg = DataChannelConfig::builder()
+        .connect_timeout(Duration::from_secs(10))
+        .enable_host_candidates(false)
+        .bind_addresses([std::net::IpAddr::V4(std::net::Ipv4Addr::LOCALHOST)])
+        .require_identity_binding(false)
+        .build()
+        .unwrap();
+    let turn_server = IceServer::turn(
+        "127.0.0.1",
+        server_addr.port(),
+        crate::IceTransport::Tcp,
+        "user",
+        "pass",
+    )
+    .unwrap();
+
+    let ch = DataChannel::spawn(ChannelSpawnParams {
+        device_identity: alice_id,
+        remote_peer_id: bob_peer_id,
+        session_id: "turn-tcp-teardown-01".to_owned(),
+        offerer: true,
+        tie_breaker: 1,
+        config: cfg,
+        local_app_data: None,
+        initial_offer: None,
+        signaling: InMemoryBus::new().channel_for(*CryptoIdentity::random().id()),
+        ice_server_provider: Arc::new(StaticIceServerProvider::new(vec![turn_server])),
+        on_terminate: None,
+    })
+    .unwrap();
+
+    let got_bytes = timeout(Duration::from_secs(5), accepted_rx)
+        .await
+        .expect("TURN-TCP client never connected to silent server")
+        .unwrap();
+    assert!(got_bytes, "expected STUN Allocate bytes over TURN-TCP");
+
+    ch.close(0, "shutdown").await.unwrap();
+    let _ = timeout(Duration::from_secs(5), ch.when_closed())
+        .await
+        .expect("when_closed timed out");
+
+    timeout(Duration::from_millis(500), eof_rx)
+        .await
+        .expect("TURN-TCP socket remained open after channel when_closed completed")
+        .unwrap();
+}

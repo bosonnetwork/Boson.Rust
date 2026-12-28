@@ -25,10 +25,10 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use boson_api::{
-    ApiResult, BoxFuture as ApiBoxFuture, ConnectionStatusListener, CryptoBox, CryptoContext,
-    CryptoIdentity, EncryptedBuilder, Id, Identity, ListenerRegistration, LookupOption, Node,
-    NodeError, NodeErrorKind, NodeInfo, NodeResult, PeerInfo, Subscription, SubscriptionListener,
-    Value, signature,
+    AnnounceOutcome, AnnounceResult, AnnounceTarget, ApiResult, BoxFuture as ApiBoxFuture,
+    ConnectionStatusListener, CryptoBox, CryptoContext, CryptoIdentity, EncryptedBuilder, Id,
+    Identity, ListenerRegistration, LookupOption, Node, NodeError, NodeErrorKind, NodeInfo,
+    NodeResult, PeerInfo, Subscription, SubscriptionListener, Value, signature,
 };
 use tokio::sync::watch;
 use tokio::time::timeout;
@@ -111,6 +111,7 @@ struct FakeDhtNode {
     all_cancelled: Mutex<Vec<Arc<AtomicBool>>>,
     subscribe_gate: Mutex<Option<watch::Receiver<bool>>>,
     fail_next_stores: AtomicUsize,
+    unannounced_next_stores: AtomicUsize,
 }
 
 impl FakeDhtNode {
@@ -126,6 +127,7 @@ impl FakeDhtNode {
             all_cancelled: Mutex::new(Vec::new()),
             subscribe_gate: Mutex::new(None),
             fail_next_stores: AtomicUsize::new(0),
+            unannounced_next_stores: AtomicUsize::new(0),
         })
     }
 
@@ -266,7 +268,7 @@ impl Node for FakeDhtNode {
         value: &'a Value,
         _expected_seq: i32,
         _persistent: bool,
-    ) -> ApiBoxFuture<'a, NodeResult<()>> {
+    ) -> ApiBoxFuture<'a, NodeResult<AnnounceResult>> {
         self.store_calls.fetch_add(1, Ordering::SeqCst);
         let value = value.clone();
         Box::pin(async move {
@@ -279,11 +281,31 @@ impl Node for FakeDhtNode {
             {
                 return Err(NodeError::new(
                     NodeErrorKind::Network,
-                    std::io::Error::other("simulated NO_TARGETS store failure"),
+                    std::io::Error::other("simulated store failure"),
                 ));
             }
+            let prev_unannounced = self.unannounced_next_stores.load(Ordering::SeqCst);
+            if prev_unannounced > 0
+                && self
+                    .unannounced_next_stores
+                    .compare_exchange(
+                        prev_unannounced,
+                        prev_unannounced - 1,
+                        Ordering::SeqCst,
+                        Ordering::SeqCst,
+                    )
+                    .is_ok()
+            {
+                // Mimics Web Gateway HTTP 201 with {"targets": []} (NO_TARGETS) or KadNode with
+                // empty routing table: operation succeeded locally, zero DHT nodes acknowledged.
+                return Ok(AnnounceResult::empty());
+            }
             self.stored.lock().unwrap().insert(value.id(), value);
-            Ok(())
+            Ok(AnnounceResult::of([AnnounceTarget::new(
+                *self.identity.id(),
+                AnnounceOutcome::Acknowledged,
+                None,
+            )]))
         })
     }
     fn announce_peer<'a>(
@@ -291,8 +313,14 @@ impl Node for FakeDhtNode {
         _peer: &'a PeerInfo,
         _expected_seq: i32,
         _persistent: bool,
-    ) -> ApiBoxFuture<'a, NodeResult<()>> {
-        Box::pin(async { Ok(()) })
+    ) -> ApiBoxFuture<'a, NodeResult<AnnounceResult>> {
+        Box::pin(async move {
+            Ok(AnnounceResult::of([AnnounceTarget::new(
+                *self.identity.id(),
+                AnnounceOutcome::Acknowledged,
+                None,
+            )]))
+        })
     }
     fn subscribe_value<'a>(
         &'a self,
@@ -737,14 +765,24 @@ async fn dht_signaling_allows_rejection_close_for_second_session_and_retries_fai
     assert_eq!(dht.store_calls.load(Ordering::SeqCst), 1);
 
     // Rejection CLOSE for a distinct second session fails first (simulated NO_TARGETS),
-    // must NOT retire the session, and retry must publish it to DHT.
+    // A failed store OR an Ok(NO_TARGETS) store (0 acknowledged DHT nodes, e.g. HTTP 201 with
+    // {"targets": []}) for a second session's rejection CLOSE must NOT retire the session,
+    // and retry must publish it to DHT.
     dht.fail_next_stores.store(1, Ordering::SeqCst);
+    dht.unannounced_next_stores.store(1, Ordering::SeqCst);
     let reject2 = SignalMessage::builder(SignalType::Close, "sess-reject-0002")
         .reason_code(2)
         .build()
         .unwrap();
     let first_err = ch.send(*bob.id(), reject2.clone()).await.unwrap_err();
     assert_eq!(first_err.code(), ErrorCode::SignalingError);
+
+    let unannounced_err = ch.send(*bob.id(), reject2.clone()).await.unwrap_err();
+    assert_eq!(unannounced_err.code(), ErrorCode::SignalingError);
+    assert!(
+        unannounced_err.message().contains("NO_TARGETS"),
+        "expected NO_TARGETS status in error: {unannounced_err}"
+    );
 
     ch.send(*bob.id(), reject2.clone()).await.unwrap();
     let stored = dht.stored_value(&slot_id).unwrap();

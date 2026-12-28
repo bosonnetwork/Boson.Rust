@@ -928,3 +928,29 @@ async fn manager_explicit_alpn_mismatch_and_queued_parallel_opens() {
     alice_mgr.close_all().await;
     bob_mgr.close_all().await;
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn manager_dropping_last_handle_stops_actor_and_releases_signaling() {
+    let user_id = *CryptoIdentity::random().id();
+    let alice_id = Arc::new(CryptoIdentity::random());
+    let bus = ManagerTestBus::new();
+    let sig: Arc<dyn SignalingChannel> = bus.channel_for(*alice_id.id());
+    let weak_sig = Arc::downgrade(&sig);
+
+    let (mgr, offers) = DataChannelManager::builder(sig, user_id, alice_id)
+        .config(fast_config())
+        .build()
+        .unwrap();
+
+    assert!(weak_sig.upgrade().is_some());
+    drop(offers);
+    drop(mgr);
+
+    timeout(Duration::from_secs(2), async {
+        while weak_sig.upgrade().is_some() {
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .expect("ManagerActor remained alive and retained SignalingChannel after last handle drop");
+}

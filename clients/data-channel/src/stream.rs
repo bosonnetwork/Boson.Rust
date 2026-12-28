@@ -41,6 +41,7 @@ const INITIAL_READ_RING_BYTES: usize = 32 * 1024;
 pub(crate) enum StreamWake {
     WriteReady(u64),
     ReadReady(u64),
+    StreamAccepted(u64),
     Reset { stream_id: u64, error_code: u64 },
     StopSending { stream_id: u64, error_code: u64 },
 }
@@ -51,6 +52,7 @@ pub(crate) struct StreamShared {
     pub(crate) id: u64,
     pub(crate) bidirectional: bool,
     pub(crate) locally_initiated: bool,
+    pub(crate) accepted: bool,
     pub(crate) readable: bool,
     pub(crate) writable: bool,
     pub(crate) max_read_buffer: usize,
@@ -89,6 +91,7 @@ impl StreamShared {
             id,
             bidirectional,
             locally_initiated,
+            accepted: locally_initiated,
             readable,
             writable,
             max_read_buffer: max_read_buffer.max(1024),
@@ -115,7 +118,12 @@ impl StreamShared {
     /// direct `quiche::Connection::stream_recv`, or `None` when the read side is closed
     /// or backpressured at `max_read_buffer`.
     pub(crate) fn read_writable_slice(&mut self) -> Option<&mut [u8]> {
-        if !self.readable || self.remote_fin || self.read_stopped || self.read_error.is_some() {
+        if !self.readable
+            || !self.accepted
+            || self.remote_fin
+            || self.read_stopped
+            || self.read_error.is_some()
+        {
             return None;
         }
         if self.read_len >= self.max_read_buffer {
@@ -666,6 +674,12 @@ impl DataStream {
     /// Returns the QUIC stream identifier.
     pub const fn id(&self) -> u64 {
         self.recv.id()
+    }
+
+    pub(crate) fn mark_accepted(&self) {
+        if let Ok(mut guard) = self.recv.shared.lock() {
+            guard.accepted = true;
+        }
     }
 
     /// Returns `true` if this stream is bidirectional.
