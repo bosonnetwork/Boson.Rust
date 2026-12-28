@@ -19,23 +19,63 @@
 // SOFTWARE.
 
 use std::{
-    fs,
+    env, fs,
     future::{poll_fn, Future},
     io::ErrorKind,
     panic::{self, AssertUnwindSafe},
     path::Path,
+    str::FromStr,
     task::Poll,
     thread,
 };
 
 use tokio::sync::OnceCell;
 
-use boson::messaging::Options as MessagingOptions;
+use boson::{
+    messaging::{Options as MessagingOptions, OptionsBuilder as MessagingOptionsBuilder},
+    signature::KeyPair,
+    Id,
+};
 
 use crate::testenv;
 
-pub(super) const BOB_YAML: &str = "tests/apitests/messaging/bob.yaml";
-pub(super) const ALICE_YAML: &str = "tests/apitests/messaging/alice.yaml";
+const DEFAULT_MESSAGING_PORT: u16 = 9083;
+
+#[derive(Clone, Copy, Debug)]
+pub(super) enum TestUser {
+    Alice,
+    Bob,
+}
+
+impl TestUser {
+    fn name(self) -> &'static str {
+        match self {
+            Self::Alice => "Alice",
+            Self::Bob => "Bob",
+        }
+    }
+
+    fn user_key_var(self) -> &'static str {
+        match self {
+            Self::Alice => "BOSON_TEST_MESSAGING_ALICE_USER_KEY",
+            Self::Bob => "BOSON_TEST_MESSAGING_BOB_USER_KEY",
+        }
+    }
+
+    fn device_key_var(self) -> &'static str {
+        match self {
+            Self::Alice => "BOSON_TEST_MESSAGING_ALICE_DEVICE_KEY",
+            Self::Bob => "BOSON_TEST_MESSAGING_BOB_DEVICE_KEY",
+        }
+    }
+
+    fn data_dir_name(self) -> &'static str {
+        match self {
+            Self::Alice => ".testing_alice",
+            Self::Bob => ".testing_bob",
+        }
+    }
+}
 
 static SETUP: OnceCell<Result<(), String>> = OnceCell::const_new();
 
@@ -51,13 +91,65 @@ pub(super) async fn before_all() {
     }
 }
 
-pub(super) fn load_options(path: impl AsRef<Path>) -> Result<MessagingOptions, String> {
-    let path = path.as_ref();
-    let content = fs::read_to_string(path)
-        .map_err(|error| format!("Failed to read '{}': {error}", path.display()))?;
-    let expanded = testenv::expand(&content);
-    MessagingOptions::parse(expanded)
-        .map_err(|error| format!("Failed to load '{}': {error}", path.display()))
+fn required_var<T: FromStr>(
+    name: &str,
+    lookup: &impl Fn(&str) -> Option<String>,
+) -> Result<T, String>
+where
+    T::Err: std::fmt::Display,
+{
+    let value = lookup(name)
+        .ok_or_else(|| format!("Set {name} for the live messaging API tests"))?;
+    value
+        .parse::<T>()
+        .map_err(|error| format!("Invalid {name}: {error}"))
+}
+
+fn options_builder_with(
+    user: TestUser,
+    lookup: impl Fn(&str) -> Option<String>,
+) -> Result<MessagingOptionsBuilder, String> {
+    let peer_id = required_var::<Id>("BOSON_TEST_MESSAGING_PEER_ID", &lookup)?;
+    let host = lookup("BOSON_TEST_SUPER_NODE_HOST")
+        .unwrap_or_else(|| testenv::DEFAULT_DIRECTOR_HOST.to_string());
+    let port = match lookup("BOSON_TEST_MESSAGING_PORT") {
+        Some(value) => value
+            .parse::<u16>()
+            .map_err(|error| format!("Invalid BOSON_TEST_MESSAGING_PORT '{value}': {error}"))?,
+        None => DEFAULT_MESSAGING_PORT,
+    };
+    let user_key = required_var::<KeyPair>(user.user_key_var(), &lookup)?;
+    let device_key = required_var::<KeyPair>(user.device_key_var(), &lookup)?;
+    let data_dir = env::temp_dir().join(user.data_dir_name());
+
+    let mut builder = MessagingOptions::builder();
+    builder.with_peer_id(peer_id);
+    builder
+        .with_peer_endpoint(format!("mqtts://{host}:{port}"))
+        .map_err(|error| {
+            format!("Invalid messaging endpoint 'mqtts://{host}:{port}': {error}")
+        })?;
+    builder.with_user_keypair(user_key);
+    builder.with_device_keypair(device_key);
+    builder.with_data_dir(data_dir);
+    builder
+        .with_database("jdbc:sqlite:messaging.db", 1)
+        .map_err(|error| format!("Invalid messaging database configuration: {error}"))?;
+    builder.with_log_level(log::LevelFilter::Debug);
+    Ok(builder)
+}
+
+pub(super) fn options_builder(user: TestUser) -> Result<MessagingOptionsBuilder, String> {
+    options_builder_with(user, testenv::var)
+}
+
+pub(super) fn build_options(user: TestUser) -> Result<MessagingOptions, String> {
+    options_builder(user)?.build().map_err(|error| {
+        format!(
+            "Failed to build messaging options for {}: {error}",
+            user.name()
+        )
+    })
 }
 
 /// Polls `future` while catching panics so async test teardown still runs before
@@ -89,17 +181,20 @@ fn clean_data_dir(path: &Path) -> Result<(), String> {
 }
 
 async fn prepare_environment() -> Result<(), String> {
-    let alice_options = load_options(ALICE_YAML)?;
-    let bob_options = load_options(BOB_YAML)?;
+    let alice_options = build_options(TestUser::Alice)?;
+    let bob_options = build_options(TestUser::Bob)?;
 
     let url = testenv::director_url();
     let node_id = testenv::super_node_id()?;
 
-    for (name, options) in [("Alice", &alice_options), ("Bob", &bob_options)] {
+    for (user, options) in [
+        (TestUser::Alice, &alice_options),
+        (TestUser::Bob, &bob_options),
+    ] {
         testenv::ensure_user_and_device(
             &url,
             node_id,
-            name,
+            user.name(),
             options.user_key(),
             Some(options.device_key()),
         )
@@ -115,6 +210,52 @@ async fn prepare_environment() -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn test_build_options_from_env_vars() {
+        let peer_id = Id::random();
+        let alice_user = KeyPair::random();
+        let alice_device = KeyPair::random();
+        let bob_user = KeyPair::random();
+        let bob_device = KeyPair::random();
+
+        let lookup = |name: &str| match name {
+            "BOSON_TEST_MESSAGING_PEER_ID" => Some(peer_id.to_base58()),
+            "BOSON_TEST_SUPER_NODE_HOST" => Some("messaging.example.test".to_owned()),
+            "BOSON_TEST_MESSAGING_PORT" => Some("9443".to_owned()),
+            "BOSON_TEST_MESSAGING_ALICE_USER_KEY" => Some(alice_user.private_key().to_base58()),
+            "BOSON_TEST_MESSAGING_ALICE_DEVICE_KEY" => {
+                Some(alice_device.private_key().to_base58())
+            }
+            "BOSON_TEST_MESSAGING_BOB_USER_KEY" => Some(bob_user.private_key().to_base58()),
+            "BOSON_TEST_MESSAGING_BOB_DEVICE_KEY" => Some(bob_device.private_key().to_base58()),
+            _ => None,
+        };
+
+        let alice = options_builder_with(TestUser::Alice, lookup)
+            .unwrap()
+            .build()
+            .unwrap();
+        assert_eq!(alice.peer_id(), &peer_id);
+        assert_eq!(
+            alice.peer_endpoint().as_str(),
+            "mqtts://messaging.example.test:9443"
+        );
+        assert_eq!(alice.user_id(), &Id::from(alice_user.public_key()));
+        assert_eq!(alice.device_id(), &Id::from(alice_device.public_key()));
+        assert_eq!(alice.data_dir(), env::temp_dir().join(".testing_alice"));
+        assert_eq!(alice.database_uri(), "jdbc:sqlite:messaging.db");
+        assert_eq!(alice.database_pool_size(), 1);
+        assert_eq!(alice.log_level(), log::LevelFilter::Debug);
+
+        let bob = options_builder_with(TestUser::Bob, lookup)
+            .unwrap()
+            .build()
+            .unwrap();
+        assert_eq!(bob.user_id(), &Id::from(bob_user.public_key()));
+        assert_eq!(bob.device_id(), &Id::from(bob_device.public_key()));
+        assert_eq!(bob.data_dir(), env::temp_dir().join(".testing_bob"));
+    }
 
     #[test]
     fn test_clean_data_dir_removes_existing_and_tolerates_missing() {

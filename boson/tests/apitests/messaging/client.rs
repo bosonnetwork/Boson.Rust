@@ -2,11 +2,11 @@ use std::time::{Duration, SystemTime};
 use serial_test::serial;
 use tokio::{sync::mpsc, time};
 use boson::{signature::KeyPair, Id};
-use super::setup::{self, ALICE_YAML, BOB_YAML};
+use super::setup::{self, TestUser};
 use boson::messaging::{
     Client,
     channel::Channel,
-    Options, OptionsBuilder,
+    Options,
     ChannelListener,
     ContactType,
     //ContactHandler,
@@ -19,8 +19,20 @@ use boson::messaging::{
    // FriendRequest,
 };
 
-fn load_options(path: impl AsRef<std::path::Path>) -> Options {
-    setup::load_options(path).unwrap()
+fn build_options(user: TestUser) -> Options {
+    setup::build_options(user).unwrap()
+}
+
+fn synthetic_options() -> Options {
+    let mut builder = Options::builder();
+    builder.with_peer_id(Id::random());
+    builder.with_peer_endpoint("mqtt://127.0.0.1:1883").unwrap();
+    builder.with_user_keypair(KeyPair::random());
+    builder.with_device_keypair(KeyPair::random());
+    builder.with_data_dir(std::env::temp_dir().join(".testing_messaging_synthetic"));
+    builder.with_database("jdbc:sqlite:messaging.db", 1).unwrap();
+    builder.with_log_level(log::LevelFilter::Debug);
+    builder.build().unwrap()
 }
 
 // ---------------------------------------------------------------------------
@@ -74,76 +86,53 @@ impl ChannelListener for ChannelRotationCapture {
     }
 }
 
-fn options_builder_from(options: &Options) -> OptionsBuilder {
-    let mut builder = Options::builder();
-    builder.with_peer_id(*options.peer_id());
-    builder
-        .with_peer_endpoint(options.peer_endpoint().as_str())
-        .unwrap();
-    builder.with_user_keypair(options.user_key().clone());
-    builder.with_device_keypair(options.device_key().clone());
-    builder.with_data_dir(options.data_dir());
-    builder
-        .with_database(options.database_uri(), options.database_pool_size())
-        .unwrap();
-    builder.with_database_schema(options.database_schema());
-    builder.with_log_level(options.log_level());
-    builder.with_log_console(options.log_console());
-    if let Some(log_file) = options.log_file() {
-        builder.with_log_file(log_file);
-    }
-    builder
-}
-
 fn create_client_with_message_capture(
-    config: &str,
+    user: TestUser,
 ) -> (Client, mpsc::UnboundedReceiver<CapturedMessage>) {
-    let options = load_options(config);
     let (received, receiver) = mpsc::unbounded_channel();
-    let mut builder = options_builder_from(&options);
+    let mut builder = setup::options_builder(user).unwrap();
     builder.with_message_listener(MessageCapture { received });
     (Client::new(builder.build().unwrap()), receiver)
 }
 
-fn create_clients(first_cfg: &str, second_cfg: &str) -> (Client, Client) {
+fn create_clients(first: TestUser, second: TestUser) -> (Client, Client) {
     (
-        Client::new(load_options(first_cfg)),
-        Client::new(load_options(second_cfg)),
+        Client::new(build_options(first)),
+        Client::new(build_options(second)),
     )
 }
 
 fn create_clients_with_recipient_message_capture(
-    first_cfg: &str,
-    second_cfg: &str,
+    first_user: TestUser,
+    second_user: TestUser,
 ) -> (
     Client,
     Client,
     mpsc::UnboundedReceiver<CapturedMessage>,
 ) {
-    let first = Client::new(load_options(first_cfg));
-    let (second, receiver) = create_client_with_message_capture(second_cfg);
+    let first = Client::new(build_options(first_user));
+    let (second, receiver) = create_client_with_message_capture(second_user);
     (first, second, receiver)
 }
 
 fn create_clients_with_sender_message_capture(
-    first_cfg: &str,
-    second_cfg: &str,
+    first_user: TestUser,
+    second_user: TestUser,
 ) -> (
     Client,
     Client,
     mpsc::UnboundedReceiver<CapturedMessage>,
 ) {
-    let (first, receiver) = create_client_with_message_capture(first_cfg);
-    let second = Client::new(load_options(second_cfg));
+    let (first, receiver) = create_client_with_message_capture(first_user);
+    let second = Client::new(build_options(second_user));
     (first, second, receiver)
 }
 
 fn create_client_with_channel_listener(
-    config: &str,
+    user: TestUser,
     listener: impl ChannelListener + 'static,
 ) -> Client {
-    let options = load_options(config);
-    let mut builder = options_builder_from(&options);
+    let mut builder = setup::options_builder(user).unwrap();
     builder.with_channel_listener(listener);
     Client::new(builder.build().unwrap())
 }
@@ -498,9 +487,8 @@ mod accessors {
     use super::*;
 
     #[test]
-    #[serial]
     fn test_client_accessories() {
-        let options     = load_options(ALICE_YAML);
+        let options     = synthetic_options();
         let user_id     = options.user_id().clone();
         let device_id   = options.device_id().clone();
         let peer_id     = options.peer_id().clone();
@@ -544,7 +532,7 @@ mod lifecycle {
     #[tokio::test]
     #[serial]
     async fn test_start_and_stop() {
-        with_unstarted_client(Client::new(load_options(BOB_YAML)), async |client| {
+        with_unstarted_client(Client::new(build_options(TestUser::Bob)), async |client| {
             // Stopping a client that was never started is a no-op.
             assert!(client.stop().await.is_ok());
             assert_client_stopped(client);
@@ -608,7 +596,7 @@ mod lifecycle {
     #[tokio::test]
     #[serial]
     async fn test_operations_require_connection() {
-        with_unstarted_client(Client::new(load_options(BOB_YAML)), async |client| {
+        with_unstarted_client(Client::new(build_options(TestUser::Bob)), async |client| {
             let user_id = Id::from(KeyPair::random().public_key());
 
             // Prepare a real invitation through the public API before stopping the
@@ -700,9 +688,8 @@ mod lifecycle {
     }
 
     #[tokio::test]
-    #[serial]
     async fn test_argument_validation() {
-        let client = Client::new(load_options(BOB_YAML));
+        let client = Client::new(synthetic_options());
 
         let error = client
             .friend_request(*client.user_id(), Some("hello")).await
@@ -755,7 +742,7 @@ mod friend_requests {
     #[tokio::test]
     #[serial]
     async fn test_add_friend_with_session_key() {
-        let (bob, alice) = create_clients(BOB_YAML, ALICE_YAML);
+        let (bob, alice) = create_clients(TestUser::Bob, TestUser::Alice);
         with_clients(bob, alice, async |bob, alice| {
             let bob_id = *bob.user_id();
             let alice_id = *alice.user_id();
@@ -807,7 +794,7 @@ mod contacts {
     #[tokio::test]
     #[serial]
     async fn test_contact_update_and_removal() {
-        let (bob, alice) = create_clients(BOB_YAML, ALICE_YAML);
+        let (bob, alice) = create_clients(TestUser::Bob, TestUser::Alice);
         with_clients(bob, alice, async |bob, alice| {
             let bob_id = *bob.user_id();
             let alice_id = *alice.user_id();
@@ -895,7 +882,7 @@ mod conversations {
     #[serial]
     async fn test_conversation() {
         let (bob, alice, mut received_rx) =
-            create_clients_with_recipient_message_capture(BOB_YAML, ALICE_YAML);
+            create_clients_with_recipient_message_capture(TestUser::Bob, TestUser::Alice);
         with_clients(bob, alice, async |bob, alice| {
             let bob_id = *bob.user_id();
             let alice_id = *alice.user_id();
@@ -974,7 +961,7 @@ mod messages {
     #[serial]
     async fn test_message_delivery() {
         let (bob, alice, mut received_rx) =
-            create_clients_with_recipient_message_capture(BOB_YAML, ALICE_YAML);
+            create_clients_with_recipient_message_capture(TestUser::Bob, TestUser::Alice);
         with_clients(bob, alice, async |bob, alice| {
             let bob_id = *bob.user_id();
             let alice_id = *alice.user_id();
@@ -1042,7 +1029,7 @@ mod sessions {
     #[tokio::test]
     #[serial]
     async fn test_sessions() {
-        with_started_client(Client::new(load_options(BOB_YAML)), async |client| {
+        with_started_client(Client::new(build_options(TestUser::Bob)), async |client| {
             let rc = client.sessions().await;
             assert!(rc.is_ok());
 
@@ -1096,7 +1083,7 @@ mod channels {
     #[tokio::test]
     #[serial]
     async fn test_channel_creation_metadata_and_tickets() {
-        with_started_client(Client::new(load_options(BOB_YAML)), async |bob| {
+        with_started_client(Client::new(build_options(TestUser::Bob)), async |bob| {
             let channel = create_channel(
                 bob,
                 Permission::MemberInvite,
@@ -1202,7 +1189,7 @@ mod channels {
     #[serial]
     async fn test_channel_message() {
         let (bob, alice, mut received_rx) =
-            create_clients_with_sender_message_capture(BOB_YAML, ALICE_YAML);
+            create_clients_with_sender_message_capture(TestUser::Bob, TestUser::Alice);
         with_clients(bob, alice, async |bob, alice| {
             let bob_id = *bob.user_id();
             let alice_id = *alice.user_id();
@@ -1318,7 +1305,7 @@ mod channels {
     #[tokio::test]
     #[serial]
     async fn test_channel_member() {
-        let (bob, alice) = create_clients(BOB_YAML, ALICE_YAML);
+        let (bob, alice) = create_clients(TestUser::Bob, TestUser::Alice);
         with_clients(bob, alice, async |bob, alice| {
             let bob_id = *bob.user_id();
             let alice_id = *alice.user_id();
@@ -1419,10 +1406,10 @@ mod channels {
     async fn test_channel_session_key_rotation() {
         let (rotated, _rotated_rx) = mpsc::unbounded_channel();
         let bob = create_client_with_channel_listener(
-            BOB_YAML,
+            TestUser::Bob,
             ChannelRotationCapture { rotated },
         );
-        let alice = Client::new(load_options(ALICE_YAML));
+        let alice = Client::new(build_options(TestUser::Alice));
 
         with_clients(bob, alice, async |bob, alice| {
             let (channel_id, _) =

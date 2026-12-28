@@ -141,37 +141,6 @@ pub fn var(name: &str) -> Option<String> {
     }
 }
 
-fn expand_with(input: &str, mut lookup: impl FnMut(&str) -> Option<String>) -> String {
-    let mut expanded = String::with_capacity(input.len());
-    let mut remaining = input;
-    while let Some(start) = remaining.find("${") {
-        expanded.push_str(&remaining[..start]);
-        let after_start = &remaining[start + 2..];
-        let Some(end) = after_start.find('}') else {
-            expanded.push_str(&remaining[start..]);
-            return expanded;
-        };
-        let name = &after_start[..end];
-        if !name.is_empty()
-            && let Some(value) = lookup(name)
-        {
-            expanded.push_str(&value);
-            remaining = &after_start[end + 1..];
-            continue;
-        }
-        expanded.push_str(&remaining[start..start + 2 + end + 1]);
-        remaining = &after_start[end + 1..];
-    }
-    expanded.push_str(remaining);
-    expanded
-}
-
-/// Expands `${VAR}` placeholders using [`var`], leaving unknown or malformed
-/// placeholders untouched so downstream parsers can report their standard errors.
-pub fn expand(input: &str) -> String {
-    expand_with(input, var)
-}
-
 pub fn director_url() -> String {
     let host = var("BOSON_TEST_SUPER_NODE_HOST")
         .unwrap_or_else(|| DEFAULT_DIRECTOR_HOST.to_string());
@@ -436,20 +405,6 @@ mod tests {
                 PathBuf::from("/repo/boson/.env.test"),
                 PathBuf::from("/repo/.env.test"),
             ]
-        );
-    }
-
-    #[test]
-    fn expand_replaces_known_and_preserves_unknown_or_malformed() {
-        let input = "mqtts://${HOST}:${PORT}/${MISSING}/${}/${UNTERMINATED";
-        let out = expand_with(input, |name| match name {
-            "HOST" => Some("whisper.example".to_owned()),
-            "PORT" => Some("9083".to_owned()),
-            _ => None,
-        });
-        assert_eq!(
-            out,
-            "mqtts://whisper.example:9083/${MISSING}/${}/${UNTERMINATED"
         );
     }
 
