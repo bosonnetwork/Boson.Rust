@@ -1,6 +1,6 @@
 service:
   peerId: ${BOSON_TEST_MESSAGING_PEER_ID}
-  endpoint: mqtts://${BOSON_TEST_MESSAGING_HOST}:${BOSON_TEST_MESSAGING_PORT}
+  endpoint: mqtts://${BOSON_TEST_SUPER_NODE_HOST}:${BOSON_TEST_MESSAGING_PORT}
 
 client:
   #userId: 4aWdvFJnzFp4BGxJuuje5PyuivvLQ4M2wHFtb2nb3Gmi

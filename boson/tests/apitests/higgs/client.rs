@@ -18,7 +18,8 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
-//! Live Higgs tests using a registered test account and device.
+//! Live Higgs tests using the configured test account and device
+//! (auto-registered via Director when missing).
 
 use std::{future::Future, str::FromStr, time::Duration};
 
@@ -142,13 +143,12 @@ fn setting<T: FromStr>(name: &str) -> T {
         .unwrap_or_else(|_| panic!("Invalid {name}"))
 }
 
-fn test_node() -> Result<(HiggsNode, Id)> {
+async fn test_node() -> Result<(HiggsNode, Id)> {
     let peer_id = setting("BOSON_TEST_WEBGATEWAY_PEER_ID");
-    let host: String = setting("BOSON_TEST_WEBGATEWAY_HOST");
+    let host: String = setting("BOSON_TEST_SUPER_NODE_HOST");
     let port: u16 = setting("BOSON_TEST_WEBGATEWAY_PORT");
-    let user_key: KeyPair = setting("BOSON_TEST_DIRECTOR_USER_KEY");
+    let (user_key, device_key) = testenv::ensure_test_user_and_device().await?;
     let user_id = Id::from(user_key.public_key());
-    let device_key = setting("BOSON_TEST_DEVICE_KEY");
     let options = Options::new(
         format!("https://{host}:{port}"),
         peer_id,
@@ -163,7 +163,7 @@ fn test_node() -> Result<(HiggsNode, Id)> {
 #[ignore = "requires live web gateway"]
 #[serial]
 async fn connects_to_the_gateway_and_reads_account_storage() -> Result<()> {
-    let (node, peer_id) = test_node()?;
+    let (node, peer_id) = test_node().await?;
     let mut registration = node.add_connection_status_listener(Box::new(ConnectionListener));
     assert!(!node.is_running());
     assert!(node.gateway_info().is_none());
@@ -244,7 +244,7 @@ async fn round_trips_peers_and_removes_one_fingerprint_or_the_whole_group() -> R
         .build()?;
     let id = peer.id();
     let fingerprint = peer.fingerprint();
-    let (node, _) = test_node()?;
+    let (node, _) = test_node().await?;
     request(|| node.start()).await?;
 
     let result = async {
@@ -303,7 +303,7 @@ async fn round_trips_a_value_and_receives_sse_subscription_status() -> Result<()
         .with_sequence_number(258)
         .build()?;
     let target = value.id();
-    let (node, _) = test_node()?;
+    let (node, _) = test_node().await?;
     request(|| node.start()).await?;
 
     let result = async {
@@ -406,7 +406,7 @@ async fn round_trips_immutable_and_encrypted_values() -> Result<()> {
         .with_keypair(&owner)
         .with_sequence_number(513)
         .build()?;
-    let (node, _) = test_node()?;
+    let (node, _) = test_node().await?;
     request(|| node.start()).await?;
     let result = async {
         for value in [immutable, encrypted] {
@@ -440,7 +440,7 @@ async fn round_trips_immutable_and_encrypted_values() -> Result<()> {
 #[ignore = "requires live web gateway"]
 #[serial]
 async fn stopping_the_node_ends_an_active_peer_subscription() -> Result<()> {
-    let (node, _) = test_node()?;
+    let (node, _) = test_node().await?;
     request(|| node.start()).await?;
     let target = Id::random();
     let (watching, mut status) = watch::channel(None);

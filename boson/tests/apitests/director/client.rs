@@ -27,26 +27,13 @@ use tokio::net::{TcpListener, TcpStream};
 
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error + Send + Sync>>;
 
-const DEFAULT_DIRECTOR_SCHEME: &str = "https";
-const DEFAULT_DIRECTOR_HOST: &str = "127.0.0.1";
-const DEFAULT_DIRECTOR_PORT: u16 = 9000;
-
-fn get_director_url() -> String {
-    let host = testenv::var("BOSON_TEST_DIRECTOR_HOST")
-        .unwrap_or_else(|| DEFAULT_DIRECTOR_HOST.to_string());
-    let port = testenv::var("BOSON_TEST_DIRECTOR_PORT")
-        .and_then(|value| value.parse::<u16>().ok())
-        .unwrap_or(DEFAULT_DIRECTOR_PORT);
-    format!("{DEFAULT_DIRECTOR_SCHEME}://{host}:{port}")
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
 
     #[tokio::test]
     async fn test_fetch_node_status() {
-        let url = get_director_url();
+        let url = testenv::director_url();
 
         let options = Options::new(url)
             .expect("Failed to set director URL")
@@ -58,7 +45,7 @@ mod tests {
             .await
             .expect("Failed to fetch node ID");
         println!("Successfully fetched node ID: {}", node_id.to_base58());
-        if let Some(expected) = testenv::var("BOSON_TEST_DIRECTOR_NODE_ID") {
+        if let Some(expected) = testenv::var("BOSON_TEST_SUPER_NODE_ID") {
             assert_eq!(node_id.to_base58(), expected);
         }
 
@@ -73,11 +60,10 @@ mod tests {
 
     #[tokio::test]
     async fn test_login_and_fetch_profile() -> Result<()> {
-        let url = get_director_url();
-        let configured_user_key = testenv::var("BOSON_TEST_DIRECTOR_USER_KEY");
+        let url = testenv::director_url();
 
-        let (user_key, registered) = match configured_user_key {
-            Some(value) => (value.parse::<KeyPair>()?, false),
+        let (user_key, registered) = match testenv::var("BOSON_TEST_USER_KEY") {
+            Some(_) => (testenv::ensure_test_user().await?, false),
             None => (KeyPair::random(), true),
         };
         let user_id = Id::from(user_key.public_key());
@@ -115,7 +101,7 @@ mod tests {
     #[ignore]
     #[tokio::test]
     async fn test_register_new_user() -> Result<()> {
-        let url = get_director_url();
+        let url = testenv::director_url();
         let user_key = KeyPair::random();
         let device_key = KeyPair::random();
         let user_name = format!("user_{:08x}", rand::random::<u32>());

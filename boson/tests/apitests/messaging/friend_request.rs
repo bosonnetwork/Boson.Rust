@@ -34,12 +34,10 @@ use boson::{
         OptionsBuilder,
     },
 };
-use crate::testenv;
 use super::setup::{self, ALICE_YAML, BOB_YAML};
 
 fn load_options(path: impl AsRef<std::path::Path>) -> Options {
-    testenv::init();
-    Options::load(path).unwrap()
+    setup::load_options(path).unwrap()
 }
 
 fn options_builder_from(options: &Options) -> OptionsBuilder {
@@ -281,45 +279,80 @@ async fn cleanup(
     stop_clients(sender, recipient).await;
 }
 
+async fn teardown_client_best_effort(client: &Client) {
+    if client.is_ready() {
+        if let Ok(conversations) = client.conversations().await {
+            for conversation in conversations {
+                let _ = client.remove_conversation(conversation.id()).await;
+            }
+        }
+        let _ = client.clear_friend_requests().await;
+        let _ = client.clear_contacts().await;
+    }
+    let _ = client.stop().await;
+}
+
+async fn with_clients<F>(sender: Client, recipient: Client, test: F)
+where
+    F: AsyncFnOnce(&Client, &Client),
+{
+    let sender_id = *sender.user_id();
+    let recipient_id = *recipient.user_id();
+    let outcome = setup::catch_unwind(async {
+        start_clients(&sender, &recipient).await;
+        reset_clients(&sender, &recipient).await;
+        test(&sender, &recipient).await;
+    })
+    .await;
+    match outcome {
+        Ok(()) => cleanup(&sender, &recipient, sender_id, recipient_id).await,
+        Err(payload) => {
+            tokio::join!(
+                teardown_client_best_effort(&sender),
+                teardown_client_best_effort(&recipient),
+            );
+            std::panic::resume_unwind(payload);
+        }
+    }
+}
+
 #[tokio::test]
 #[serial]
 async fn test_sent_request_before_acceptance() {
     let (sender, _sender_events) = create_client_with_friend_request_capture(BOB_YAML);
     let (recipient, mut recipient_events) =
         create_client_with_friend_request_capture(ALICE_YAML);
-    let sender_id = *sender.user_id();
-    let recipient_id = *recipient.user_id();
 
-    start_clients(&sender, &recipient).await;
-    reset_clients(&sender, &recipient).await;
+    with_clients(sender, recipient, async |sender, recipient| {
+        let sender_id = *sender.user_id();
+        let recipient_id = *recipient.user_id();
 
-    assert!(sender.friend_request(recipient_id, Some("hello")).await.is_ok());
+        assert!(sender.friend_request(recipient_id, Some("hello")).await.is_ok());
 
-    let outgoing = wait_for_any_friend_request(&sender, recipient_id, false)
+        let outgoing = wait_for_any_friend_request(sender, recipient_id, false).await;
+        assert_pending_request(&outgoing, recipient_id, sender_id, Some("hello"), true);
+        assert_eq!(sender.get_friend_requests().await.unwrap().len(), 1);
+
+        let incoming = wait_for_friend_request(
+            recipient,
+            sender_id,
+            outgoing.created(),
+            false,
+        )
         .await;
-    assert_pending_request(&outgoing, recipient_id, sender_id, Some("hello"), true);
-    assert_eq!(sender.get_friend_requests().await.unwrap().len(), 1);
+        assert_pending_request(&incoming, sender_id, sender_id, Some("hello"), false);
+        assert_eq!(recipient.get_friend_requests().await.unwrap().len(), 1);
 
-    let incoming = wait_for_friend_request(
-        &recipient,
-        sender_id,
-        outgoing.created(),
-        false,
-    )
-    .await;
-    assert_pending_request(&incoming, sender_id, sender_id, Some("hello"), false);
-    assert_eq!(recipient.get_friend_requests().await.unwrap().len(), 1);
-
-    match next_friend_request_event(&mut recipient_events).await {
-        FriendRequestEvent::Request { user_id, hello } => {
-            assert_eq!(user_id, sender_id);
-            assert_eq!(hello.as_deref(), Some("hello"));
+        match next_friend_request_event(&mut recipient_events).await {
+            FriendRequestEvent::Request { user_id, hello } => {
+                assert_eq!(user_id, sender_id);
+                assert_eq!(hello.as_deref(), Some("hello"));
+            }
+            event => panic!("Expected an incoming request listener event, got {event:?}"),
         }
-        event => panic!("Expected an incoming request listener event, got {event:?}"),
-    }
-    assert_no_friend_request_event(&mut recipient_events, Duration::from_millis(250)).await;
-
-    cleanup(&sender, &recipient, sender_id, recipient_id).await;
+        assert_no_friend_request_event(&mut recipient_events, Duration::from_millis(250)).await;
+    })
+    .await;
 }
 
 #[tokio::test]
@@ -328,53 +361,51 @@ async fn test_sent_request_after_acceptance() {
     let (sender, mut sender_events) = create_client_with_friend_request_capture(BOB_YAML);
     let (recipient, mut recipient_events) =
         create_client_with_friend_request_capture(ALICE_YAML);
-    let sender_id = *sender.user_id();
-    let recipient_id = *recipient.user_id();
 
-    start_clients(&sender, &recipient).await;
-    reset_clients(&sender, &recipient).await;
+    with_clients(sender, recipient, async |sender, recipient| {
+        let sender_id = *sender.user_id();
+        let recipient_id = *recipient.user_id();
 
-    assert!(sender.friend_request(recipient_id, Some("hello")).await.is_ok());
+        assert!(sender.friend_request(recipient_id, Some("hello")).await.is_ok());
 
-    let outgoing = wait_for_any_friend_request(&sender, recipient_id, false)
+        let outgoing = wait_for_any_friend_request(sender, recipient_id, false).await;
+        let incoming = wait_for_friend_request(
+            recipient,
+            sender_id,
+            outgoing.created(),
+            false,
+        )
         .await;
-    let incoming = wait_for_friend_request(
-        &recipient,
-        sender_id,
-        outgoing.created(),
-        false,
-    )
-    .await;
-    assert_pending_request(&incoming, sender_id, sender_id, Some("hello"), false);
+        assert_pending_request(&incoming, sender_id, sender_id, Some("hello"), false);
 
-    assert!(recipient.accept_friend_request(sender_id).await.is_ok());
+        assert!(recipient.accept_friend_request(sender_id).await.is_ok());
 
-    let accepted = wait_for_friend_request(
-        &sender,
-        recipient_id,
-        outgoing.created(),
-        true,
-    )
-    .await;
-    assert_accepted_request(&accepted);
-    assert_eq!(accepted.user_id(), &recipient_id);
-    assert_eq!(accepted.initiator_id(), &sender_id);
+        let accepted = wait_for_friend_request(
+            sender,
+            recipient_id,
+            outgoing.created(),
+            true,
+        )
+        .await;
+        assert_accepted_request(&accepted);
+        assert_eq!(accepted.user_id(), &recipient_id);
+        assert_eq!(accepted.initiator_id(), &sender_id);
 
-    match next_friend_request_event(&mut sender_events).await {
-        FriendRequestEvent::Accepted { user_id } => assert_eq!(user_id, recipient_id),
-        event => panic!("Expected an accepted listener event, got {event:?}"),
-    }
-
-    match next_friend_request_event(&mut recipient_events).await {
-        FriendRequestEvent::Request { user_id, hello } => {
-            assert_eq!(user_id, sender_id);
-            assert_eq!(hello.as_deref(), Some("hello"));
+        match next_friend_request_event(&mut sender_events).await {
+            FriendRequestEvent::Accepted { user_id } => assert_eq!(user_id, recipient_id),
+            event => panic!("Expected an accepted listener event, got {event:?}"),
         }
-        event => panic!("Expected an incoming request listener event, got {event:?}"),
-    }
-    assert_no_friend_request_event(&mut recipient_events, Duration::from_millis(250)).await;
 
-    cleanup(&sender, &recipient, sender_id, recipient_id).await;
+        match next_friend_request_event(&mut recipient_events).await {
+            FriendRequestEvent::Request { user_id, hello } => {
+                assert_eq!(user_id, sender_id);
+                assert_eq!(hello.as_deref(), Some("hello"));
+            }
+            event => panic!("Expected an incoming request listener event, got {event:?}"),
+        }
+        assert_no_friend_request_event(&mut recipient_events, Duration::from_millis(250)).await;
+    })
+    .await;
 }
 
 #[tokio::test]
@@ -383,42 +414,40 @@ async fn test_received_request_before_acceptance() {
     let (sender, _sender_events) = create_client_with_friend_request_capture(BOB_YAML);
     let (recipient, mut recipient_events) =
         create_client_with_friend_request_capture(ALICE_YAML);
-    let sender_id = *sender.user_id();
-    let recipient_id = *recipient.user_id();
 
-    start_clients(&sender, &recipient).await;
-    reset_clients(&sender, &recipient).await;
+    with_clients(sender, recipient, async |sender, recipient| {
+        let sender_id = *sender.user_id();
+        let recipient_id = *recipient.user_id();
 
-    // Nothing exists to accept yet.
-    assert!(recipient.accept_friend_request(sender_id).await.is_err());
-    assert!(sender.friend_request(recipient_id, Some("hello")).await.is_ok());
+        // Nothing exists to accept yet.
+        assert!(recipient.accept_friend_request(sender_id).await.is_err());
+        assert!(sender.friend_request(recipient_id, Some("hello")).await.is_ok());
 
-    let outgoing = wait_for_any_friend_request(&sender, recipient_id, false)
+        let outgoing = wait_for_any_friend_request(sender, recipient_id, false).await;
+        let incoming = wait_for_friend_request(
+            recipient,
+            sender_id,
+            outgoing.created(),
+            false,
+        )
         .await;
-    let incoming = wait_for_friend_request(
-        &recipient,
-        sender_id,
-        outgoing.created(),
-        false,
-    )
-    .await;
-    assert_pending_request(&incoming, sender_id, sender_id, Some("hello"), false);
+        assert_pending_request(&incoming, sender_id, sender_id, Some("hello"), false);
 
-    // Only the recipient may accept the pending request.
-    assert!(sender.accept_friend_request(recipient_id).await.is_err());
-    assert!(!incoming.is_accepted());
-    assert!(incoming.accepted().is_none());
+        // Only the recipient may accept the pending request.
+        assert!(sender.accept_friend_request(recipient_id).await.is_err());
+        assert!(!incoming.is_accepted());
+        assert!(incoming.accepted().is_none());
 
-    match next_friend_request_event(&mut recipient_events).await {
-        FriendRequestEvent::Request { user_id, hello } => {
-            assert_eq!(user_id, sender_id);
-            assert_eq!(hello.as_deref(), Some("hello"));
+        match next_friend_request_event(&mut recipient_events).await {
+            FriendRequestEvent::Request { user_id, hello } => {
+                assert_eq!(user_id, sender_id);
+                assert_eq!(hello.as_deref(), Some("hello"));
+            }
+            event => panic!("Expected an incoming request listener event, got {event:?}"),
         }
-        event => panic!("Expected an incoming request listener event, got {event:?}"),
-    }
-    assert_no_friend_request_event(&mut recipient_events, Duration::from_millis(250)).await;
-
-    cleanup(&sender, &recipient, sender_id, recipient_id).await;
+        assert_no_friend_request_event(&mut recipient_events, Duration::from_millis(250)).await;
+    })
+    .await;
 }
 
 #[tokio::test]
@@ -427,64 +456,62 @@ async fn test_received_request_after_acceptance() {
     let (sender, mut sender_events) = create_client_with_friend_request_capture(BOB_YAML);
     let (recipient, mut recipient_events) =
         create_client_with_friend_request_capture(ALICE_YAML);
-    let sender_id = *sender.user_id();
-    let recipient_id = *recipient.user_id();
 
-    start_clients(&sender, &recipient).await;
-    reset_clients(&sender, &recipient).await;
+    with_clients(sender, recipient, async |sender, recipient| {
+        let sender_id = *sender.user_id();
+        let recipient_id = *recipient.user_id();
 
-    assert!(sender.friend_request(recipient_id, Some("hello")).await.is_ok());
+        assert!(sender.friend_request(recipient_id, Some("hello")).await.is_ok());
 
-    let outgoing = wait_for_any_friend_request(&sender, recipient_id, false)
+        let outgoing = wait_for_any_friend_request(sender, recipient_id, false).await;
+        let _incoming = wait_for_friend_request(
+            recipient,
+            sender_id,
+            outgoing.created(),
+            false,
+        )
         .await;
-    let _incoming = wait_for_friend_request(
-        &recipient,
-        sender_id,
-        outgoing.created(),
-        false,
-    )
-    .await;
 
-    match next_friend_request_event(&mut recipient_events).await {
-        FriendRequestEvent::Request { user_id, hello } => {
-            assert_eq!(user_id, sender_id);
-            assert_eq!(hello.as_deref(), Some("hello"));
+        match next_friend_request_event(&mut recipient_events).await {
+            FriendRequestEvent::Request { user_id, hello } => {
+                assert_eq!(user_id, sender_id);
+                assert_eq!(hello.as_deref(), Some("hello"));
+            }
+            event => panic!("Expected an incoming request listener event, got {event:?}"),
         }
-        event => panic!("Expected an incoming request listener event, got {event:?}"),
-    }
 
-    assert!(recipient.accept_friend_request(sender_id).await.is_ok());
+        assert!(recipient.accept_friend_request(sender_id).await.is_ok());
 
-    let local = wait_for_friend_request(&recipient, sender_id, outgoing.created(), true).await;
-    assert_accepted_request(&local);
-    assert_eq!(local.user_id(), &sender_id);
-    assert_eq!(local.initiator_id(), &sender_id);
+        let local = wait_for_friend_request(recipient, sender_id, outgoing.created(), true).await;
+        assert_accepted_request(&local);
+        assert_eq!(local.user_id(), &sender_id);
+        assert_eq!(local.initiator_id(), &sender_id);
 
-    let accepted = wait_for_friend_request(
-        &sender,
-        recipient_id,
-        outgoing.created(),
-        true,
-    )
+        let accepted = wait_for_friend_request(
+            sender,
+            recipient_id,
+            outgoing.created(),
+            true,
+        )
+        .await;
+        assert_accepted_request(&accepted);
+
+        let accepted_at = accepted.accepted().unwrap();
+        let local_accepted_at = local.accepted().unwrap();
+        let diff = accepted_at
+            .duration_since(local_accepted_at)
+            .or_else(|_| local_accepted_at.duration_since(accepted_at))
+            .unwrap();
+        assert!(diff <= Duration::from_secs(1));
+
+        match next_friend_request_event(&mut sender_events).await {
+            FriendRequestEvent::Accepted { user_id } => assert_eq!(user_id, recipient_id),
+            event => panic!("Expected an accepted listener event, got {event:?}"),
+        }
+        assert_no_friend_request_event(&mut recipient_events, Duration::from_millis(250)).await;
+
+        wait_for_friend_contact(sender, &recipient_id).await;
+        wait_for_friend_contact(recipient, &sender_id).await;
+    })
     .await;
-    assert_accepted_request(&accepted);
-
-    let accepted_at = accepted.accepted().unwrap();
-    let local_accepted_at = local.accepted().unwrap();
-    let diff = accepted_at
-        .duration_since(local_accepted_at)
-        .or_else(|_| local_accepted_at.duration_since(accepted_at))
-        .unwrap();
-    assert!(diff <= Duration::from_secs(1));
-
-    match next_friend_request_event(&mut sender_events).await {
-        FriendRequestEvent::Accepted { user_id } => assert_eq!(user_id, recipient_id),
-        event => panic!("Expected an accepted listener event, got {event:?}"),
-    }
-    assert_no_friend_request_event(&mut recipient_events, Duration::from_millis(250)).await;
-
-    wait_for_friend_contact(&sender, &recipient_id).await;
-    wait_for_friend_contact(&recipient, &sender_id).await;
-
-    cleanup(&sender, &recipient, sender_id, recipient_id).await;
 }
