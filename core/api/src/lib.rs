@@ -20,6 +20,7 @@
 
 #![allow(missing_docs)]
 
+pub mod announce_result;
 pub mod api_error;
 pub mod connection_status;
 pub mod connection_status_listener;
@@ -41,12 +42,16 @@ pub mod version;
 pub use boson_crypto::{cryptobox, hash, key_derivation, random, signature};
 
 pub use crate::{
+    announce_result::{
+        AnnounceCause, AnnounceOutcome, AnnounceResult, AnnounceStatus, AnnounceTarget,
+    },
     api_error::{ApiError, ApiResult},
     connection_status::ConnectionStatus,
     connection_status_listener::{ConnectionStatusListener, ListenerRegistration},
-    cryptobox::CryptoBox,
+    crypto_context::CryptoContext,
     crypto_identity::CryptoIdentity,
-    id::{Id, DID_PREFIX},
+    cryptobox::CryptoBox,
+    id::{DID_PREFIX, Id},
     identity::Identity,
     lookup_option::LookupOption,
     network::Network,
@@ -57,17 +62,15 @@ pub use crate::{
     signature::Signature,
     subscription::{Subscription, SubscriptionListener},
     value::{EncryptedBuilder, ImmutableBuilder, SignedBuilder, Value},
-    crypto_context::CryptoContext,
 };
-
 
 #[doc(hidden)]
 pub mod utils {
     pub mod handler;
     pub mod promise;
+    pub mod serde;
     pub mod timer_client;
     pub mod timer_manager;
-    pub mod serde;
 
     pub use serde::*;
 }
@@ -75,30 +78,15 @@ pub mod utils {
 #[allow(unused_imports)]
 #[doc(hidden)]
 pub use crate::utils::{
-    handler::{
-        LocalHandler as EasyHandler,
-        FactoryHandler,
-        BoxHandler,
-        LocalBoxHandler
-    },
+    handler::{BoxHandler, FactoryHandler, LocalBoxHandler, LocalHandler as EasyHandler},
     promise::{Promise, PromiseFuture},
-    timer_client::{
-        BoxTimerClient,
-        BoxTimerCmd,
-        LocalBoxTimerClient,
-        LocalBoxTimerCmd
-    },
-    timer_manager::{
-        BoxTimerManager,
-        LocalBoxTimerManager
-    },
+    timer_client::{BoxTimerClient, BoxTimerCmd, LocalBoxTimerClient, LocalBoxTimerCmd},
+    timer_manager::{BoxTimerManager, LocalBoxTimerManager},
 };
 
 #[macro_export]
 macro_rules! locked {
-    ($mutex:expr) => {{
-        $mutex.lock().unwrap()
-    }};
+    ($mutex:expr) => {{ $mutex.lock().unwrap() }};
 }
 
 #[macro_export]
@@ -147,16 +135,12 @@ macro_rules! from_secs {
 
 #[macro_export]
 macro_rules! unwrap {
-    ($val:expr) => {{
-        $val.as_ref().unwrap()
-    }};
+    ($val:expr) => {{ $val.as_ref().unwrap() }};
 }
 
 #[macro_export]
 macro_rules! unwrap_mut {
-    ($val:expr) => {{
-        $val.as_mut().unwrap()
-    }};
+    ($val:expr) => {{ $val.as_mut().unwrap() }};
 }
 
 use std::net::IpAddr;
