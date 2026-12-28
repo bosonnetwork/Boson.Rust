@@ -256,10 +256,10 @@ dependencies = [
  "boson-dht",
  "boson-director-client",
  "boson-higgs",
- "boson-http",
  "boson-identifier",
  "boson-ion-store-client",
  "boson-messaging-client",
+ "boson-tls",
  "hex",
  "log",
  "rand 0.10.3",
@@ -338,7 +338,7 @@ dependencies = [
  "base64 0.22.1",
  "boring",
  "boson-api",
- "boson-http",
+ "boson-tls",
  "bs58",
  "bytes",
  "ciborium",
@@ -405,7 +405,7 @@ dependencies = [
  "base64 0.22.1",
  "boson-api",
  "boson-crypto",
- "boson-http",
+ "boson-tls",
  "bs58",
  "reqwest",
  "serde",
@@ -422,7 +422,7 @@ version = "0.1.0"
 dependencies = [
  "base64 0.22.1",
  "boson-api",
- "boson-http",
+ "boson-tls",
  "httpdate",
  "rand 0.10.3",
  "reqwest",
@@ -433,19 +433,6 @@ dependencies = [
  "tokio",
  "tracing",
  "url",
-]
-
-[[package]]
-name = "boson-http"
-version = "0.1.0"
-dependencies = [
- "base64 0.22.1",
- "boson-api",
- "bs58",
- "rcgen",
- "rustls",
- "rustls-platform-verifier",
- "x509-parser",
 ]
 
 [[package]]
@@ -470,7 +457,7 @@ dependencies = [
  "base64 0.22.1",
  "boson-api",
  "boson-crypto",
- "boson-http",
+ "boson-tls",
  "reqwest",
  "serde",
  "serde_cbor",
@@ -488,7 +475,7 @@ dependencies = [
  "boson",
  "boson-api",
  "boson-crypto",
- "boson-http",
+ "boson-tls",
  "bs58",
  "clap",
  "diesel",
@@ -522,6 +509,19 @@ dependencies = [
  "serde",
  "serde_cbor",
  "tokio",
+]
+
+[[package]]
+name = "boson-tls"
+version = "0.1.0"
+dependencies = [
+ "base64 0.22.1",
+ "boson-api",
+ "bs58",
+ "rcgen",
+ "rustls",
+ "rustls-platform-verifier",
+ "x509-parser",
 ]
 
 [[package]]

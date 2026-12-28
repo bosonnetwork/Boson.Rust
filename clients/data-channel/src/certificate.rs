@@ -40,7 +40,7 @@ use boring::x509::extension::{
 };
 use boring::x509::{X509, X509Builder, X509Extension, X509NameBuilder};
 use boson_api::{Id, signature};
-use boson_http::tls::{
+use boson_tls::{
     CERT_BINDING_LABEL, IdentityBinding, cert_binding_message, parse_identity_binding,
 };
 use rand::Rng;

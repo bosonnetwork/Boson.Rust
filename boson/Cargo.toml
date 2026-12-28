@@ -15,22 +15,22 @@ categories.workspace = true
 
 [features]
 default = []
-full = ["identifier", "http", "dht", "higgs", "director", "ion-store", "active-proxy", "messaging"]
+full = ["identifier", "tls", "dht", "higgs", "director", "ion-store", "active-proxy", "messaging"]
 identifier = ["dep:boson-identifier"]
-http = ["dep:boson-http"]
+tls = ["dep:boson-tls"]
 dht = ["dep:boson-dht"]
-higgs = ["dep:boson-higgs", "http"]
-director = ["dep:boson-director-client", "http"]
-ion-store = ["dep:boson-ion-store-client", "http"]
+higgs = ["dep:boson-higgs", "tls"]
+director = ["dep:boson-director-client", "tls"]
+ion-store = ["dep:boson-ion-store-client", "tls"]
 active-proxy = ["dep:boson-active-proxy-client"]
-datachannel = ["dep:boson-datachannel", "http"]
-messaging = ["dep:boson-messaging-client", "http"]
+datachannel = ["dep:boson-datachannel", "tls"]
+messaging = ["dep:boson-messaging-client", "tls"]
 
 [dependencies]
 boson-crypto.workspace = true
 boson-api.workspace = true
 boson-identifier = { workspace = true, optional = true }
-boson-http = { workspace = true, optional = true }
+boson-tls = { workspace = true, optional = true }
 boson-dht = { workspace = true, optional = true }
 boson-higgs = { workspace = true, optional = true }
 boson-director-client = { workspace = true, optional = true }

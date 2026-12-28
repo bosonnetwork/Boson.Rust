@@ -21,8 +21,8 @@
 //! Boson network for Rust.
 //!
 //! Re-exports the Boson crates under short paths. The node implementations, the client
-//! libraries and the shared HTTPS transport are behind features; `full` enables all of them.
-//! The clients that talk HTTPS enable `http` themselves.
+//! libraries and shared TLS certificate verification are behind features. The `full` feature enables
+//! the standard client stack, and those clients enable the TLS feature when needed.
 
 pub use boson_api as api;
 pub use boson_crypto as crypto;
@@ -30,8 +30,8 @@ pub use boson_crypto as crypto;
 #[cfg(feature = "identifier")]
 pub use boson_identifier as identifier;
 
-#[cfg(feature = "http")]
-pub use boson_http as http;
+#[cfg(feature = "tls")]
+pub use boson_tls as tls;
 
 #[cfg(feature = "dht")]
 pub use boson_dht as dht;

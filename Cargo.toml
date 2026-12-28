@@ -31,7 +31,7 @@ boson-crypto = { path = "core/crypto", version = "0.1.0" }
 boson-api = { path = "core/api", version = "0.1.0" }
 boson-identifier = { path = "core/identifier", version = "0.1.0" }
 boson-dht = { path = "core/dht", version = "0.1.0" }
-boson-http = { path = "core/http", version = "0.1.0" }
+boson-tls = { path = "core/tls", version = "0.1.0" }
 boson-higgs = { path = "clients/higgs", version = "0.1.0" }
 boson-director-client = { path = "clients/director", version = "0.1.0" }
 boson-ion-store-client = { path = "clients/ion-store", version = "0.1.0" }

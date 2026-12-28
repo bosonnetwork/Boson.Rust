@@ -1,13 +1,13 @@
 [package]
-name = "boson-http"
-description = "HTTPS transport shared by the Boson client libraries"
+name = "boson-tls"
+description = "TLS certificate verification shared by the Boson client libraries"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 repository.workspace = true
 homepage.workspace = true
-documentation = "https://docs.rs/boson-http"
+documentation = "https://docs.rs/boson-tls"
 authors.workspace = true
 readme.workspace = true
 keywords.workspace = true

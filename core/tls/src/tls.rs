@@ -18,21 +18,6 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
-//! TLS trust for Boson clients, as the Java SDK's `HybridTrustManager`.
-//!
-//! A super node may serve a certificate signed by a public CA, or a self-signed one. A CA-signed
-//! chain is verified as usual, by the platform's verifier. A self-signed certificate is trusted only
-//! when it proves the expected Boson identity:
-//!
-//! - **Identity binding**: a browser-compatible certificate (typically ECDSA P-256) whose
-//!   `issuerAltName` carries `boson:certbind:1:<base58 public key>:<base64url signature>`, an Ed25519
-//!   signature by the expected identity over `boson:certbind:1` followed by the certificate's
-//!   SubjectPublicKeyInfo.
-//! - **Ed25519 certificate** (legacy, no binding): its Common Name must be the expected id in Base58
-//!   and its raw public key the expected key.
-//!
-//! [`client_config`] gives a ready `rustls::ClientConfig` for HTTP clients such as reqwest.
-
 use std::sync::Arc;
 
 use base64::{
@@ -119,7 +104,7 @@ fn boson_string_fields<'a>(text: &'a str, head: &str, count: usize) -> Option<Ve
 }
 
 /// A rustls certificate verifier that trusts CA-signed chains as the platform does, and a self-signed
-/// certificate only when it proves the expected Boson identity (see the module documentation).
+/// certificate only when it proves the expected Boson identity (see the crate documentation).
 #[derive(Debug)]
 pub struct HybridTrustManager {
     expected_cn: String,
@@ -283,17 +268,25 @@ impl ServerCertVerifier for HybridTrustManager {
     }
 }
 
-/// A TLS client configuration for an HTTP client talking to the super node `expected` (TLS 1.2 and
-/// 1.3, HTTP/2 and HTTP/1.1), trusting its certificate as [`HybridTrustManager`] does. For reqwest:
-/// `ClientBuilder::tls_backend_preconfigured(client_config(&node_id)?)`.
+/// A protocol-neutral TLS client configuration talking to the Boson peer or super node `expected`
+/// (TLS 1.2 and 1.3, no ALPN), trusting its certificate as [`HybridTrustManager`] does.
+///
+/// Use [`http_client_config`] for HTTP clients that should negotiate HTTP/2 or HTTP/1.1 via ALPN.
 pub fn client_config(expected: &Id) -> Result<ClientConfig, Error> {
     let provider = Arc::new(aws_lc_rs::default_provider());
     let verifier = HybridTrustManager::new(expected, provider.clone())?;
-    let mut config = ClientConfig::builder_with_provider(provider)
+    Ok(ClientConfig::builder_with_provider(provider)
         .with_safe_default_protocol_versions()?
         .dangerous()
         .with_custom_certificate_verifier(Arc::new(verifier))
-        .with_no_client_auth();
+        .with_no_client_auth())
+}
+
+/// A TLS client configuration for an HTTP client talking to the super node `expected` (TLS 1.2 and
+/// 1.3, ALPN `h2` and `http/1.1`), trusting its certificate as [`HybridTrustManager`] does. For
+/// reqwest: `ClientBuilder::tls_backend_preconfigured(http_client_config(&node_id)?)`.
+pub fn http_client_config(expected: &Id) -> Result<ClientConfig, Error> {
+    let mut config = client_config(expected)?;
     config.alpn_protocols = vec![b"h2".to_vec(), b"http/1.1".to_vec()];
     Ok(config)
 }

@@ -95,7 +95,7 @@ impl IonStore {
 
         let mut builder = reqwest::Client::builder().redirect(Policy::none());
         if service_url.scheme() == "https" {
-            let tls = boson_http::tls::client_config(&service_peer_id)
+            let tls = boson_tls::http_client_config(&service_peer_id)
                 .map_err(|error| Error::network(format!("TLS setup failed: {error}")))?;
             builder = builder.tls_backend_preconfigured(tls);
         }

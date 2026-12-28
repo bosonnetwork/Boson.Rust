@@ -90,7 +90,7 @@ impl AdminClient {
         if options.is_insecure() {
             builder = builder.danger_accept_invalid_certs(true);
         } else if let Some(node_id) = options.node_id() {
-            let tls = boson_http::tls::client_config(node_id)
+            let tls = boson_tls::http_client_config(node_id)
                 .map_err(|error| Error::network(format!("TLS setup failed: {error}")))?;
             builder = builder.tls_backend_preconfigured(tls);
         }

@@ -31,7 +31,7 @@ use boring::nid::Nid;
 use boring::pkey::PKey;
 use boring::x509::{X509Builder, X509Extension, X509NameBuilder};
 use boson_api::{CryptoIdentity, EncryptedBuilder, Id, Identity, Value, signature};
-use boson_http::tls::{CERT_BINDING_LABEL, HybridTrustManager, cert_binding_message};
+use boson_tls::{CERT_BINDING_LABEL, HybridTrustManager, cert_binding_message};
 use ciborium::Value as CborValue;
 use rice_proto::agent::{Agent, AgentPoll};
 use rice_proto::stream::Credentials;
@@ -177,7 +177,7 @@ fn format_legacy_binding(identity: &signature::KeyPair, spki: &[u8]) -> String {
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn boring_quiche_aws_lc_and_rice_proto_coexist_and_run_send() {
     let peer_id = Id::random();
-    let rustls_cfg = boson_http::tls::client_config(&peer_id).unwrap();
+    let rustls_cfg = boson_tls::http_client_config(&peer_id).unwrap();
     assert_eq!(rustls_cfg.alpn_protocols.len(), 2);
 
     let ice_task = tokio::spawn(async move {
@@ -501,7 +501,7 @@ fn generates_compact_cert_round_trips_pem_and_verifies_hybrid_trust() {
     let mismatch = ChannelCertificate::from_pem(cert.cert_pem(), other.private_key_pem());
     assert_eq!(mismatch.unwrap_err().code(), ErrorCode::AuthFailed);
 
-    // Cert with Ed25519 identity binding verifies under both ChannelCertificate and boson-http HybridTrustManager.
+    // Cert with Ed25519 identity binding verifies under both ChannelCertificate and boson-tls HybridTrustManager.
     let identity = signature::KeyPair::random();
     let peer_id = Id::from(identity.public_key());
     let bound = ChannelCertificate::generate_with_identity(identity.private_key()).unwrap();
