@@ -18,7 +18,7 @@ implementation.
   `SignalingChannel`.
 - **TURN Credentials:** `BosonIceServerProvider` fetches ephemeral credentials from a Boson
   super node's `GET /v1/credentials` endpoint using self-issued CWT bearer tokens, HTTPS
-  peer-ID pinning (`boson-http`), and automatic HTTP 401 clock-skew retry.
+  peer-ID pinning (`boson-tls`), and automatic HTTP 401 clock-skew retry.
 - **Concurrency Model:** Single-owner `Send` Tokio actor tasks on the caller's existing Tokio
   runtime (zero private OS threads, zero `unsafe` code). `DataStream`, `RecvStream`, and
   `SendStream` implement `tokio::io::AsyncRead` / `AsyncWrite` with bounded flow-control rings.

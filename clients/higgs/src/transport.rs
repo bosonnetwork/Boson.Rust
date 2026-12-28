@@ -62,7 +62,7 @@ impl Transport {
             .redirect(reqwest::redirect::Policy::none())
             .connect_timeout(CONNECT_TIMEOUT);
         if base.scheme() == "https" {
-            let tls = boson_http::tls::client_config(&peer_id)
+            let tls = boson_tls::http_client_config(&peer_id)
                 .map_err(|error| HiggsError::Tls(Arc::new(error)))?;
             builder = builder.tls_backend_preconfigured(tls);
         }

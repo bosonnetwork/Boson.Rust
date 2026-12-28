@@ -16,7 +16,7 @@ categories.workspace = true
 [dependencies]
 boson-crypto.workspace = true
 boson-api.workspace = true
-boson-http.workspace = true
+boson-tls.workspace = true
 diesel.workspace = true
 base64.workspace = true
 bs58.workspace = true

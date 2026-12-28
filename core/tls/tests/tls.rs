@@ -27,7 +27,7 @@ use std::sync::{
 
 use base64::{Engine as _, engine::general_purpose::URL_SAFE_NO_PAD};
 use boson_api::{Id, signature::KeyPair as IdentityKey};
-use boson_http::tls::{self, HybridTrustManager, IdentityBinding};
+use boson_tls::{self as tls, HybridTrustManager, IdentityBinding};
 use rcgen::{CertificateParams, CustomExtension, DistinguishedName, DnType, KeyPair, PKCS_ECDSA_P256_SHA256, PublicKeyData};
 use rustls::{
     CertificateError, DigitallySignedStruct, Error, SignatureScheme,
@@ -260,4 +260,76 @@ fn binding_uris_parse_as_in_the_java_sdk() {
     assert!(tls::parse_identity_binding("boson:certbind:1:2g").is_err());
     assert!(tls::parse_identity_binding("boson:certbind:1:2g?:AQID").is_err());
     assert!(tls::parse_identity_binding("boson:certbind:01:2g:AQID").is_err());
+}
+
+fn self_signed_ecdsa_pair(identity: &IdentityKey) -> (CertificateDer<'static>, rustls::pki_types::PrivateKeyDer<'static>) {
+    let key = KeyPair::generate_for(&PKCS_ECDSA_P256_SHA256).unwrap();
+    let uris = vec![current_binding(identity, &key.subject_public_key_info())];
+    let mut params = CertificateParams::new(vec!["node.example".to_string()]).unwrap();
+    params.not_before = rcgen::date_time_ymd(2020, 1, 1);
+    params.not_after = rcgen::date_time_ymd(2100, 1, 1);
+    params.custom_extensions.push(CustomExtension::from_oid_content(&[2, 5, 29, 18], issuer_alt_names(&uris)));
+    let cert = params.self_signed(&key).unwrap().der().clone();
+    let key_der = rustls::pki_types::PrivateKeyDer::Pkcs8(key.serialize_der().into());
+    (cert, key_der)
+}
+
+fn handshake_in_memory(
+    client_config: Arc<rustls::ClientConfig>,
+    server_cert: CertificateDer<'static>,
+    server_key: rustls::pki_types::PrivateKeyDer<'static>,
+) -> Result<(), Error> {
+    let provider = Arc::new(aws_lc_rs::default_provider());
+    let server_config = Arc::new(
+        rustls::ServerConfig::builder_with_provider(provider)
+            .with_safe_default_protocol_versions()?
+            .with_no_client_auth()
+            .with_single_cert(vec![server_cert], server_key)?,
+    );
+
+    let mut client = rustls::ClientConnection::new(client_config, ServerName::try_from("node.example").unwrap())?;
+    let mut server = rustls::ServerConnection::new(server_config)?;
+    let mut buf = Vec::new();
+
+    while client.is_handshaking() || server.is_handshaking() {
+        buf.clear();
+        if client.wants_write() {
+            client.write_tls(&mut buf).unwrap();
+            let mut slice = buf.as_slice();
+            server.read_tls(&mut slice).unwrap();
+            server.process_new_packets()?;
+        }
+        buf.clear();
+        if server.wants_write() {
+            server.write_tls(&mut buf).unwrap();
+            let mut slice = buf.as_slice();
+            client.read_tls(&mut slice).unwrap();
+            client.process_new_packets()?;
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn client_config_has_no_alpn_and_http_client_config_sets_http_alpn() {
+    let id = Id::random();
+    let generic = tls::client_config(&id).unwrap();
+    assert!(generic.alpn_protocols.is_empty());
+
+    let http = tls::http_client_config(&id).unwrap();
+    assert_eq!(http.alpn_protocols, vec![b"h2".to_vec(), b"http/1.1".to_vec()]);
+}
+
+#[test]
+fn client_config_handshakes_with_bound_self_signed_cert_and_rejects_wrong_peer() {
+    let identity = IdentityKey::random();
+    let expected_id = id_of(&identity);
+    let (cert, key) = self_signed_ecdsa_pair(&identity);
+
+    let ok_cfg = Arc::new(tls::client_config(&expected_id).unwrap());
+    handshake_in_memory(ok_cfg, cert.clone(), key.clone_key()).unwrap();
+
+    let wrong_cfg = Arc::new(tls::client_config(&Id::random()).unwrap());
+    let err = handshake_in_memory(wrong_cfg, cert, key).unwrap_err();
+    assert!(matches!(err, Error::InvalidCertificate(_)), "unexpected error: {err:?}");
 }

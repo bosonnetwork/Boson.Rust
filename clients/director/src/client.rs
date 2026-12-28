@@ -84,7 +84,7 @@ impl Client {
         } else if let Some(node_id) = options.node_id() {
             // CA-signed certificates are validated as usual either way; with the node id known, a
             // self-signed certificate proving that identity is accepted too.
-            let tls = boson_http::tls::client_config(node_id)
+            let tls = boson_tls::http_client_config(node_id)
                 .map_err(|e| Error::network(format!("TLS setup failed: {e}")))?;
             b = b.tls_backend_preconfigured(tls);
         }

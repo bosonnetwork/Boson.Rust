@@ -58,7 +58,7 @@ const COSE_SIGN1_TAG: u64 = 18;
 /// Authentication uses short-lived CWT bearer tokens self-issued by `device_identity`
 /// on behalf of `user_id` for audience `turn_service_peer_id`, automatically retrying
 /// once on HTTP 401 clock skew using the response `Date` header. HTTPS connections pin
-/// self-signed certificates to `turn_service_peer_id` via `boson_http::tls::client_config`.
+/// self-signed certificates to `turn_service_peer_id` via `boson_tls::http_client_config`.
 /// Credentials are fetched fresh on every call and never cached across sessions.
 pub struct BosonIceServerProvider {
     client: Client,
@@ -370,7 +370,7 @@ impl BosonIceServerProviderBuilder {
 
         if scheme == "https" {
             let tls_config =
-                boson_http::tls::client_config(&turn_service_peer_id).map_err(|e| {
+                boson_tls::http_client_config(&turn_service_peer_id).map_err(|e| {
                     ChannelError::with_source(
                         ErrorCode::TurnError,
                         "Failed to configure Boson hybrid TLS for TURN provider",

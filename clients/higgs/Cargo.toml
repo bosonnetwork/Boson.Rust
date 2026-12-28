@@ -15,7 +15,7 @@ categories.workspace = true
 
 [dependencies]
 boson-api.workspace = true
-boson-http.workspace = true
+boson-tls.workspace = true
 base64.workspace = true
 httpdate.workspace = true
 rand.workspace = true

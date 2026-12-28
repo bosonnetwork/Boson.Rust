@@ -43,19 +43,14 @@ use rumqttc::{
     SubscribeFilter,
     TlsConfiguration,
     Transport,
-    tokio_rustls::rustls::ClientConfig
 };
 
-use boson_api::Identity;
-use crate::{Error, Result};
+use boson_api::{Id, Identity};
+use crate::{Error, Result, options::SCHEME_MQTTS};
 use crate::internal::{
     topic::Topic,
     engine::ClientEngine
 };
-
-#[path = "tls_verifier.rs"]
-mod tls_verifier;
-use tls_verifier::CertVerifier;
 
 pub(crate) type Client = AsyncClient;
 pub(crate) type ClientHandle = RefCell<Option<AsyncClient>>;
@@ -63,6 +58,18 @@ pub(crate) type ClientHandle = RefCell<Option<AsyncClient>>;
 pub(super) const MAX_MESSAGE_SIZE: usize = 256 * 1024;
 pub(super) const MAX_INCOMING_PACKET_SIZE: usize = 16 * 1024 * 1024;
 
+
+fn uses_tls(endpoint: &url::Url) -> bool {
+    endpoint.scheme() == SCHEME_MQTTS
+}
+
+fn mqtt_tls_config(
+    peer_id: &Id,
+) -> Result<Arc<rumqttc::tokio_rustls::rustls::ClientConfig>> {
+    let client_config = boson_tls::client_config(peer_id)
+        .map_err(|error| Error::invalid_state(format!("MQTT TLS setup failed: {error}")))?;
+    Ok(Arc::new(client_config))
+}
 
 // ---------------------------------------------------------------------------
 // Transport state
@@ -125,17 +132,9 @@ impl ClientEngine {
         opts.set_clean_session(false);
         opts.set_max_packet_size(MAX_INCOMING_PACKET_SIZE, MAX_MESSAGE_SIZE);
 
-        let using_tls = endpoint.scheme() == "mqtts" ||
-                        endpoint.scheme() == "ssl" ||
-                        port == 9083;
+        let using_tls = uses_tls(&endpoint);
         if using_tls {
-            let verifier = CertVerifier::new(Some(*options.peer_id()));
-            let client_config = ClientConfig::builder()
-                .dangerous()
-                .with_custom_certificate_verifier(Arc::new(verifier))
-                .with_no_client_auth();
-
-            let tls_config = TlsConfiguration::Rustls(Arc::new(client_config));
+            let tls_config = TlsConfiguration::Rustls(mqtt_tls_config(options.peer_id())?);
             opts.set_transport(Transport::tls_with_config(tls_config));
         }
 
@@ -365,5 +364,27 @@ impl ClientEngine {
         debug!("Waiting 2s before reconnecting...");
         self.reconnect_at
             .set(Some(Instant::now() + Duration::from_secs(2)));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn uses_tls_depends_only_on_mqtts_scheme() {
+        assert!(uses_tls(&url::Url::parse("mqtts://example.test:9083").unwrap()));
+        assert!(uses_tls(&url::Url::parse("mqtts://example.test:8883").unwrap()));
+        assert!(!uses_tls(&url::Url::parse("mqtt://example.test:9083").unwrap()));
+        assert!(!uses_tls(&url::Url::parse("mqtt://example.test:1883").unwrap()));
+    }
+
+    #[test]
+    fn mqtt_tls_config_has_no_alpn_and_builds_rumqttc_transport() {
+        let peer_id = Id::random();
+        let client_config = mqtt_tls_config(&peer_id).unwrap();
+        assert!(client_config.alpn_protocols.is_empty());
+
+        let _transport = Transport::tls_with_config(TlsConfiguration::Rustls(client_config));
     }
 }

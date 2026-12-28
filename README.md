@@ -24,7 +24,7 @@ At a high level, this project provides:
 | `core/api/` | `boson-api` | Id, Value, PeerInfo, NodeInfo, the `Node` trait, CWT |
 | `core/identifier/` | `boson-identifier` | DID documents, credentials, cards, vouches, registry |
 | `core/dht/` | `boson-dht` | Regular DHT node |
-| `core/http/` | `boson-http` | HTTPS transport shared by the clients |
+| `core/tls/` | `boson-tls` | TLS certificate verification shared by the clients |
 | `clients/higgs/` | `boson-higgs` | `Node` over a super node's web gateway |
 | `clients/director/` | `boson-director-client` | Director client |
 | `clients/ion-store/` | `boson-ion-store-client` | IonStore client |
@@ -39,6 +39,7 @@ At a high level, this project provides:
 
 Import the shared API with `use boson::{Identity, LookupOption, Node};`. The `dht` feature provides
 `boson::dht::KadNode` and the `higgs` feature provides `boson::higgs::HiggsNode`.
+The `tls` feature exposes the certificate verifier and client configuration through `boson::tls`.
 
 `boson-crypto` holds the libsodium-based primitives (signatures, crypto box, key derivation,
 random). `boson-api` re-exports them at their earlier paths.
