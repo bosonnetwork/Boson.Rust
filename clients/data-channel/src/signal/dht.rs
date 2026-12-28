@@ -1139,13 +1139,18 @@ impl Actor {
             let reply = pending.reply;
 
             tokio::spawn(async move {
-                let result = node.store_value(&value, -1, false).await.map_err(|e| {
-                    ChannelError::with_source(
+                let result = match node.store_value(&value, -1, false).await {
+                    Ok(announce) if announce.is_announced() => Ok(()),
+                    Ok(announce) => Err(ChannelError::signaling(format!(
+                        "DHT signaling value was not announced to any node (status={})",
+                        announce.status()
+                    ))),
+                    Err(e) => Err(ChannelError::with_source(
                         ErrorCode::SignalingError,
                         format!("DHT signaling value store failed: {e}"),
                         e,
-                    )
-                });
+                    )),
+                };
                 let _ = event_tx.send(ActorEvent::StoreFinished {
                     peer_id,
                     snapshot_type,

@@ -25,7 +25,7 @@ use std::fmt;
 use std::io;
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 use std::pin::Pin;
-use std::sync::atomic::{AtomicI64, Ordering};
+use std::sync::atomic::{AtomicI64, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::task::Poll;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
@@ -44,7 +44,9 @@ use stun_proto::agent::{StunError, Transmit};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpSocket, TcpStream, UdpSocket};
 use tokio::sync::{Mutex as AsyncMutex, mpsc, oneshot, watch};
+use tokio::task::JoinHandle;
 use tokio::time::{Instant, Sleep, sleep_until};
+use tokio_util::sync::CancellationToken;
 use tracing::{Level, debug, enabled, warn};
 
 use crate::certificate::ChannelCertificate;
@@ -70,6 +72,7 @@ const UDP_RECV_BUFFER_CAPACITY: usize = 2048;
 const UDP_MAX_MESSAGES_PER_READ: usize = 64;
 const UDP_MAX_SEND_BURST: usize = 64;
 const MAX_STREAM_WAKES_PER_BATCH: usize = 128;
+const MAX_INCOMING_STREAM_QUEUE_CAP: usize = 4096;
 const STREAM_WRITE_QUANTUM: usize = 32 * 1024;
 const MAX_LOGGED_REMOTE_CANDIDATES: usize = 64;
 const PACING_THRESHOLD: Duration = Duration::from_micros(50);
@@ -123,9 +126,11 @@ struct SharedMeta {
     state_rx: watch::Receiver<ChannelState>,
     ready_rx: watch::Receiver<Option<Result<()>>>,
     signaling_close_rx: watch::Receiver<Option<Result<()>>>,
-    cmd_tx: mpsc::UnboundedSender<ChannelCmd>,
-    incoming_streams: AsyncMutex<mpsc::UnboundedReceiver<DataStream>>,
-    incoming_datagrams: AsyncMutex<mpsc::UnboundedReceiver<Bytes>>,
+    wake_tx: mpsc::UnboundedSender<StreamWake>,
+    unaccepted_bidi_streams: AtomicUsize,
+    unaccepted_uni_streams: AtomicUsize,
+    incoming_streams: AsyncMutex<mpsc::Receiver<DataStream>>,
+    incoming_datagrams: AsyncMutex<mpsc::Receiver<Bytes>>,
 }
 
 /// End-to-end encrypted peer-to-peer QUIC-over-ICE data channel between two Boson peers.
@@ -137,6 +142,7 @@ struct SharedMeta {
 #[derive(Clone)]
 pub struct DataChannel {
     meta: Arc<SharedMeta>,
+    cmd_tx: mpsc::UnboundedSender<ChannelCmd>,
 }
 
 impl fmt::Debug for DataChannel {
@@ -185,8 +191,14 @@ impl DataChannel {
         let (sig_close_tx, sig_close_rx) = watch::channel(None);
         let (cmd_tx, cmd_rx) = mpsc::unbounded_channel();
         let (wake_tx, wake_rx) = mpsc::unbounded_channel();
-        let (streams_tx, streams_rx) = mpsc::unbounded_channel();
-        let (dgrams_tx, dgrams_rx) = mpsc::unbounded_channel();
+        let stream_queue_cap = params
+            .config
+            .max_bidi_streams()
+            .saturating_add(params.config.max_uni_streams())
+            .clamp(1, MAX_INCOMING_STREAM_QUEUE_CAP as u64) as usize;
+        let dgram_queue_cap = params.config.datagram_queue_capacity().max(1);
+        let (streams_tx, streams_rx) = mpsc::channel(stream_queue_cap);
+        let (dgrams_tx, dgrams_rx) = mpsc::channel(dgram_queue_cap);
 
         let initial_alpn = params
             .initial_offer
@@ -214,13 +226,21 @@ impl DataChannel {
             state_rx,
             ready_rx,
             signaling_close_rx: sig_close_rx,
-            cmd_tx,
+            wake_tx: wake_tx.clone(),
+            unaccepted_bidi_streams: AtomicUsize::new(0),
+            unaccepted_uni_streams: AtomicUsize::new(0),
             incoming_streams: AsyncMutex::new(streams_rx),
             incoming_datagrams: AsyncMutex::new(dgrams_rx),
         });
 
         let (sig_send_tx, sig_send_rx) = mpsc::unbounded_channel::<OutboundSignalJob>();
-        spawn_signaling_sender(params.signaling.clone(), params.remote_peer_id, sig_send_rx);
+        let (sig_err_tx, sig_err_rx) = mpsc::unbounded_channel::<(SignalType, ChannelError)>();
+        spawn_signaling_sender(
+            params.signaling.clone(),
+            params.remote_peer_id,
+            sig_send_rx,
+            sig_err_tx,
+        );
 
         let driver = ChannelDriver::new(
             meta.clone(),
@@ -235,9 +255,9 @@ impl DataChannel {
             dgrams_tx,
             sig_send_tx,
         );
-        tokio::spawn(driver.run(cmd_rx, wake_rx));
+        tokio::spawn(driver.run(cmd_rx, wake_rx, sig_err_rx));
 
-        Ok(Self { meta })
+        Ok(Self { meta, cmd_tx })
     }
 
     /// Returns the remote Boson peer ID.
@@ -347,8 +367,7 @@ impl DataChannel {
     /// Opens a new reliable bidirectional QUIC [`DataStream`].
     pub async fn open_stream(&self) -> Result<DataStream> {
         let (reply, rx) = oneshot::channel();
-        self.meta
-            .cmd_tx
+        self.cmd_tx
             .send(ChannelCmd::OpenBidiStream { reply })
             .map_err(|_| ChannelError::closed("DataChannel is closed"))?;
         rx.await
@@ -358,8 +377,7 @@ impl DataChannel {
     /// Opens a new reliable unidirectional write-only QUIC [`SendStream`].
     pub async fn open_uni_stream(&self) -> Result<SendStream> {
         let (reply, rx) = oneshot::channel();
-        self.meta
-            .cmd_tx
+        self.cmd_tx
             .send(ChannelCmd::OpenUniStream { reply })
             .map_err(|_| ChannelError::closed("DataChannel is closed"))?;
         rx.await
@@ -370,15 +388,26 @@ impl DataChannel {
     /// Returns `None` once the channel terminates.
     pub async fn accept_stream(&self) -> Option<DataStream> {
         let mut rx = self.meta.incoming_streams.lock().await;
-        rx.recv().await
+        let stream = rx.recv().await?;
+        stream.mark_accepted();
+        let counter = if stream.is_bidirectional() {
+            &self.meta.unaccepted_bidi_streams
+        } else {
+            &self.meta.unaccepted_uni_streams
+        };
+        counter.fetch_sub(1, Ordering::AcqRel);
+        let _ = self
+            .meta
+            .wake_tx
+            .send(StreamWake::StreamAccepted(stream.id()));
+        Some(stream)
     }
 
     /// Sends an unreliable low-latency QUIC DATAGRAM (RFC 9221).
     pub async fn send_datagram(&self, data: impl AsRef<[u8]>) -> Result<()> {
         let payload = Bytes::copy_from_slice(data.as_ref());
         let (reply, rx) = oneshot::channel();
-        self.meta
-            .cmd_tx
+        self.cmd_tx
             .send(ChannelCmd::SendDatagram { payload, reply })
             .map_err(|_| ChannelError::closed("DataChannel is closed"))?;
         rx.await
@@ -395,7 +424,7 @@ impl DataChannel {
     /// if the QUIC connection is not initialized or the channel has closed.
     pub async fn stats(&self) -> Option<ChannelStats> {
         let (reply, rx) = oneshot::channel();
-        self.meta.cmd_tx.send(ChannelCmd::Stats { reply }).ok()?;
+        self.cmd_tx.send(ChannelCmd::Stats { reply }).ok()?;
         rx.await.ok().flatten()
     }
 
@@ -404,7 +433,6 @@ impl DataChannel {
     pub async fn close(&self, app_error_code: u64, reason: impl Into<String>) -> Result<()> {
         let (reply, rx) = oneshot::channel();
         let send_ok = self
-            .meta
             .cmd_tx
             .send(ChannelCmd::Close {
                 app_error_code,
@@ -432,7 +460,7 @@ impl DataChannel {
         reason: impl Into<String>,
     ) -> Result<()> {
         let (reply, _rx) = oneshot::channel();
-        let _ = self.meta.cmd_tx.send(ChannelCmd::Close {
+        let _ = self.cmd_tx.send(ChannelCmd::Close {
             app_error_code,
             reason: reason.into(),
             reply,
@@ -442,13 +470,13 @@ impl DataChannel {
 
     /// Delivers an inbound signaling message for this channel's session.
     pub(crate) fn handle_signal(&self, message: SignalMessage) {
-        let _ = self.meta.cmd_tx.send(ChannelCmd::Signal(Box::new(message)));
+        let _ = self.cmd_tx.send(ChannelCmd::Signal(Box::new(message)));
     }
 
     /// Silently tears down this channel due to glare resolution, optionally retiring the
     /// local offer via signaling `CLOSE` when `retire_signal` is `true` (non-collapsible glare).
     pub(crate) fn yield_silently_for_glare(&self, retire_signal: bool) {
-        let _ = self.meta.cmd_tx.send(ChannelCmd::YieldForGlare {
+        let _ = self.cmd_tx.send(ChannelCmd::YieldForGlare {
             requeued: retire_signal,
         });
     }
@@ -506,22 +534,34 @@ fn spawn_signaling_sender(
     signaling: Arc<dyn SignalingChannel>,
     remote_peer_id: Id,
     mut rx: mpsc::UnboundedReceiver<OutboundSignalJob>,
+    sig_err_tx: mpsc::UnboundedSender<(SignalType, ChannelError)>,
 ) {
     tokio::spawn(async move {
         while let Some(job) = rx.recv().await {
+            let signal_type = job.message.signal_type();
             let res = signaling.send(remote_peer_id, job.message).await;
             if let Err(ref err) = res {
                 debug!(
                     peer = %remote_peer_id,
+                    signal_type = ?signal_type,
                     error_code = %err.code(),
                     "Signaling send failed"
                 );
+                if job.done.is_none() && signal_type != SignalType::Close {
+                    let _ = sig_err_tx.send((signal_type, err.clone()));
+                }
             }
             if let Some(done) = job.done {
                 let _ = done.send(res);
             }
         }
     });
+}
+
+struct TcpConnEntry {
+    writer: mpsc::UnboundedSender<Bytes>,
+    cancel: CancellationToken,
+    task: JoinHandle<()>,
 }
 
 enum TcpEvent {
@@ -572,12 +612,15 @@ struct ChannelDriver {
     ready_tx: watch::Sender<Option<Result<()>>>,
     sig_close_tx: watch::Sender<Option<Result<()>>>,
     wake_tx: mpsc::UnboundedSender<StreamWake>,
-    streams_tx: Option<mpsc::UnboundedSender<DataStream>>,
-    dgrams_tx: Option<mpsc::UnboundedSender<Bytes>>,
+    streams_tx: Option<mpsc::Sender<DataStream>>,
+    dgrams_tx: Option<mpsc::Sender<Bytes>>,
     sig_send_tx: mpsc::UnboundedSender<OutboundSignalJob>,
 
     tcp_event_tx: mpsc::UnboundedSender<TcpEvent>,
     tcp_event_rx: mpsc::UnboundedReceiver<TcpEvent>,
+    tcp_shutdown: CancellationToken,
+    pending_tcp_connects: Vec<JoinHandle<()>>,
+    aborted_tcp_tasks: Vec<JoinHandle<()>>,
 
     state: ChannelState,
     ice_agent: Option<Agent>,
@@ -618,7 +661,7 @@ struct ChannelDriver {
     udp_index_by_addr: HashMap<SocketAddr, usize>,
     cached_rx_udp_idx: usize,
     cached_tx_udp_idx: Option<(SocketAddr, usize)>,
-    tcp_writers: HashMap<(SocketAddr, SocketAddr), mpsc::UnboundedSender<Bytes>>,
+    tcp_conns: HashMap<(SocketAddr, SocketAddr), TcpConnEntry>,
 
     dgram_scratch: Vec<u8>,
     rx_quic_buf: Vec<u8>,
@@ -639,6 +682,7 @@ struct ChannelDriver {
     silent_yield: bool,
     ice_closing: bool,
     disposed: bool,
+    terminal_notified: bool,
     signaling_close_sent: bool,
     terminal_cause: Option<ChannelError>,
     close_waiters: Vec<oneshot::Sender<()>>,
@@ -655,8 +699,8 @@ impl ChannelDriver {
         ready_tx: watch::Sender<Option<Result<()>>>,
         sig_close_tx: watch::Sender<Option<Result<()>>>,
         wake_tx: mpsc::UnboundedSender<StreamWake>,
-        streams_tx: mpsc::UnboundedSender<DataStream>,
-        dgrams_tx: mpsc::UnboundedSender<Bytes>,
+        streams_tx: mpsc::Sender<DataStream>,
+        dgrams_tx: mpsc::Sender<Bytes>,
         sig_send_tx: mpsc::UnboundedSender<OutboundSignalJob>,
     ) -> Self {
         let (tcp_event_tx, tcp_event_rx) = mpsc::unbounded_channel();
@@ -692,6 +736,9 @@ impl ChannelDriver {
             sig_send_tx,
             tcp_event_tx,
             tcp_event_rx,
+            tcp_shutdown: CancellationToken::new(),
+            pending_tcp_connects: Vec::new(),
+            aborted_tcp_tasks: Vec::new(),
             state: ChannelState::New,
             ice_agent: None,
             ice_stream_id: 0,
@@ -727,7 +774,7 @@ impl ChannelDriver {
             udp_index_by_addr: HashMap::new(),
             cached_rx_udp_idx: 0,
             cached_tx_udp_idx: None,
-            tcp_writers: HashMap::new(),
+            tcp_conns: HashMap::new(),
             dgram_scratch: vec![0u8; UDP_RECV_BUFFER_CAPACITY],
             rx_quic_buf: vec![0u8; UDP_RECV_BUFFER_CAPACITY],
             tx_buf: vec![0u8; UDP_RECV_BUFFER_CAPACITY],
@@ -745,6 +792,7 @@ impl ChannelDriver {
             silent_yield: false,
             ice_closing: false,
             disposed: false,
+            terminal_notified: false,
             signaling_close_sent: false,
             terminal_cause: None,
             close_waiters: Vec::new(),
@@ -753,8 +801,20 @@ impl ChannelDriver {
 
     async fn run(
         mut self,
+        cmd_rx: mpsc::UnboundedReceiver<ChannelCmd>,
+        wake_rx: mpsc::UnboundedReceiver<StreamWake>,
+        sig_err_rx: mpsc::UnboundedReceiver<(SignalType, ChannelError)>,
+    ) {
+        self.run_inner(cmd_rx, wake_rx, sig_err_rx).await;
+        self.finalize_disposal();
+        self.complete_teardown().await;
+    }
+
+    async fn run_inner(
+        &mut self,
         mut cmd_rx: mpsc::UnboundedReceiver<ChannelCmd>,
         mut wake_rx: mpsc::UnboundedReceiver<StreamWake>,
+        mut sig_err_rx: mpsc::UnboundedReceiver<(SignalType, ChannelError)>,
     ) {
         self.transition_to(ChannelState::Signaling);
 
@@ -869,6 +929,22 @@ impl ChannelDriver {
                             "DataChannel connect timed out after {} ms",
                             self.config.connect_timeout().as_millis()
                         )));
+                    }
+                }
+
+                Some((signal_type, err)) = sig_err_rx.recv() => {
+                    if !self.disposed
+                        && !self.state.is_terminal()
+                        && self.state != ChannelState::Closing
+                    {
+                        self.fail_channel(ChannelError::with_source(
+                            ErrorCode::SignalingError,
+                            format!(
+                                "Signaling send failed ({signal_type:?}): {}",
+                                err.message()
+                            ),
+                            err,
+                        ));
                     }
                 }
 
@@ -1446,8 +1522,11 @@ impl ChannelDriver {
                     }
                 }
                 AgentPoll::RemoveSocket(sock) => {
-                    if sock.transport == RiceTransportType::Tcp {
-                        self.tcp_writers.remove(&(sock.from, sock.to));
+                    if sock.transport == RiceTransportType::Tcp
+                        && let Some(entry) = self.tcp_conns.remove(&(sock.from, sock.to))
+                    {
+                        entry.cancel.cancel();
+                        entry.task.abort();
                     }
                 }
                 AgentPoll::GatheredCandidate(gc) => {
@@ -1533,7 +1612,7 @@ impl ChannelDriver {
             &self.udp_sockets,
             &self.udp_index_by_addr,
             &mut self.cached_tx_udp_idx,
-            &self.tcp_writers,
+            &self.tcp_conns,
             transport,
             from,
             to,
@@ -1541,9 +1620,11 @@ impl ChannelDriver {
         )
     }
 
-    fn spawn_turn_tcp_connect(&self, from: SocketAddr, to: SocketAddr) {
+    fn spawn_turn_tcp_connect(&mut self, from: SocketAddr, to: SocketAddr) {
+        self.pending_tcp_connects.retain(|h| !h.is_finished());
         let tx = self.tcp_event_tx.clone();
-        tokio::spawn(async move {
+        let cancel = self.tcp_shutdown.clone();
+        let handle = tokio::spawn(async move {
             let sock_res = if to.is_ipv6() {
                 TcpSocket::new_v6()
             } else {
@@ -1559,8 +1640,16 @@ impl ChannelDriver {
                 let _ = tx.send(TcpEvent::ConnectFailed { from, to });
                 return;
             }
-            match tokio::time::timeout(Duration::from_secs(10), sock.connect(to)).await {
+            let connect_res = tokio::select! {
+                biased;
+                _ = cancel.cancelled() => return,
+                res = tokio::time::timeout(Duration::from_secs(10), sock.connect(to)) => res,
+            };
+            match connect_res {
                 Ok(Ok(stream)) => {
+                    if cancel.is_cancelled() {
+                        return;
+                    }
                     let _ = stream.set_nodelay(true);
                     match stream.local_addr() {
                         Ok(local_addr) => {
@@ -1581,6 +1670,7 @@ impl ChannelDriver {
                 }
             }
         });
+        self.pending_tcp_connects.push(handle);
     }
 
     fn handle_tcp_event(
@@ -1596,7 +1686,7 @@ impl ChannelDriver {
                 from,
                 to,
                 local_addr,
-                stream,
+                mut stream,
             } => {
                 debug!(
                     peer = %self.remote_peer_id,
@@ -1604,41 +1694,79 @@ impl ChannelDriver {
                     remote = %to,
                     "Connected TURN-TCP socket"
                 );
-                let (mut rd, mut wr) = stream.into_split();
                 let (wtx, mut wrx) = mpsc::unbounded_channel::<Bytes>();
-                self.tcp_writers.insert((local_addr, to), wtx);
-
+                let conn_cancel = self.tcp_shutdown.child_token();
+                let task_cancel = conn_cancel.clone();
                 let ev_tx = self.tcp_event_tx.clone();
-                tokio::spawn(async move {
-                    while let Some(chunk) = wrx.recv().await {
-                        if wr.write_all(&chunk).await.is_err() {
-                            break;
+                let task = tokio::spawn(async move {
+                    let (mut rd, mut wr) = stream.split();
+                    let writer_fut = async {
+                        while let Some(chunk) = wrx.recv().await {
+                            if wr.write_all(&chunk).await.is_err() {
+                                return Err(());
+                            }
                         }
-                    }
-                    let _ = wr.shutdown().await;
-                });
-
-                tokio::spawn(async move {
-                    let mut buf = vec![0u8; 4096];
+                        let _ = wr.shutdown().await;
+                        Ok(())
+                    };
+                    let reader_fut = async {
+                        let mut buf = vec![0u8; 4096];
+                        loop {
+                            match rd.read(&mut buf).await {
+                                Ok(0) | Err(_) => return,
+                                Ok(n) => {
+                                    if ev_tx
+                                        .send(TcpEvent::Data {
+                                            local: local_addr,
+                                            remote: to,
+                                            data: Bytes::copy_from_slice(&buf[..n]),
+                                        })
+                                        .is_err()
+                                    {
+                                        return;
+                                    }
+                                }
+                            }
+                        }
+                    };
+                    tokio::pin!(writer_fut);
+                    tokio::pin!(reader_fut);
+                    let mut writer_done = false;
+                    let mut cancelled = false;
                     loop {
-                        match rd.read(&mut buf).await {
-                            Ok(0) | Err(_) => {
-                                let _ = ev_tx.send(TcpEvent::Closed {
-                                    local: local_addr,
-                                    remote: to,
-                                });
+                        tokio::select! {
+                            biased;
+                            _ = task_cancel.cancelled() => {
+                                cancelled = true;
                                 break;
                             }
-                            Ok(n) => {
-                                let _ = ev_tx.send(TcpEvent::Data {
-                                    local: local_addr,
-                                    remote: to,
-                                    data: Bytes::copy_from_slice(&buf[..n]),
-                                });
+                            _ = &mut reader_fut => break,
+                            res = &mut writer_fut, if !writer_done => {
+                                writer_done = true;
+                                if res.is_err() {
+                                    break;
+                                }
                             }
                         }
                     }
+                    if !cancelled {
+                        let _ = ev_tx.send(TcpEvent::Closed {
+                            local: local_addr,
+                            remote: to,
+                        });
+                    }
                 });
+                if let Some(prev) = self.tcp_conns.insert(
+                    (local_addr, to),
+                    TcpConnEntry {
+                        writer: wtx,
+                        cancel: conn_cancel,
+                        task,
+                    },
+                ) {
+                    prev.cancel.cancel();
+                    prev.task.abort();
+                }
 
                 let now = self.ice_now();
                 if let Some(agent) = self.ice_agent.as_mut()
@@ -1691,7 +1819,10 @@ impl ChannelDriver {
                 }
             }
             TcpEvent::Closed { local, remote } => {
-                self.tcp_writers.remove(&(local, remote));
+                if let Some(entry) = self.tcp_conns.remove(&(local, remote)) {
+                    entry.cancel.cancel();
+                    entry.task.abort();
+                }
             }
         }
     }
@@ -2314,9 +2445,10 @@ impl ChannelDriver {
             }
             match conn.dgram_recv(&mut self.dgram_scratch) {
                 Ok(n) => {
-                    let bytes = Bytes::copy_from_slice(&self.dgram_scratch[..n]);
-                    if let Some(ref tx) = self.dgrams_tx {
-                        let _ = tx.send(bytes);
+                    if let Some(ref tx) = self.dgrams_tx
+                        && let Ok(permit) = tx.try_reserve()
+                    {
+                        permit.send(Bytes::copy_from_slice(&self.dgram_scratch[..n]));
                     }
                 }
                 Err(quiche::Error::Done) => break,
@@ -2328,27 +2460,47 @@ impl ChannelDriver {
         }
     }
 
-    fn get_or_create_stream(&mut self, stream_id: u64) -> Arc<Mutex<StreamShared>> {
-        if let Some(existing) = self.streams.get(&stream_id) {
-            return existing.clone();
+    fn try_admit_peer_stream(&mut self, stream_id: u64) -> bool {
+        if self.streams.contains_key(&stream_id) {
+            return true;
         }
         let bidi = (stream_id & 0x2) == 0;
         let server_init = (stream_id & 0x1) != 0;
         let local_init = server_init == self.offerer;
+        if local_init {
+            return false;
+        }
+        let (counter, max_streams) = if bidi {
+            (
+                &self.meta.unaccepted_bidi_streams,
+                self.config.max_bidi_streams() as usize,
+            )
+        } else {
+            (
+                &self.meta.unaccepted_uni_streams,
+                self.config.max_uni_streams() as usize,
+            )
+        };
+        if max_streams == 0 || counter.load(Ordering::Acquire) >= max_streams {
+            return false;
+        }
+        let Some(ref tx) = self.streams_tx else {
+            return false;
+        };
+        let Ok(permit) = tx.try_reserve() else {
+            return false;
+        };
         let shared = Arc::new(Mutex::new(StreamShared::new(
             stream_id,
             bidi,
-            local_init,
+            false,
             self.config.stream_read_buffer_bytes(),
         )));
         self.streams.insert(stream_id, shared.clone());
-        if !local_init {
-            let stream_handle = DataStream::from_shared(shared.clone(), self.wake_tx.clone());
-            if let Some(ref tx) = self.streams_tx {
-                let _ = tx.send(stream_handle);
-            }
-        }
-        shared
+        counter.fetch_add(1, Ordering::AcqRel);
+        let stream_handle = DataStream::from_shared(shared, self.wake_tx.clone());
+        permit.send(stream_handle);
+        true
     }
 
     fn drain_readable_streams(&mut self) {
@@ -2364,22 +2516,19 @@ impl ChannelDriver {
             if self.disposed || self.state != ChannelState::Connected {
                 break;
             }
-            self.drain_single_stream_read(stream_id, true);
+            if self.try_admit_peer_stream(stream_id) {
+                self.drain_single_stream_read(stream_id);
+            }
         }
         self.readable_ids_scratch = readable_ids;
     }
 
-    fn drain_single_stream_read(&mut self, stream_id: u64, allow_create: bool) {
+    fn drain_single_stream_read(&mut self, stream_id: u64) {
         if self.disposed || self.state != ChannelState::Connected {
             return;
         }
-        let shared = if allow_create {
-            self.get_or_create_stream(stream_id)
-        } else {
-            let Some(existing) = self.streams.get(&stream_id).cloned() else {
-                return;
-            };
-            existing
+        let Some(shared) = self.streams.get(&stream_id).cloned() else {
+            return;
         };
         let mut wake_reader = None;
         if let Ok(mut guard) = shared.lock() {
@@ -2734,7 +2883,7 @@ impl ChannelDriver {
                     &self.udp_sockets,
                     &self.udp_index_by_addr,
                     &mut self.cached_tx_udp_idx,
-                    &self.tcp_writers,
+                    &self.tcp_conns,
                     &self.paced_buf[..len],
                 );
                 if res == SendWireResult::WouldBlock
@@ -2790,7 +2939,7 @@ impl ChannelDriver {
                         &self.udp_sockets,
                         &self.udp_index_by_addr,
                         &mut self.cached_tx_udp_idx,
-                        &self.tcp_writers,
+                        &self.tcp_conns,
                         &self.tx_buf[..len],
                     );
                     if res == SendWireResult::WouldBlock
@@ -3221,7 +3370,11 @@ impl ChannelDriver {
                 }
             }
             StreamWake::ReadReady(stream_id) => {
-                self.drain_single_stream_read(stream_id, false);
+                self.drain_single_stream_read(stream_id);
+            }
+            StreamWake::StreamAccepted(stream_id) => {
+                self.drain_single_stream_read(stream_id);
+                self.drain_readable_streams();
             }
             StreamWake::Reset {
                 stream_id,
@@ -3442,16 +3595,41 @@ impl ChannelDriver {
         self.streams_with_pending_writes.clear();
         self.ready_write_streams.clear();
 
-        // Drop channels and sockets.
+        // Drop channels and sockets, cancelling and aborting all TURN-TCP tasks.
         self.streams_tx = None;
         self.dgrams_tx = None;
-        self.tcp_writers.clear();
+        self.tcp_shutdown.cancel();
+        for (_, entry) in self.tcp_conns.drain() {
+            entry.cancel.cancel();
+            entry.task.abort();
+            self.aborted_tcp_tasks.push(entry.task);
+        }
+        for handle in self.pending_tcp_connects.drain(..) {
+            handle.abort();
+            self.aborted_tcp_tasks.push(handle);
+        }
         self.udp_sockets.clear();
         self.udp_index_by_addr.clear();
         self.quic_conn = None;
         self.quic_config = None;
         self.ice_agent = None;
+    }
 
+    async fn complete_teardown(&mut self) {
+        if self.terminal_notified {
+            return;
+        }
+        self.terminal_notified = true;
+
+        for handle in self.aborted_tcp_tasks.drain(..) {
+            let _ = handle.await;
+        }
+
+        let terminal_state = if self.terminal_cause.is_some() {
+            ChannelState::Failed
+        } else {
+            ChannelState::Closed
+        };
         self.transition_to(terminal_state);
 
         if self.ready_tx.borrow().is_none() {
@@ -3514,7 +3692,7 @@ fn send_wire_packet_fields(
     udp_sockets: &[(SocketAddr, Arc<UdpSocket>)],
     udp_index_by_addr: &HashMap<SocketAddr, usize>,
     cached_tx_udp_idx: &mut Option<(SocketAddr, usize)>,
-    tcp_writers: &HashMap<(SocketAddr, SocketAddr), mpsc::UnboundedSender<Bytes>>,
+    tcp_conns: &HashMap<(SocketAddr, SocketAddr), TcpConnEntry>,
     transport: RiceTransportType,
     from: SocketAddr,
     to: SocketAddr,
@@ -3546,8 +3724,8 @@ fn send_wire_packet_fields(
             }
         }
         RiceTransportType::Tcp => {
-            if let Some(writer) = tcp_writers.get(&(from, to)) {
-                if writer.send(Bytes::copy_from_slice(data)).is_ok() {
+            if let Some(entry) = tcp_conns.get(&(from, to)) {
+                if entry.writer.send(Bytes::copy_from_slice(data)).is_ok() {
                     SendWireResult::Sent
                 } else {
                     SendWireResult::Dropped
@@ -3568,7 +3746,7 @@ fn send_quic_payload_fields(
     udp_sockets: &[(SocketAddr, Arc<UdpSocket>)],
     udp_index_by_addr: &HashMap<SocketAddr, usize>,
     cached_tx_udp_idx: &mut Option<(SocketAddr, usize)>,
-    tcp_writers: &HashMap<(SocketAddr, SocketAddr), mpsc::UnboundedSender<Bytes>>,
+    tcp_conns: &HashMap<(SocketAddr, SocketAddr), TcpConnEntry>,
     payload: &[u8],
 ) -> SendWireResult {
     if payload.is_empty() {
@@ -3588,7 +3766,7 @@ fn send_quic_payload_fields(
             udp_sockets,
             udp_index_by_addr,
             cached_tx_udp_idx,
-            tcp_writers,
+            tcp_conns,
             t.transport,
             t.from,
             t.to,

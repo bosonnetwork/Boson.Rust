@@ -159,6 +159,7 @@ impl DataChannelManagerBuilder {
         let closed = Arc::new(AtomicBool::new(false));
         let next_id = Arc::new(AtomicU64::new(1));
 
+        let actor_cmd_tx = cmd_tx.downgrade();
         let shared = Arc::new(ManagerShared {
             user_id: self.user_id,
             local_peer_id,
@@ -166,7 +167,7 @@ impl DataChannelManagerBuilder {
             closed: closed.clone(),
             next_id,
             active_snapshot: active_snapshot.clone(),
-            cmd_tx: cmd_tx.clone(),
+            cmd_tx,
             closed_done_rx,
         });
 
@@ -184,7 +185,7 @@ impl DataChannelManagerBuilder {
             config: self.config,
             closed_flag: closed,
             closed: false,
-            cmd_tx,
+            cmd_tx: actor_cmd_tx,
             internal_tx,
             incoming_tx: Some(incoming_tx),
             closed_done_tx,
@@ -1067,7 +1068,7 @@ struct ManagerActor {
     closed_flag: Arc<AtomicBool>,
     closed: bool,
 
-    cmd_tx: mpsc::UnboundedSender<ManagerCmd>,
+    cmd_tx: mpsc::WeakUnboundedSender<ManagerCmd>,
     internal_tx: mpsc::UnboundedSender<InternalEvent>,
     incoming_tx: Option<mpsc::UnboundedSender<IncomingOffer>>,
     closed_done_tx: watch::Sender<bool>,
@@ -1864,6 +1865,11 @@ impl ManagerActor {
             return false;
         }
 
+        let Some(offer_cmd_tx) = self.cmd_tx.upgrade() else {
+            self.handle_close_all();
+            return false;
+        };
+
         let offer_id = self.next_offer_id;
         self.next_offer_id += 1;
         let cancel_token = CancellationToken::new();
@@ -1888,7 +1894,7 @@ impl ManagerActor {
             offer: offer.clone(),
             default_config: self.config.clone(),
             cancel_token: cancel_token.clone(),
-            cmd_tx: self.cmd_tx.clone(),
+            cmd_tx: offer_cmd_tx,
             decided: false,
         };
 
