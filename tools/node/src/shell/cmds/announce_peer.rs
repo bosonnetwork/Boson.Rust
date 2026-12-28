@@ -79,7 +79,7 @@ pub(crate) async fn announce(
     );
 
     match node.announce_peer(&peer, -1, false).await {
-        Ok(_) => green_println!("Peer {} announced successfully.", peer.id()),
+        Ok(result) => super::store_value::report_announce(&format!("Peer {}", peer.id()), &result),
         Err(e) => red_print!(
             "Failed to announce peer {}: {}",
             peer.id(),

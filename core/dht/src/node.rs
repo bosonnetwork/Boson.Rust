@@ -247,7 +247,18 @@ impl KadNode {
                     .store_value(&value, value.sequence_number(), true)
                     .await
                 {
-                    Ok(_) => info!("Re-announced value {} successfully", value_id),
+                    Ok(res) if res.is_announced() => info!(
+                        "Re-announced value {} to {}/{} nodes ({})",
+                        value_id,
+                        res.acknowledged(),
+                        res.targets().len(),
+                        res.status()
+                    ),
+                    Ok(res) => warn!(
+                        "Re-announce of value {} reached no nodes ({})",
+                        value_id,
+                        res.status()
+                    ),
                     Err(e) => warn!("Failed to re-announce value {}: {}", value_id, e),
                 }
             });
@@ -276,7 +287,18 @@ impl KadNode {
             let handle = task::spawn_local(async move {
                 let peer_id = peer.id().clone();
                 match node.announce_peer(&peer, -1, true).await {
-                    Ok(_) => info!("Re-announced peer {} successfully", peer_id),
+                    Ok(res) if res.is_announced() => info!(
+                        "Re-announced peer {} to {}/{} nodes ({})",
+                        peer_id,
+                        res.acknowledged(),
+                        res.targets().len(),
+                        res.status()
+                    ),
+                    Ok(res) => warn!(
+                        "Re-announce of peer {} reached no nodes ({})",
+                        peer_id,
+                        res.status()
+                    ),
                     Err(e) => warn!("Failed to re-announce peer {}: {}", peer_id, e),
                 }
             });

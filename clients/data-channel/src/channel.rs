@@ -1525,8 +1525,7 @@ impl ChannelDriver {
                     if sock.transport == RiceTransportType::Tcp
                         && let Some(entry) = self.tcp_conns.remove(&(sock.from, sock.to))
                     {
-                        entry.cancel.cancel();
-                        entry.task.abort();
+                        self.abort_tcp_entry(entry);
                     }
                 }
                 AgentPoll::GatheredCandidate(gc) => {
@@ -1764,8 +1763,7 @@ impl ChannelDriver {
                         task,
                     },
                 ) {
-                    prev.cancel.cancel();
-                    prev.task.abort();
+                    self.abort_tcp_entry(prev);
                 }
 
                 let now = self.ice_now();
@@ -1820,11 +1818,17 @@ impl ChannelDriver {
             }
             TcpEvent::Closed { local, remote } => {
                 if let Some(entry) = self.tcp_conns.remove(&(local, remote)) {
-                    entry.cancel.cancel();
-                    entry.task.abort();
+                    self.abort_tcp_entry(entry);
                 }
             }
         }
+    }
+
+    fn abort_tcp_entry(&mut self, entry: TcpConnEntry) {
+        self.aborted_tcp_tasks.retain(|h| !h.is_finished());
+        entry.cancel.cancel();
+        entry.task.abort();
+        self.aborted_tcp_tasks.push(entry.task);
     }
 
     fn handle_udp_burst(
@@ -2536,7 +2540,7 @@ impl ChannelDriver {
                 if self.disposed {
                     break;
                 }
-                let Some(dst) = guard.read_writable_slice() else {
+                let Some(dst) = guard.read_writable_slice(false) else {
                     break;
                 };
                 let Some(conn) = self.quic_conn.as_mut() else {
@@ -3575,6 +3579,52 @@ impl ChannelDriver {
             *g = Some(cause.clone());
         }
 
+        // Drain any already-buffered bytes/FIN from quiche for readable streams already
+        // admitted into the accept queue (bounded by max_bidi_streams + max_uni_streams)
+        // before failing unfinished directions and dropping quic_conn. Limiting the drain
+        // to conn.readable() avoids lazily allocating read rings for idle streams, and no
+        // QUIC frames are sent afterward so MAX_STREAMS credit is never replenished.
+        if let Some(conn) = self.quic_conn.as_ref()
+            && !self.streams.is_empty()
+        {
+            let stream_ids: Vec<u64> = conn
+                .readable()
+                .filter(|id| self.streams.contains_key(id))
+                .collect();
+            for stream_id in stream_ids {
+                let mut wake_reader = None;
+                if let Some(shared) = self.streams.get(&stream_id).cloned()
+                    && let Ok(mut guard) = shared.lock()
+                    && let Some(conn) = self.quic_conn.as_mut()
+                {
+                    while let Some(dst) = guard.read_writable_slice(true) {
+                        match conn.stream_recv(stream_id, dst) {
+                            Ok((n, fin)) => {
+                                if let Some(w) = guard.commit_read_bytes(n, fin) {
+                                    wake_reader = Some(w);
+                                }
+                                if fin {
+                                    break;
+                                }
+                            }
+                            Err(quiche::Error::InvalidStreamState(_)) => {
+                                if conn.stream_finished(stream_id)
+                                    && let Some(w) = guard.commit_read_bytes(0, true)
+                                {
+                                    wake_reader = Some(w);
+                                }
+                                break;
+                            }
+                            Err(_) => break,
+                        }
+                    }
+                }
+                if let Some(w) = wake_reader {
+                    w.wake();
+                }
+            }
+        }
+
         // Fail all remaining unfinished streams cleanly (preserving finished EOF directions).
         let stream_err = self
             .terminal_cause
@@ -3624,6 +3674,10 @@ impl ChannelDriver {
         for handle in self.aborted_tcp_tasks.drain(..) {
             let _ = handle.await;
         }
+        // Close and drain tcp_event_rx so any already-queued TcpEvent::Connected stream
+        // drops its socket before terminal state wakes when_closed().
+        self.tcp_event_rx.close();
+        while self.tcp_event_rx.try_recv().is_ok() {}
 
         let terminal_state = if self.terminal_cause.is_some() {
             ChannelState::Failed
