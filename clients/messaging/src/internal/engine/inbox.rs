@@ -112,7 +112,7 @@ impl ClientEngine {
     ) {
         debug!(
             "Received publish message on topic '{}', QoS: {:?}, payload size: {} bytes",
-            publish.topic,
+            String::from_utf8_lossy(&publish.topic),
             publish.qos,
             publish.payload.len()
         );
@@ -125,6 +125,19 @@ impl ClientEngine {
             }
         };
 
+        // Settle synchronous RPC responses on DEVICE_INBOX immediately before
+        // returning to the event loop so an abrupt disconnect on the next poll
+        // cannot clear `pending_calls` before the already-received reply runs.
+        if topic == Topic::DeviceInbox
+            && message.message_type() == MessageType::Control
+            && message.from().is_some_and(|from| {
+                from == self.peer_id() || message.recipient() == self.user_id()
+            })
+        {
+            self.dispatch_device_inbox_sync(message);
+            return;
+        }
+
         let cloned_server = self.clone();
         pending.push(
             async move {
@@ -133,25 +146,58 @@ impl ClientEngine {
         );
     }
 
+    fn dispatch_device_inbox_sync(&self, mut message: PhotonMessage) {
+        message.set_received();
+        let Some(from) = message.from().copied() else {
+            warn!("Incoming message has no sender, ignoring it");
+            return;
+        };
+        let recipient = *message.recipient();
+        message.set_converstation_id(recipient);
+
+        let payload = match std::mem::replace(&mut message.payload, Value::Null) {
+            Value::Bytes(payload) => payload,
+            other => {
+                message.payload = other;
+                warn!("Message payload is not binary");
+                return;
+            }
+        };
+        let decrypted = if from == *self.peer_id() {
+            payload
+        } else {
+            match self.user_identity.decrypt(&from, &payload) {
+                Ok(decrypted) => decrypted,
+                Err(error) => {
+                    warn!("Decrypting {:?} failed: {error}", message.message_type());
+                    return;
+                }
+            }
+        };
+        message.payload = Value::Bytes(decrypted);
+        self.on_device_inbox_message(message, &from);
+    }
+
     fn try_on_publish(
         self: &Rc<Self>,
         publish: Publish,
     ) -> Result<(Topic, PhotonMessage)> {
+        let topic_name = std::str::from_utf8(&publish.topic)
+            .map_err(|_| Error::encoding("MQTT topic is not UTF-8"))?;
         if publish.payload.len() > MAX_INCOMING_PACKET_SIZE {
             error!("Ignored MQTT message on '{}': payload {} exceeds incoming packet size limit {}",
-                 publish.topic, publish.payload.len(), MAX_INCOMING_PACKET_SIZE);
+                 topic_name, publish.payload.len(), MAX_INCOMING_PACKET_SIZE);
             return Err(Error::encoding(format!(
                 "Ignored MQTT message on '{}': payload exceeds incoming packet size limit",
-                publish.topic
+                topic_name
             )));
         }
-        let topic = publish
-            .topic
+        let topic = topic_name
             .parse::<Topic>()
             .map_err(|_| {
                 Error::encoding(format!(
                     "Ignored MQTT message on '{}': unexpected topic",
-                    publish.topic
+                    topic_name
                 ))
             })?;
 
@@ -162,20 +208,20 @@ impl ClientEngine {
             .map_err(|_| {
                 Error::encoding(format!(
                     "Ignored MQTT message on '{}': decryption failed",
-                    publish.topic
+                    topic_name
                 ))
             })?;
 
         let message: PhotonMessage = serde_cbor::from_slice(&payload)
             .map_err(|_| Error::encoding(format!(
                 "Ignored MQTT message on '{}': deserialization of Photon message failed",
-                publish.topic
+                topic_name
             )))?;
 
         if message.version() != MESSAGE_VERSION as i32 {
             return Err(Error::encoding(format!(
                 "Ignored MQTT message on '{}': unsupported message version",
-                publish.topic
+                topic_name
             )));
         }
 

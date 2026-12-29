@@ -50,7 +50,7 @@ pub mod content_disposition;
 pub mod message;
 pub mod message_listener;
 
-pub use error::{Error, Result};
+pub use error::{ConnectionRefusal, Error, Result};
 
 pub use {
     options::{Options, OptionsBuilder},

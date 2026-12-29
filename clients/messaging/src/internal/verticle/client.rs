@@ -18,7 +18,11 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
-use std::{thread::JoinHandle, time::SystemTime};
+use std::{
+    sync::atomic::{AtomicBool, Ordering},
+    thread::JoinHandle,
+    time::SystemTime,
+};
 use tokio::sync::mpsc;
 use log::warn;
 
@@ -52,6 +56,7 @@ const CHANNEL_CLOSED: &str = "verticle event channel closed";
 pub(crate) struct VerticleClient {
     event_tx: mpsc::UnboundedSender<Event>,
     handle: Option<JoinHandle<()>>,
+    stop_requested: AtomicBool,
 }
 
 impl VerticleClient {
@@ -62,6 +67,7 @@ impl VerticleClient {
         Self {
             event_tx,
             handle: Some(handle),
+            stop_requested: AtomicBool::new(false),
         }
     }
 
@@ -87,18 +93,32 @@ impl VerticleClient {
         }).await
     }
 
+    /// Non-blocking stop request used when cancelling an in-flight `start()`.
+    /// Leaves the join handle intact so a subsequent `stop()` or `start()` can
+    /// await full teardown before reusing local resources.
+    pub(crate) fn request_stop(&self) {
+        if !self.stop_requested.swap(true, Ordering::AcqRel) {
+            let (promise, _future) = Promise::pair();
+            let _ = self.event_tx.send(Event::Stop(Body((), promise)));
+        }
+    }
+
     pub(crate) async fn stop(&mut self) -> Result<()> {
-        let result = self.call(|promise| {
-            Event::Stop(Body((), promise))
-        }).await;
+        let result = if !self.stop_requested.swap(true, Ordering::AcqRel) {
+            self.call(|promise| {
+                Event::Stop(Body((), promise))
+            }).await
+        } else {
+            Ok(())
+        };
 
         let Some(handle) = self.handle.take() else  {
             return result;
         };
 
-        let _ = handle.join().map_err(|e| {
-            warn!("Joining messaging verticle task failed: {:?}", e);
-        });
+        if let Err(error) = tokio::task::spawn_blocking(move || handle.join()).await {
+            warn!("Joining messaging verticle task failed: {error}");
+        }
 
         Ok(())
     }

@@ -31,4 +31,8 @@ pub trait ConnectionListener: Send + Sync {
 
     /// Called when the connection drops or is closed.
     fn on_disconnected(&self) {}
+
+    /// Called when the connection stops after an unrecoverable failure (for
+    /// example, a terminal server refusal during a background reconnect).
+    fn on_connection_failed(&self, _error: &crate::Error) {}
 }

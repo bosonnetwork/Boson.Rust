@@ -27,6 +27,31 @@ use crate::internal::rpc::error::RPCError;
 /// Result alias for messaging client operations.
 pub type Result<T> = std::result::Result<T, Error>;
 
+/// Unrecoverable reason a messaging server refused an MQTT connection.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum ConnectionRefusal {
+    /// Server rejected the client's MQTT protocol version.
+    UnacceptableProtocolVersion,
+    /// Server rejected the supplied credentials.
+    InvalidCredentials,
+    /// Client authenticated but is not authorized to establish this session.
+    NotAuthorized,
+    /// User already holds the maximum number of concurrent messaging sessions.
+    SessionLimitExceeded,
+}
+
+impl fmt::Display for ConnectionRefusal {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::UnacceptableProtocolVersion => f.write_str("unacceptable protocol version"),
+            Self::InvalidCredentials => f.write_str("invalid client credentials"),
+            Self::NotAuthorized => f.write_str("client not authorized"),
+            Self::SessionLimitExceeded => f.write_str("session limit exceeded"),
+        }
+    }
+}
+
 /// Error returned by messaging client configuration, session, storage, and RPC operations.
 #[derive(Debug)]
 #[non_exhaustive]
@@ -37,6 +62,13 @@ pub enum Error {
     InvalidState(Cow<'static, str>),
     /// Authentication, decryption, or signature verification failed.
     Authentication(Cow<'static, str>),
+    /// Messaging server refused the connection for an unrecoverable reason.
+    ConnectionRefused {
+        /// Classified refusal reason.
+        reason: ConnectionRefusal,
+        /// Human-readable refusal detail.
+        message: Cow<'static, str>,
+    },
     /// Wire encoding, CBOR/JSON serialization, or message framing failed.
     Encoding(Cow<'static, str>),
     /// Local messaging database operation failed.
@@ -74,6 +106,17 @@ impl Error {
         Self::Authentication(message.into())
     }
 
+    /// Creates an [`Error::ConnectionRefused`] with a classified reason and detail message.
+    pub fn connection_refused(
+        reason: ConnectionRefusal,
+        message: impl Into<Cow<'static, str>>,
+    ) -> Self {
+        Self::ConnectionRefused {
+            reason,
+            message: message.into(),
+        }
+    }
+
     /// Creates an [`Error::Encoding`] with a static or owned message.
     pub fn encoding(message: impl Into<Cow<'static, str>>) -> Self {
         Self::Encoding(message.into())
@@ -82,6 +125,15 @@ impl Error {
     /// Creates an [`Error::Database`] with a static or owned message.
     pub fn database(message: impl Into<Cow<'static, str>>) -> Self {
         Self::Database(message.into())
+    }
+
+    /// Returns the classified connection refusal reason if this is an
+    /// [`Error::ConnectionRefused`] variant.
+    pub fn connection_refusal(&self) -> Option<ConnectionRefusal> {
+        match self {
+            Self::ConnectionRefused { reason, .. } => Some(*reason),
+            _ => None,
+        }
     }
 
     /// Returns the wire RPC error code if this is an [`Error::Rpc`] variant.
@@ -130,6 +182,7 @@ impl fmt::Display for Error {
             Self::InvalidInput(msg) => f.write_str(msg),
             Self::InvalidState(msg) => f.write_str(msg),
             Self::Authentication(msg) => f.write_str(msg),
+            Self::ConnectionRefused { message, .. } => f.write_str(message),
             Self::Encoding(msg) => f.write_str(msg),
             Self::Database(msg) => f.write_str(msg),
             Self::Rpc {

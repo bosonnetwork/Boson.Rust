@@ -46,6 +46,8 @@ pub(crate) use promise::Promise;
 pub(crate) struct VerticleOptions {
     pub(crate) options: Arc<Options>,
     pub(crate) listeners: Arc<ClientListeners>,
+    #[cfg(test)]
+    pub(crate) test_connector: Option<crate::internal::engine::TestSocketConnector>,
 }
 
 pub(crate) async fn deploy(options: VerticleOptions) -> Result<VerticleClient> {

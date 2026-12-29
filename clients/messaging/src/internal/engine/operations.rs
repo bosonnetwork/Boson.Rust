@@ -20,8 +20,39 @@
 
 use std::time::SystemTime;
 use serde_cbor::Value;
+use sha2::{Digest, Sha256};
 use log::{warn, info, debug, error};
 use super::mqtt;
+
+const FRIEND_ACCEPT_KDF_CONTEXT: &[u8; boson_crypto::key_derivation::CONTEXT_BYTES] = b"PHOTONFA";
+
+fn zero_bytes(bytes: &mut [u8]) {
+    bytes.fill(0);
+    std::hint::black_box(bytes);
+}
+
+pub(super) fn derive_friend_session_key_from_seed(
+    user_seed: &[u8; 32],
+    peer_id: &Id,
+    created_at: i64,
+) -> Result<signature::KeyPair> {
+    let mut subkey = boson_crypto::key_derivation::derive_key(
+        user_seed,
+        0,
+        FRIEND_ACCEPT_KDF_CONTEXT,
+        boson_crypto::key_derivation::MASTER_KEY_BYTES,
+    )?;
+    let mut hasher = Sha256::new();
+    hasher.update(&subkey);
+    hasher.update(peer_id.as_bytes());
+    hasher.update(created_at.to_be_bytes());
+    zero_bytes(&mut subkey);
+
+    let mut session_seed: [u8; 32] = hasher.finalize().into();
+    let keypair = signature::KeyPair::try_from_seed(&session_seed);
+    zero_bytes(&mut session_seed);
+    Ok(keypair?)
+}
 
 pub(crate) use boson_api::{
     Id,
@@ -280,7 +311,7 @@ impl ClientEngine {
             ));
         }
 
-        let session_key = signature::KeyPair::random();
+        let session_key = self.derive_friend_session_key(user_id, request.created_ms())?;
         let session_sk = session_key.private_key().as_bytes().to_vec();
         let encrypted_sk = self.self_context
             .borrow_mut()
@@ -323,6 +354,13 @@ impl ClientEngine {
         }
 
         Ok(())
+    }
+
+    fn derive_friend_session_key(&self, peer_id: &Id, created_at: i64) -> Result<signature::KeyPair> {
+        let mut user_seed = self.options.user_key().private_key().seed();
+        let result = derive_friend_session_key_from_seed(&user_seed, peer_id, created_at);
+        zero_bytes(&mut user_seed);
+        result
     }
 
     pub(crate) fn friend_request(&self, id: &Id) -> Option<PhotonFriendRequest> {
@@ -1309,11 +1347,7 @@ impl ClientEngine {
             None,
             "content",
         )?;
-        let mqtt: mqtt::Client = self
-            .mqtt_client
-            .borrow()
-            .clone()
-            .ok_or_else(|| Error::invalid_state("Messaging client is not running"))?;
+        let mqtt: mqtt::Client = self.connected_client()?;
         super::publish::publish_outbox(&mqtt, payload, "message").await?;
 
         message.set_sent(boson_api::as_ms!(SystemTime::now()) as i64);
