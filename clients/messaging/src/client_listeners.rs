@@ -1,6 +1,6 @@
 use std::sync::{
     Arc,
-    atomic::{AtomicBool, Ordering},
+    atomic::{AtomicBool, AtomicU64, Ordering},
 };
 use boson_api::Id;
 use crate::{
@@ -14,6 +14,7 @@ use crate::{
     channel::Channel,
     channel::ChannelMember,
     contact::Contact,
+    Error,
     SessionInfo
 };
 use crate::internal::{
@@ -29,8 +30,11 @@ pub(crate) struct ClientListeners {
     contact: Arc<dyn ContactListener>,
     session: Arc<dyn SessionListener>,
     friend_request: Arc<dyn FriendRequestListener>,
+    running: Arc<AtomicBool>,
     connected: Arc<AtomicBool>,
     ready: Arc<AtomicBool>,
+    generation: u64,
+    active_generation: Arc<AtomicU64>,
 }
 
 fn dispatch<L, F>(listener: Arc<L>, callback: F)
@@ -44,6 +48,7 @@ where
 }
 
 impl ClientListeners {
+    #[cfg(test)]
     pub(crate) fn new(
         connection: Arc<dyn ConnectionListener>,
         message: Arc<dyn MessageListener>,
@@ -51,8 +56,38 @@ impl ClientListeners {
         contact: Arc<dyn ContactListener>,
         session: Arc<dyn SessionListener>,
         friend_request: Arc<dyn FriendRequestListener>,
+        running: Arc<AtomicBool>,
         connected: Arc<AtomicBool>,
         ready: Arc<AtomicBool>,
+    ) -> Self {
+        Self::for_generation(
+            connection,
+            message,
+            channel,
+            contact,
+            session,
+            friend_request,
+            running,
+            connected,
+            ready,
+            0,
+            Arc::new(AtomicU64::new(0)),
+        )
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub(crate) fn for_generation(
+        connection: Arc<dyn ConnectionListener>,
+        message: Arc<dyn MessageListener>,
+        channel: Arc<dyn ChannelListener>,
+        contact: Arc<dyn ContactListener>,
+        session: Arc<dyn SessionListener>,
+        friend_request: Arc<dyn FriendRequestListener>,
+        running: Arc<AtomicBool>,
+        connected: Arc<AtomicBool>,
+        ready: Arc<AtomicBool>,
+        generation: u64,
+        active_generation: Arc<AtomicU64>,
     ) -> Self {
         Self {
             connection,
@@ -61,11 +96,38 @@ impl ClientListeners {
             contact,
             session,
             friend_request,
+            running,
             connected,
             ready,
+            generation,
+            active_generation,
         }
     }
+
+    pub(crate) fn is_current(&self) -> bool {
+        self.active_generation.load(Ordering::Acquire) == self.generation
+    }
+
+    pub(crate) fn set_running(&self, running: bool) {
+        if self.is_current() {
+            self.running.store(running, Ordering::Release);
+        }
+    }
+
+    fn dispatch_if_current<L, F>(&self, listener: &Arc<L>, callback: F)
+    where
+        L: ?Sized + Send + Sync + 'static,
+        F: FnOnce(&L) + Send + 'static,
+    {
+        if self.is_current() {
+            dispatch(listener.clone(), callback);
+        }
+    }
+
     pub(crate) fn on_connecting(&self) {
+        if !self.is_current() {
+            return;
+        }
         self.ready.store(false, Ordering::Release);
         dispatch(
             self.connection.clone(),
@@ -74,6 +136,9 @@ impl ClientListeners {
     }
 
     pub(crate) fn on_connected(&self) {
+        if !self.is_current() {
+            return;
+        }
         self.connected.store(true, Ordering::Release);
         dispatch(
             self.connection.clone(),
@@ -82,6 +147,9 @@ impl ClientListeners {
     }
 
     pub(crate) fn on_ready(&self) {
+        if !self.is_current() {
+            return;
+        }
         self.ready.store(true, Ordering::Release);
         dispatch(
             self.connection.clone(),
@@ -90,6 +158,9 @@ impl ClientListeners {
     }
 
     pub(crate) fn on_disconnected(&self) {
+        if !self.is_current() {
+            return;
+        }
         self.connected.store(false, Ordering::Release);
         self.ready.store(false, Ordering::Release);
         dispatch(
@@ -98,58 +169,71 @@ impl ClientListeners {
         );
     }
 
+    pub(crate) fn on_connection_failed(&self, error: Error) {
+        if !self.is_current() {
+            return;
+        }
+        self.running.store(false, Ordering::Release);
+        self.connected.store(false, Ordering::Release);
+        self.ready.store(false, Ordering::Release);
+        dispatch(
+            self.connection.clone(),
+            move |l| l.on_connection_failed(&error)
+        );
+    }
+
     pub(crate) fn on_message(&self, message: PhotonMessage) {
         let message: Message = message.into();
-        dispatch(
-            self.message.clone(),
+        self.dispatch_if_current(
+            &self.message,
             move |l| l.on_message(&message)
         );
     }
 
     pub(crate) fn on_sent(&self, message: PhotonMessage) {
         let message: Message = message.into();
-        dispatch(
-            self.message.clone(),
+        self.dispatch_if_current(
+            &self.message,
             move |l| l.on_sent(&message)
         );
     }
 
     pub(crate) fn on_channel_created(&self, channel: PhotonChannel) {
         let channel: Channel = channel.into();
-        dispatch(
-            self.channel.clone(),
+        self.dispatch_if_current(
+            &self.channel,
             move |l| l.on_channel_created(&channel)
         );
     }
 
     pub(crate) fn on_channel_deleted(&self, channel: PhotonChannel) {
         let channel: Channel = channel.into();
-        dispatch(
-            self.channel.clone(),
+        self.dispatch_if_current(
+            &self.channel,
             move |l| l.on_channel_deleted(&channel)
         );
     }
 
     pub(crate) fn on_joined_channel(&self, channel: PhotonChannel) {
         let channel: Channel = channel.into();
-        dispatch(
-            self.channel.clone(),
+        self.dispatch_if_current(
+            &self.channel,
             move |l| l.on_joined_channel(&channel)
         );
     }
 
     pub(crate) fn on_left_channel(&self, channel: PhotonChannel) {
         let channel: Channel = channel.into();
-        dispatch(
-            self.channel.clone(),
+        self.dispatch_if_current(
+            &self.channel,
             move |l| l.on_left_channel(&channel)
         );
     }
 
     pub(crate) fn on_channel_ownership_transferred(&self, channel: PhotonChannel, old_owner: Id, new_owner: Id) {
         let channel: Channel = channel.into();
-        dispatch(
-            self.channel.clone(),
+        self.dispatch_if_current(
+            &self.channel,
             move |l| {
                 l.on_channel_ownership_transferred(&channel, &old_owner, &new_owner)
             }
@@ -158,40 +242,40 @@ impl ClientListeners {
 
     pub(crate) fn on_channel_session_key_rotated(&self, channel: PhotonChannel) {
         let channel: Channel = channel.into();
-        dispatch(
-            self.channel.clone(),
+        self.dispatch_if_current(
+            &self.channel,
             move |l| l.on_channel_session_key_rotated(&channel)
         );
     }
 
     pub(crate) fn on_channel_updated(&self, channel: PhotonChannel) {
         let channel: Channel = channel.into();
-        dispatch(
-            self.channel.clone(),
+        self.dispatch_if_current(
+            &self.channel,
             move |l| l.on_channel_updated(&channel)
         );
     }
 
     pub(crate) fn on_channel_member_joined(&self, channel: PhotonChannel, member: ChannelMember) {
         let channel: Channel = channel.into();
-        dispatch(
-            self.channel.clone(),
+        self.dispatch_if_current(
+            &self.channel,
             move |l| l.on_channel_member_joined(&channel, &member)
         );
     }
 
     pub(crate) fn on_channel_member_left(&self, channel: PhotonChannel, member: ChannelMember) {
         let channel: Channel = channel.into();
-        dispatch(
-            self.channel.clone(),
+        self.dispatch_if_current(
+            &self.channel,
             move |l| l.on_channel_member_left(&channel, &member)
         );
     }
 
     pub(crate) fn on_channel_members_removed(&self, channel: PhotonChannel, members: Vec<ChannelMember>) {
         let channel: Channel = channel.into();
-        dispatch(
-            self.channel.clone(),
+        self.dispatch_if_current(
+            &self.channel,
             move |l| {
                 l.on_channel_members_removed(&channel, &members)
             }
@@ -200,8 +284,8 @@ impl ClientListeners {
 
     pub(crate) fn on_channel_members_banned(&self, channel: PhotonChannel, members: Vec<ChannelMember>) {
         let channel: Channel = channel.into();
-        dispatch(
-            self.channel.clone(),
+        self.dispatch_if_current(
+            &self.channel,
             move |l| {
                 l.on_channel_members_banned(&channel, &members)
             }
@@ -210,8 +294,8 @@ impl ClientListeners {
 
     pub(crate) fn on_channel_members_unbanned(&self, channel: PhotonChannel, members: Vec<ChannelMember>) {
         let channel: Channel = channel.into();
-        dispatch(
-            self.channel.clone(),
+        self.dispatch_if_current(
+            &self.channel,
             move |l| {
                 l.on_channel_members_unbanned(&channel, &members)
             }
@@ -220,8 +304,8 @@ impl ClientListeners {
 
     pub(crate) fn on_channel_members_role_changed(&self, channel: PhotonChannel, members: Vec<ChannelMember>) {
         let channel: Channel = channel.into();
-        dispatch(
-            self.channel.clone(),
+        self.dispatch_if_current(
+            &self.channel,
             move |l| {
                 l.on_channel_members_role_changed(&channel, &members)
             }
@@ -230,8 +314,8 @@ impl ClientListeners {
 
     pub(crate) fn on_contact_added(&self, contact: PhotonContact) {
         let contact: Contact = contact.into();
-        dispatch(
-            self.contact.clone(),
+        self.dispatch_if_current(
+            &self.contact,
             move |l| l.on_contact_added(&contact)
         );
     }
@@ -241,36 +325,36 @@ impl ClientListeners {
             .into_iter()
             .map(|contact| contact.into())
             .collect::<Vec<_>>();
-        dispatch(
-            self.contact.clone(),
+        self.dispatch_if_current(
+            &self.contact,
             move |l| l.on_contacts_updated(&contacts)
         );
     }
 
     pub(crate) fn on_contacts_removed(&self, contact_ids: Vec<Id>) {
-        dispatch(
-            self.contact.clone(),
+        self.dispatch_if_current(
+            &self.contact,
             move |l| l.on_contacts_removed(contact_ids.as_slice())
         );
     }
 
     pub(crate) fn on_contacts_cleared(&self) {
-        dispatch(
-            self.contact.clone(),
+        self.dispatch_if_current(
+            &self.contact,
             |l| l.on_contacts_cleared()
         );
     }
 
     pub(crate) fn on_new_session(&self, session: SessionInfo) {
-        dispatch(
-            self.session.clone(),
+        self.dispatch_if_current(
+            &self.session,
             move |l| l.on_new_session(&session)
         );
     }
 
     pub(crate) fn on_friend_request(&self, user_id: Id, hello: Option<String>) {
-        dispatch(
-            self.friend_request.clone(),
+        self.dispatch_if_current(
+            &self.friend_request,
             move |l| {
                 l.on_friend_request(&user_id, hello.as_deref())
             }
@@ -278,8 +362,8 @@ impl ClientListeners {
     }
 
     pub(crate) fn on_friend_request_accepted(&self, user_id: Id) {
-        dispatch(
-            self.friend_request.clone(),
+        self.dispatch_if_current(
+            &self.friend_request,
             move |l| {
                 l.on_friend_request_accepted(&user_id)
             }

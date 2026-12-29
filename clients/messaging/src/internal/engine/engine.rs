@@ -43,6 +43,7 @@ use boson_api::{
 use crate::{
     options::Options,
     ContactHandler,
+    Error,
     FriendRequestHandler,
     Result,
 };
@@ -65,6 +66,7 @@ pub(crate) struct ClientEngine {
     pub(super) reconnect_at: Cell<Option<tokio::time::Instant>>,
     pub(super) sync_running: Cell<bool>,
     pub(super) stopping: Cell<bool>,
+    pub(super) stop_notify: sync::Notify,
 
     pub(super) lifecycle: sync::Mutex<()>,
 
@@ -85,6 +87,9 @@ pub(crate) struct ClientEngine {
     pub(super) repository: RefCell<MessagingRepository>,
 
     pub(super) listeners: Arc<ClientListeners>,
+
+    #[cfg(test)]
+    pub(super) test_connector: Option<super::mqtt::TestSocketConnector>,
 }
 
 impl ClientEngine {
@@ -119,6 +124,7 @@ impl ClientEngine {
             reconnect_at: Cell::new(None),
             sync_running: Cell::new(false),
             stopping: Cell::new(false),
+            stop_notify: sync::Notify::new(),
             lifecycle: tokio::sync::Mutex::new(()),
             origin_timestamp: AtomicI64::new(0),
 
@@ -138,13 +144,24 @@ impl ClientEngine {
             repository,
 
             listeners: options.listeners,
+
+            #[cfg(test)]
+            test_connector: options.test_connector,
         }))
+    }
+
+    /// Signals any in-flight startup handshake to abort immediately.
+    pub(crate) fn request_stop(&self) {
+        self.stopping.set(true);
+        self.stop_notify.notify_waiters();
     }
 
     /// Connects the transport. Idempotent while already running.
     pub(crate) async fn start(self: &Rc<Self>) -> Result<()> {
         let _lifecycle = self.lifecycle.lock().await;
-        self.stopping.set(false);
+        if self.stopping.get() {
+            return Err(Error::invalid_state("Messaging client start cancelled"));
+        }
 
         if self.is_running() {
             debug!("Messaging session is already running");
@@ -156,18 +173,25 @@ impl ClientEngine {
                 .borrow_mut()
                 .open(self.options.database_path())?;
         }
-        self.restore_state()?;
+        if let Err(error) = self.restore_state() {
+            self.repository.borrow_mut().close();
+            return Err(error);
+        }
 
         let session = self.clone();
         let revision = self.contacts_revision.get();
-        self
+        if let Err(error) = self
             .connect(revision, move || {
                 session.listeners.on_connecting();
             })
-            .await?;
+            .await
+        {
+            self.close_transport();
+            self.repository.borrow_mut().close();
+            return Err(error);
+        }
         self.reconnect_at.set(None);
-        self.running.set(true);
-        Ok(())
+        self.complete_initial_connect().await
     }
 
     /// Disconnects the transport and releases the event loop.
@@ -183,6 +207,11 @@ impl ClientEngine {
 
     pub(crate) fn is_running(&self) -> bool {
         self.running.get()
+    }
+
+    pub(crate) fn set_running(&self, running: bool) {
+        self.running.set(running);
+        self.listeners.set_running(running);
     }
 
     pub(crate) fn is_ready(&self) -> bool {
@@ -217,9 +246,10 @@ impl ClientEngine {
     /// touching the local repository. Used both for a clean `stop()` and to
     /// recover from an unrecoverable MQTT-level error.
     pub(super) fn close_transport(&self) {
-        self.running.set(false);
-        self.pending_calls.clear("TODO");
+        self.set_running(false);
+        self.pending_calls.clear("Messaging transport closed");
         self.close();
+        self.clear_eventloop();
         self.reconnect_at.set(None);
         self.ready.set(false);
         if self.connected.replace(false) {
@@ -286,5 +316,20 @@ impl ClientEngine {
         if removed > 0 {
             debug!("Reclaimed {removed} expired friend request(s)");
         }
+    }
+
+    #[cfg(test)]
+    pub(crate) fn attach_test_transport(
+        &self,
+        client: rumqttc::AsyncClient,
+        eventloop: rumqttc::EventLoop,
+    ) {
+        self.repository
+            .borrow_mut()
+            .open(self.options.database_path())
+            .unwrap();
+        *self.mqtt_client.borrow_mut() = Some(client);
+        *self.mqtt_eventloop.try_lock().unwrap() = Some(eventloop);
+        self.set_running(true);
     }
 }

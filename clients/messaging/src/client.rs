@@ -22,7 +22,7 @@ use std::{
     cell::Cell,
     path::Path,
     sync::Arc,
-    sync::atomic::{AtomicBool,Ordering},
+    sync::atomic::{AtomicBool, AtomicU64, Ordering},
     time::SystemTime,
 };
 
@@ -59,14 +59,29 @@ use crate::internal::{
 pub struct Client {
     options: Arc<Options>,
 
-    running: AtomicBool,
+    running: Arc<AtomicBool>,
     connected: Arc<AtomicBool>,
     ready: Arc<AtomicBool>,
-
-    listeners: Arc<ClientListeners>,
+    generation: Arc<AtomicU64>,
 
     verticle: Cell<Option<VerticleClient>>,
     lifecycle: tokio::sync::Mutex<()>,
+
+    #[cfg(test)]
+    test_connector: Option<crate::internal::engine::TestSocketConnector>,
+}
+
+struct StartGuard<'a> {
+    client: &'a Client,
+    committed: bool,
+}
+
+impl Drop for StartGuard<'_> {
+    fn drop(&mut self) {
+        if !self.committed {
+            self.client.cancel_pending_start();
+        }
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -77,27 +92,16 @@ impl Client {
     pub fn new(options: Options) -> Self {
         Self::setup_logging(&options);
 
-        let connected = Arc::new(AtomicBool::new(false));
-        let ready = Arc::new(AtomicBool::new(false));
-        let listeners = Arc::new(ClientListeners::new(
-            options.connection_listener(),
-            options.message_listener(),
-            options.channel_listener(),
-            options.contact_listener(),
-            options.session_listener(),
-            options.friend_request_listener(),
-            connected.clone(),
-            ready.clone(),
-        ));
-
         Self {
             options: Arc::new(options),
-            running: AtomicBool::new(false),
-            connected,
-            ready,
-            listeners,
+            running: Arc::new(AtomicBool::new(false)),
+            connected: Arc::new(AtomicBool::new(false)),
+            ready: Arc::new(AtomicBool::new(false)),
+            generation: Arc::new(AtomicU64::new(0)),
             verticle: Cell::new(None),
             lifecycle: tokio::sync::Mutex::new(()),
+            #[cfg(test)]
+            test_connector: None,
         }
     }
 
@@ -155,26 +159,55 @@ impl Client {
             return Ok(());
         }
 
-        let mut verticle = match verticle::deploy(self.verticle_options()).await {
+        // Tear down any previously deployed verticle (for example, after a
+        // terminal refusal or a cancelled start()) before deploying a fresh one.
+        if let Some(mut previous) = self.take_verticle() {
+            self.advance_generation();
+            if let Err(stop_error) = previous.stop().await {
+                log::error!("Stopping previous messaging verticle failed: {stop_error}");
+            }
+            self.reset_state();
+        }
+
+        let generation = self.advance_generation();
+        let mut guard = StartGuard {
+            client: self,
+            committed: false,
+        };
+
+        let verticle = match verticle::deploy(self.verticle_options(generation)).await {
             Ok(verticle) => verticle,
             Err(error) => {
+                self.advance_generation();
                 self.reset_state();
+                guard.committed = true;
                 return Err(error);
             }
         };
 
-        if let Err(error) = verticle.start().await {
-            // The thread is already up; do not let it outlive a client that
-            // never started.
-            if let Err(stop_error) = verticle.stop().await {
-                log::error!("Stopping messaging verticle failed: {stop_error}");
+        // Store immediately so dropping a cancelled `start()` future does not
+        // orphan the verticle thread: `StartGuard::drop` signals stop and mutes
+        // its generation immediately, while the next `start()` or `stop()` joins it.
+        self.verticle.set(Some(verticle));
+
+        let start_result = self
+            .verticle_ref()
+            .expect("messaging verticle was just stored")
+            .start()
+            .await;
+        if let Err(error) = start_result {
+            self.advance_generation();
+            if let Some(mut verticle) = self.take_verticle() {
+                if let Err(stop_error) = verticle.stop().await {
+                    log::error!("Stopping messaging verticle failed: {stop_error}");
+                }
             }
             self.reset_state();
+            guard.committed = true;
             return Err(error);
         }
 
-        self.verticle.set(Some(verticle));
-        self.running.store(true, Ordering::Release);
+        guard.committed = true;
         Ok(())
     }
 
@@ -184,6 +217,7 @@ impl Client {
             Some(mut verticle) => verticle.stop().await,
             _ => Ok(()),
         };
+        self.advance_generation();
         self.reset_state();
         result
     }
@@ -288,11 +322,14 @@ impl Client {
     /// The builder captures the verticle sender as it is created, so a builder
     /// obtained while the client is stopped can never be sent later.
     pub fn message(&self, recipient: Option<Id>) -> MessageBuilder {
-        let sender = self.verticle_ref().map(|verticle| verticle.sender());
+        let sender = self
+            .is_running()
+            .then(|| self.verticle_ref().map(|verticle| verticle.sender()))
+            .flatten();
         Box::new(ClientMessageBuilder::new(
             recipient,
             sender,
-            self.listeners.message.clone(),
+            self.options.message_listener(),
         ))
     }
 }
@@ -611,16 +648,43 @@ impl Client {
         self.verticle.take()
     }
 
+    fn advance_generation(&self) -> u64 {
+        self.generation.fetch_add(1, Ordering::AcqRel) + 1
+    }
+
+    fn cancel_pending_start(&self) {
+        self.advance_generation();
+        if let Some(verticle) = self.verticle_ref() {
+            verticle.request_stop();
+        }
+        self.reset_state();
+    }
+
     fn reset_state(&self) {
         self.running.store(false, Ordering::Release);
         self.connected.store(false, Ordering::Release);
         self.ready.store(false, Ordering::Release);
     }
 
-    fn verticle_options(&self) -> VerticleOptions {
+    fn verticle_options(&self, generation: u64) -> VerticleOptions {
+        let listeners = Arc::new(ClientListeners::for_generation(
+            self.options.connection_listener(),
+            self.options.message_listener(),
+            self.options.channel_listener(),
+            self.options.contact_listener(),
+            self.options.session_listener(),
+            self.options.friend_request_listener(),
+            self.running.clone(),
+            self.connected.clone(),
+            self.ready.clone(),
+            generation,
+            self.generation.clone(),
+        ));
         VerticleOptions {
             options: self.options.clone(),
-            listeners: self.listeners.clone(),
+            listeners,
+            #[cfg(test)]
+            test_connector: self.test_connector.clone(),
         }
     }
 }
@@ -872,4 +936,231 @@ fn check_role(role: Role) -> Result<()> {
         ));
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::{
+        collections::VecDeque,
+        io,
+        sync::Mutex,
+        time::Duration,
+    };
+    use tokio::{
+        io::{AsyncReadExt, AsyncWriteExt, DuplexStream, duplex},
+        sync::oneshot,
+    };
+    use crate::{ConnectionListener, ConnectionRefusal, options::OptionsBuilder};
+
+    struct TempDir(std::path::PathBuf);
+    impl Drop for TempDir {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.0);
+        }
+    }
+
+    struct RecordingListener {
+        disconnected: Arc<AtomicU64>,
+        failures: Arc<Mutex<Vec<Option<ConnectionRefusal>>>>,
+    }
+
+    impl ConnectionListener for RecordingListener {
+        fn on_ready(&self) {}
+
+        fn on_disconnected(&self) {
+            self.disconnected.fetch_add(1, Ordering::AcqRel);
+        }
+
+        fn on_connection_failed(&self, error: &Error) {
+            self.failures.lock().unwrap().push(error.connection_refusal());
+        }
+    }
+
+    async fn read_packet(stream: &mut DuplexStream) -> (u8, Vec<u8>) {
+        let header = stream.read_u8().await.unwrap();
+        let mut remaining = 0usize;
+        let mut shift = 0u32;
+        loop {
+            let byte = stream.read_u8().await.unwrap();
+            remaining |= usize::from(byte & 0x7F) << shift;
+            if byte & 0x80 == 0 {
+                break;
+            }
+            shift += 7;
+        }
+        let mut body = vec![0; remaining];
+        stream.read_exact(&mut body).await.unwrap();
+        (header, body)
+    }
+
+    fn random_key_id() -> Id {
+        Id::from(signature::KeyPair::random().public_key())
+    }
+
+    fn duplex_connector(
+        sockets: Vec<DuplexStream>,
+    ) -> crate::internal::engine::TestSocketConnector {
+        let queue = Arc::new(Mutex::new(VecDeque::from(sockets)));
+        Arc::new(move || {
+            let socket = queue.lock().unwrap().pop_front();
+            Box::pin(async move {
+                socket.ok_or_else(|| io::Error::other("unexpected connection"))
+            })
+        })
+    }
+
+    #[tokio::test]
+    async fn cancelled_start_does_not_clobber_successful_retry() {
+        let dir = TempDir(std::env::temp_dir().join(format!("boson-client-cancel-{}", Id::random())));
+        std::fs::create_dir_all(&dir.0).unwrap();
+
+        let (client_sock1, mut broker_sock1) = duplex(2048);
+        let (client_sock2, mut broker_sock2) = duplex(2048);
+
+        let (conn1_seen_tx, conn1_seen_rx) = oneshot::channel::<()>();
+        let (conn1_release_tx, conn1_release_rx) = oneshot::channel::<()>();
+
+        let server_task = tokio::spawn(async move {
+            // Connection 1: receive CONNECT, signal test, wait for release, then attempt
+            // to reply with NotAuthorized (0x87).
+            let (header, _) = read_packet(&mut broker_sock1).await;
+            assert_eq!(header, 0x10);
+            let _ = conn1_seen_tx.send(());
+
+            let conn1_task = tokio::spawn(async move {
+                let _ = conn1_release_rx.await;
+                let _ = broker_sock1.write_all(&[0x20, 3, 0, 0x87, 0]).await;
+            });
+
+            // Connection 2 (retry): accept CONNECT + SUBSCRIBE cleanly and stay open.
+            let (header, _) = read_packet(&mut broker_sock2).await;
+            assert_eq!(header, 0x10);
+            broker_sock2.write_all(&[0x20, 3, 0, 0, 0]).await.unwrap();
+            let (header, sub_body) = read_packet(&mut broker_sock2).await;
+            assert_eq!(header, 0x82);
+            broker_sock2
+                .write_all(&[0x90, 6, sub_body[0], sub_body[1], 0x00, 0x01, 0x01, 0x01])
+                .await
+                .unwrap();
+
+            conn1_task.await.unwrap();
+            broker_sock2
+        });
+
+        let disconnected = Arc::new(AtomicU64::new(0));
+        let failures = Arc::new(Mutex::new(Vec::new()));
+        let options = OptionsBuilder::new()
+            .with_peer_id(random_key_id())
+            .with_peer_endpoint("mqtt://127.0.0.1:1883")
+            .unwrap()
+            .with_user_keypair(signature::KeyPair::random())
+            .with_device_keypair(signature::KeyPair::random())
+            .with_data_dir(&dir.0)
+            .with_connection_listener(RecordingListener {
+                disconnected: disconnected.clone(),
+                failures: failures.clone(),
+            })
+            .build()
+            .unwrap();
+
+        let mut client = Client::new(options);
+        client.test_connector = Some(duplex_connector(vec![client_sock1, client_sock2]));
+
+        // Start attempt 1 and cancel it as soon as CONNECT reaches the broker.
+        {
+            let start_fut = client.start();
+            tokio::pin!(start_fut);
+            tokio::select! {
+                _ = conn1_seen_rx => {}
+                res = &mut start_fut => panic!("first start should not finish before CONNACK: {res:?}"),
+            }
+            // Dropping start_fut here cancels attempt 1.
+        }
+        assert!(!client.is_running());
+        assert!(!client.is_connected());
+
+        // Retry start() immediately: must abort/join attempt 1 promptly (well under
+        // rumqttc's 5s connect timeout) and connect on attempt 2.
+        tokio::time::timeout(Duration::from_secs(2), client.start())
+            .await
+            .expect("retry start() should not stall waiting on cancelled attempt 1")
+            .unwrap();
+        assert!(client.is_running());
+        assert!(client.is_connected());
+
+        // Release connection 1 to send NotAuthorized and verify attempt 2 stays healthy.
+        let _ = conn1_release_tx.send(());
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        assert!(client.is_running(), "cancelled attempt 1 must not clear active retry's is_running()");
+        assert!(client.is_connected(), "cancelled attempt 1 must not clear active retry's is_connected()");
+        assert_eq!(disconnected.load(Ordering::Acquire), 0);
+        assert!(failures.lock().unwrap().is_empty());
+
+        client.stop().await.unwrap();
+        assert!(!client.is_running());
+        let _broker_sock2 = server_task.await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn initial_terminal_refusal_surfaces_error_and_allows_clean_retry() {
+        let dir = TempDir(std::env::temp_dir().join(format!("boson-client-refusal-{}", Id::random())));
+        std::fs::create_dir_all(&dir.0).unwrap();
+
+        let (client_sock1, mut broker_sock1) = duplex(2048);
+        let (client_sock2, mut broker_sock2) = duplex(2048);
+
+        let server_task = tokio::spawn(async move {
+            // Attempt 1: terminal NotAuthorized (0x87).
+            let (header, _) = read_packet(&mut broker_sock1).await;
+            assert_eq!(header, 0x10);
+            broker_sock1.write_all(&[0x20, 3, 0, 0x87, 0]).await.unwrap();
+            drop(broker_sock1);
+
+            // Attempt 2: Success.
+            let (header, _) = read_packet(&mut broker_sock2).await;
+            assert_eq!(header, 0x10);
+            broker_sock2.write_all(&[0x20, 3, 0, 0, 0]).await.unwrap();
+            let (header, sub_body) = read_packet(&mut broker_sock2).await;
+            assert_eq!(header, 0x82);
+            broker_sock2
+                .write_all(&[0x90, 6, sub_body[0], sub_body[1], 0x00, 0x01, 0x01, 0x01])
+                .await
+                .unwrap();
+            broker_sock2
+        });
+
+        let disconnected = Arc::new(AtomicU64::new(0));
+        let failures = Arc::new(Mutex::new(Vec::new()));
+        let options = OptionsBuilder::new()
+            .with_peer_id(random_key_id())
+            .with_peer_endpoint("mqtt://127.0.0.1:1883")
+            .unwrap()
+            .with_user_keypair(signature::KeyPair::random())
+            .with_device_keypair(signature::KeyPair::random())
+            .with_data_dir(&dir.0)
+            .with_connection_listener(RecordingListener {
+                disconnected: disconnected.clone(),
+                failures: failures.clone(),
+            })
+            .build()
+            .unwrap();
+
+        let mut client = Client::new(options);
+        client.test_connector = Some(duplex_connector(vec![client_sock1, client_sock2]));
+
+        let err = client.start().await.unwrap_err();
+        assert_eq!(err.connection_refusal(), Some(ConnectionRefusal::NotAuthorized));
+        assert!(!client.is_running());
+        assert!(!client.is_connected());
+        assert!(failures.lock().unwrap().is_empty());
+
+        client.start().await.unwrap();
+        assert!(client.is_running());
+        assert!(client.is_connected());
+
+        client.stop().await.unwrap();
+        assert!(!client.is_running());
+        let _broker_sock2 = server_task.await.unwrap();
+    }
 }

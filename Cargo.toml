@@ -41,7 +41,7 @@ boson-messaging-client = { path = "clients/messaging", version = "0.1.0" }
 boson-tools-common = { path = "tools/common", version = "0.1.0" }
 
 # Third-party crates: the only place their versions are set.
-base64 = "0.22.1"
+base64 = "0.23.1"
 blake2b_simd = "1.0.3"
 boring = "5.5"
 bs58 = "0.5.0"
@@ -67,7 +67,7 @@ rbtree = "0.2.0"
 reedline = { version = "0.47.0", features = ["external_printer"] }
 reqwest = { version = "0.13.1", features = ["json"] }
 rice-proto = { version = "=0.4.3", default-features = false, features = ["std"] }
-rumqttc = "0.25.1"
+rumqttc = { package = "rumqttc-next", version = "0.35.0", default-features = false, features = ["use-rustls-no-provider"] }
 rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", "std", "tls12", "logging"] }
 rustls-platform-verifier = "0.7"
 serde = { version = "1.0", features = ["derive"] }

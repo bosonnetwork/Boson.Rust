@@ -25,3 +25,5 @@ mod operations;
 mod mqtt;
 
 pub(crate) use engine::ClientEngine;
+#[cfg(test)]
+pub(crate) use mqtt::TestSocketConnector;
