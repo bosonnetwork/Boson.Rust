@@ -19,3 +19,5 @@ Java
 
 # Local API test deployment configuration (never commit)
 .env.test
+.env.test.*
+!.env.test.sample

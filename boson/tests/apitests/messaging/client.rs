@@ -530,6 +530,7 @@ mod lifecycle {
     use super::*;
 
     #[tokio::test]
+    #[ignore = "requires live messaging service"]
     #[serial]
     async fn test_start_and_stop() {
         with_unstarted_client(Client::new(build_options(TestUser::Bob)), async |client| {
@@ -594,6 +595,7 @@ mod lifecycle {
     }
 
     #[tokio::test]
+    #[ignore = "requires live messaging service"]
     #[serial]
     async fn test_operations_require_connection() {
         with_unstarted_client(Client::new(build_options(TestUser::Bob)), async |client| {
@@ -740,6 +742,7 @@ mod friend_requests {
     use super::*;
 
     #[tokio::test]
+    #[ignore = "requires live messaging service"]
     #[serial]
     async fn test_add_friend_with_session_key() {
         let (bob, alice) = create_clients(TestUser::Bob, TestUser::Alice);
@@ -792,6 +795,7 @@ mod contacts {
     use super::*;
 
     #[tokio::test]
+    #[ignore = "requires live messaging service"]
     #[serial]
     async fn test_contact_update_and_removal() {
         let (bob, alice) = create_clients(TestUser::Bob, TestUser::Alice);
@@ -879,6 +883,7 @@ mod conversations {
     use super::*;
 
     #[tokio::test]
+    #[ignore = "requires live messaging service"]
     #[serial]
     async fn test_conversation() {
         let (bob, alice, mut received_rx) =
@@ -958,6 +963,7 @@ mod messages {
     use super::*;
 
     #[tokio::test]
+    #[ignore = "requires live messaging service"]
     #[serial]
     async fn test_message_delivery() {
         let (bob, alice, mut received_rx) =
@@ -1027,6 +1033,7 @@ mod sessions {
     use super::*;
 
     #[tokio::test]
+    #[ignore = "requires live messaging service"]
     #[serial]
     async fn test_sessions() {
         with_started_client(Client::new(build_options(TestUser::Bob)), async |client| {
@@ -1081,6 +1088,7 @@ mod channels {
     use super::*;
 
     #[tokio::test]
+    #[ignore = "requires live messaging service"]
     #[serial]
     async fn test_channel_creation_metadata_and_tickets() {
         with_started_client(Client::new(build_options(TestUser::Bob)), async |bob| {
@@ -1186,6 +1194,7 @@ mod channels {
     }
 
     #[tokio::test]
+    #[ignore = "requires live messaging service"]
     #[serial]
     async fn test_channel_message() {
         let (bob, alice, mut received_rx) =
@@ -1303,6 +1312,7 @@ mod channels {
     }
 
     #[tokio::test]
+    #[ignore = "requires live messaging service"]
     #[serial]
     async fn test_channel_member() {
         let (bob, alice) = create_clients(TestUser::Bob, TestUser::Alice);
@@ -1402,6 +1412,7 @@ mod channels {
     }
 
     #[tokio::test]
+    #[ignore = "requires live messaging service"]
     #[serial]
     async fn test_channel_session_key_rotation() {
         let (rotated, _rotated_rx) = mpsc::unbounded_channel();

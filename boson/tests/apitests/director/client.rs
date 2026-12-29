@@ -32,6 +32,7 @@ mod tests {
     use super::*;
 
     #[tokio::test]
+    #[ignore = "requires live director"]
     async fn test_fetch_node_status() {
         let url = testenv::director_url();
 
@@ -59,6 +60,7 @@ mod tests {
     }
 
     #[tokio::test]
+    #[ignore = "requires live director"]
     async fn test_login_and_fetch_profile() -> Result<()> {
         let url = testenv::director_url();
 
@@ -98,8 +100,8 @@ mod tests {
         Ok(())
     }
 
-    #[ignore]
     #[tokio::test]
+    #[ignore = "requires live director"]
     async fn test_register_new_user() -> Result<()> {
         let url = testenv::director_url();
         let user_key = KeyPair::random();
