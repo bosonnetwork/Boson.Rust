@@ -288,6 +288,7 @@ dependencies = [
  "boson-ion-store-client",
  "boson-messaging-client",
  "boson-tls",
+ "get_if_addrs",
  "hex",
  "log",
  "rand 0.10.5",

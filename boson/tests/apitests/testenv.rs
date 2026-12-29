@@ -160,6 +160,25 @@ pub fn super_node_id() -> Result<Option<Id>, String> {
     }
 }
 
+fn resolve_workspace_path(manifest_dir: &Path, raw: &str) -> PathBuf {
+    let path = PathBuf::from(raw);
+    if path.is_absolute() {
+        path
+    } else if let Some(workspace_root) = manifest_dir.parent() {
+        workspace_root.join(path)
+    } else {
+        path
+    }
+}
+
+/// Returns the configured Boson Java repository root from `BOSON_TEST_JAVA_ROOT`,
+/// resolving relative paths against the `Boson.Rust` workspace root.
+#[allow(dead_code)]
+pub fn java_root() -> Option<PathBuf> {
+    var("BOSON_TEST_JAVA_ROOT")
+        .map(|raw| resolve_workspace_path(Path::new(env!("CARGO_MANIFEST_DIR")), &raw))
+}
+
 /// Ensures `user_key` (and optionally `device_key`) is registered on Director.
 ///
 /// - Checks whether the user exists on Director and registers it via PoW if
@@ -653,5 +672,18 @@ mod tests {
             .await
             .expect("Missing user without device should be registered");
         server.await.unwrap();
+    }
+
+    #[test]
+    fn test_resolve_workspace_path() {
+        let manifest_dir = Path::new("/workspace/Boson.Rust/boson");
+        assert_eq!(
+            resolve_workspace_path(manifest_dir, "../Boson"),
+            PathBuf::from("/workspace/Boson.Rust/../Boson")
+        );
+        assert_eq!(
+            resolve_workspace_path(manifest_dir, "/opt/boson-java"),
+            PathBuf::from("/opt/boson-java")
+        );
     }
 }
