@@ -20,36 +20,40 @@
 
 //! Opt-in live cross-language Java <-> Rust interoperability tests.
 //!
-//! Spawns the sibling Java `Boson/clients/data-channel` `InteropPeerMain` test peer over a
-//! localhost TCP signaling relay and exercises live ICE, TLS 1.3 mutual authentication with
+//! Spawns the Java `clients/data-channel` `InteropPeerMain` test peer over a localhost TCP
+//! signaling relay and exercises live ICE, TLS 1.3 mutual authentication with
 //! `boson:certbind:1` Ed25519 identity bindings, QUIC streams and datagrams, simultaneous-open
 //! collapsible glare, and forward/reverse TCP port-forwarding tunnels in both directions.
 //!
-//! Preparation (once, after compiling `Boson/clients/data-channel` test classes):
-//! ```sh
-//! mvn -f ../Boson/clients/data-channel/pom.xml -o test-compile \
-//!     dependency:build-classpath -Dmdep.outputFile=target/interop-classpath.txt -DincludeScope=test
-//! ```
+//! Configuration (via process environment or `.env.test`; see `boson/tests/.env.test.example`):
+//! - `BOSON_TEST_JAVA_ROOT`: path to the Boson Java repository root (relative paths resolve
+//!   against the `Boson.Rust` workspace root). When unset, Boson Java is treated as unavailable
+//!   and these tests log a warning and return early.
+//! - `BOSON_JAVA_INTEROP_CP`: optional direct Java classpath override.
+//!
+//! When `BOSON_TEST_JAVA_ROOT` is set and `clients/data-channel/target/interop-classpath.txt` or
+//! compiled test classes are missing (or older than `InteropPeerMain.java`),
+//! `resolve_java_classpath()` automatically runs Maven (`-o [test-compile]
+//! dependency:build-classpath`) once per test binary invocation.
 //!
 //! Run:
 //! ```sh
-//! cargo test --offline -p boson-datachannel --test java_interop -- --ignored --nocapture --test-threads=1
+//! cargo test -p boson --all-features --test apitests datachannel::java_interop \
+//!     -- --ignored --nocapture --test-threads=1
 //! ```
-//!
-//! You may also override the Java classpath via the `BOSON_JAVA_INTEROP_CP` environment variable.
 
 use std::net::{IpAddr, Ipv4Addr, SocketAddr};
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::Stdio;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
 
-use boson_api::{CryptoIdentity, Id, Identity, signature};
-use boson_datachannel::{
+use boson::datachannel::{
     BoxFuture, ChannelError, DataChannel, DataChannelConfig, DataChannelManager, IncomingSignal,
     Result, SignalCodec, SignalMessage, SignalType, SignalingChannel, Tunnel, TunnelAuthorizer,
     TunnelEndpoint, TunnelMode, TunnelPolicy,
 };
+use boson::{CryptoIdentity, Id, Identity, signature};
 use sha2::{Digest, Sha256};
 use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
 use tokio::net::{TcpListener, TcpStream};
@@ -57,43 +61,138 @@ use tokio::process::{Child, Command};
 use tokio::sync::mpsc;
 use tokio::time::timeout;
 
+use crate::testenv;
+
 const INTEROP_ALPN: &str = "boson-interop/1";
 
-fn resolve_java_classpath() -> String {
-    if let Ok(cp) = std::env::var("BOSON_JAVA_INTEROP_CP")
-        && !cp.trim().is_empty()
-    {
-        return cp;
+static JAVA_CLASSPATH: OnceLock<std::result::Result<String, String>> = OnceLock::new();
+
+fn java_runtime_available() -> bool {
+    std::process::Command::new("java")
+        .arg("-version")
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status()
+        .is_ok_and(|status| status.success())
+}
+
+fn needs_recompile(src: &Path, class: &Path) -> bool {
+    let Ok(class_meta) = std::fs::metadata(class) else {
+        return true;
+    };
+    let (Ok(src_mtime), Ok(class_mtime)) = (
+        std::fs::metadata(src).and_then(|m| m.modified()),
+        class_meta.modified(),
+    ) else {
+        return false;
+    };
+    src_mtime > class_mtime
+}
+
+fn compute_java_classpath() -> std::result::Result<String, String> {
+    if !java_runtime_available() {
+        return Err("Java runtime ('java') is not available on PATH".to_owned());
     }
 
-    let manifest_dir = Path::new(env!("CARGO_MANIFEST_DIR"));
-    let java_module: PathBuf = manifest_dir.join("../../../Boson/clients/data-channel");
+    if let Some(cp) = testenv::var("BOSON_JAVA_INTEROP_CP") {
+        return Ok(cp);
+    }
+
+    let Some(java_root) = testenv::java_root() else {
+        return Err(
+            "BOSON_TEST_JAVA_ROOT is not set; Boson Java is unavailable".to_owned(),
+        );
+    };
+    let java_module = java_root.join("clients/data-channel");
+    let pom = java_module.join("pom.xml");
+    if !pom.is_file() {
+        return Err(format!(
+            "Boson Java data-channel module not found at {} (from BOSON_TEST_JAVA_ROOT={})",
+            java_module.display(),
+            java_root.display()
+        ));
+    }
+
+    let interop_src =
+        java_module.join("src/test/java/io/bosonnetwork/datachannel/InteropPeerMain.java");
+    if !interop_src.is_file() {
+        return Err(format!(
+            "Java InteropPeerMain source not found at {}",
+            interop_src.display()
+        ));
+    }
+
     let cp_file = java_module.join("target/interop-classpath.txt");
     let test_classes = java_module.join("target/test-classes");
     let main_classes = java_module.join("target/classes");
+    let interop_class = test_classes.join("io/bosonnetwork/datachannel/InteropPeerMain.class");
 
-    let deps = std::fs::read_to_string(&cp_file).unwrap_or_else(|e| {
-        panic!(
-            "Failed to read Java interop classpath file {} ({e}). Generate it first with:\n  \
-             mvn -f {}/pom.xml -o test-compile dependency:build-classpath \
-             -Dmdep.outputFile=target/interop-classpath.txt -DincludeScope=test",
-            cp_file.display(),
-            java_module.display()
+    let need_compile = !main_classes.is_dir() || needs_recompile(&interop_src, &interop_class);
+    let need_cp = !cp_file.is_file();
+
+    if need_compile || need_cp {
+        let mvn = if cfg!(windows) { "mvn.cmd" } else { "mvn" };
+        let mut cmd = std::process::Command::new(mvn);
+        cmd.current_dir(&java_module).arg("-f").arg("pom.xml").arg("-o");
+        if need_compile {
+            cmd.arg("test-compile");
+        }
+        cmd.arg("dependency:build-classpath")
+            .arg("-Dmdep.outputFile=target/interop-classpath.txt")
+            .arg("-DincludeScope=test");
+
+        let output = cmd.output().map_err(|e| {
+            format!(
+                "Failed to invoke '{mvn}' to prepare Boson Java interop classpath ({e})"
+            )
+        })?;
+        if !output.status.success() {
+            let stderr = String::from_utf8_lossy(&output.stderr);
+            let stdout = String::from_utf8_lossy(&output.stdout);
+            let detail = if !stderr.trim().is_empty() {
+                stderr.trim()
+            } else {
+                stdout.trim()
+            };
+            let tail: Vec<&str> = detail.lines().rev().take(8).collect();
+            let summary: String = tail.into_iter().rev().collect::<Vec<_>>().join("\n");
+            return Err(format!(
+                "Maven failed to prepare Boson Java interop classpath (exit {}):\n{}",
+                output.status, summary
+            ));
+        }
+    }
+
+    let deps = std::fs::read_to_string(&cp_file).map_err(|e| {
+        format!(
+            "Failed to read generated Java interop classpath file {} ({e})",
+            cp_file.display()
         )
-    });
-    assert!(
-        test_classes.is_dir(),
-        "Missing Java test-classes directory {}",
-        test_classes.display()
-    );
+    })?;
+    if !test_classes.is_dir() || !interop_class.is_file() {
+        return Err(format!(
+            "Missing compiled Java InteropPeerMain class at {}",
+            interop_class.display()
+        ));
+    }
 
     let sep = if cfg!(windows) { ";" } else { ":" };
-    format!(
+    Ok(format!(
         "{}{sep}{}{sep}{}",
         test_classes.display(),
         main_classes.display(),
         deps.trim()
-    )
+    ))
+}
+
+fn resolve_java_classpath(test_name: &str) -> Option<&'static str> {
+    match JAVA_CLASSPATH.get_or_init(compute_java_classpath) {
+        Ok(cp) => Some(cp.as_str()),
+        Err(reason) => {
+            eprintln!("WARNING: skipping {test_name}: {reason}");
+            None
+        }
+    }
 }
 
 fn pick_bind_ipv4() -> IpAddr {
@@ -475,7 +574,9 @@ async fn verify_rust_concurrent_tcp_echo(
 #[tokio::test]
 #[ignore = "live Java <-> Rust interop test; requires compiled Boson/clients/data-channel test classpath"]
 async fn interop_rust_offerer_to_java_answerer_datachannel() {
-    let cp = resolve_java_classpath();
+    let Some(cp) = resolve_java_classpath("interop_rust_offerer_to_java_answerer_datachannel") else {
+        return;
+    };
     let bind_ip = pick_bind_ipv4();
     let rust_id = Arc::new(CryptoIdentity::from(
         signature::KeyPair::try_from_seed(&deterministic_seed(1)).unwrap(),
@@ -487,7 +588,7 @@ async fn interop_rust_offerer_to_java_answerer_datachannel() {
         RelaySignalingChannel::start_for_peers(*rust_id.id(), *java_id.id(), false).await;
 
     let mut java = JavaPeerHandle::spawn(
-        &cp,
+        cp,
         signal_port,
         bind_ip,
         &java_seed,
@@ -573,7 +674,9 @@ async fn interop_rust_offerer_to_java_answerer_datachannel() {
 #[tokio::test]
 #[ignore = "live Java <-> Rust interop test; requires compiled Boson/clients/data-channel test classpath"]
 async fn interop_java_offerer_to_rust_answerer_datachannel() {
-    let cp = resolve_java_classpath();
+    let Some(cp) = resolve_java_classpath("interop_java_offerer_to_rust_answerer_datachannel") else {
+        return;
+    };
     let bind_ip = pick_bind_ipv4();
     let rust_id = Arc::new(CryptoIdentity::from(
         signature::KeyPair::try_from_seed(&deterministic_seed(3)).unwrap(),
@@ -592,7 +695,7 @@ async fn interop_java_offerer_to_rust_answerer_datachannel() {
             .expect("rust manager");
 
     let mut java = JavaPeerHandle::spawn(
-        &cp,
+        cp,
         signal_port,
         bind_ip,
         &java_seed,
@@ -669,7 +772,9 @@ async fn interop_java_offerer_to_rust_answerer_datachannel() {
 #[tokio::test]
 #[ignore = "live Java <-> Rust interop test; requires compiled Boson/clients/data-channel test classpath"]
 async fn interop_live_cross_language_collapsible_glare() {
-    let cp = resolve_java_classpath();
+    let Some(cp) = resolve_java_classpath("interop_live_cross_language_collapsible_glare") else {
+        return;
+    };
     let bind_ip = pick_bind_ipv4();
     let rust_id = Arc::new(CryptoIdentity::from(
         signature::KeyPair::try_from_seed(&deterministic_seed(5)).unwrap(),
@@ -688,7 +793,7 @@ async fn interop_live_cross_language_collapsible_glare() {
             .expect("rust manager");
 
     let mut java = JavaPeerHandle::spawn(
-        &cp,
+        cp,
         signal_port,
         bind_ip,
         &java_seed,
@@ -756,7 +861,9 @@ async fn interop_live_cross_language_collapsible_glare() {
 #[tokio::test]
 #[ignore = "live Java <-> Rust interop test; requires compiled Boson/clients/data-channel test classpath"]
 async fn interop_forward_tunnel_both_directions() {
-    let cp = resolve_java_classpath();
+    let Some(cp) = resolve_java_classpath("interop_forward_tunnel_both_directions") else {
+        return;
+    };
     let bind_ip = pick_bind_ipv4();
 
     // Direction 1: Rust initiator (-L) -> Java acceptor (TCP echo backend)
@@ -770,7 +877,7 @@ async fn interop_forward_tunnel_both_directions() {
             RelaySignalingChannel::start_for_peers(*rust_id.id(), *java_id.id(), false).await;
 
         let mut java = JavaPeerHandle::spawn(
-            &cp,
+            cp,
             signal_port,
             bind_ip,
             &java_seed,
@@ -841,7 +948,7 @@ async fn interop_forward_tunnel_both_directions() {
                 .unwrap();
 
         let mut java = JavaPeerHandle::spawn(
-            &cp,
+            cp,
             signal_port,
             bind_ip,
             &java_seed,
@@ -875,7 +982,9 @@ async fn interop_forward_tunnel_both_directions() {
 #[tokio::test]
 #[ignore = "live Java <-> Rust interop test; requires compiled Boson/clients/data-channel test classpath"]
 async fn interop_reverse_tunnel_both_directions() {
-    let cp = resolve_java_classpath();
+    let Some(cp) = resolve_java_classpath("interop_reverse_tunnel_both_directions") else {
+        return;
+    };
     let bind_ip = pick_bind_ipv4();
 
     // Direction 1: Rust initiator (-R, ephemeral port 0) -> Java acceptor (binds TCP listener)
@@ -891,7 +1000,7 @@ async fn interop_reverse_tunnel_both_directions() {
         let (rust_target_port, echo_task) = start_rust_echo_server().await;
 
         let mut java = JavaPeerHandle::spawn(
-            &cp,
+            cp,
             signal_port,
             bind_ip,
             &java_seed,
@@ -961,7 +1070,7 @@ async fn interop_reverse_tunnel_both_directions() {
                 .unwrap();
 
         let mut java = JavaPeerHandle::spawn(
-            &cp,
+            cp,
             signal_port,
             bind_ip,
             &java_seed,

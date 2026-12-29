@@ -89,6 +89,11 @@ mod messaging {
     mod options;
     mod setup;
 }
+
+#[cfg(all(test, feature = "datachannel"))]
+mod datachannel {
+    mod java_interop;
+}
 // helper function
 fn randomize_bytes<const N: usize>(array: &mut [u8; N]) {
     boson::crypto::random::random_array_secure(array);
