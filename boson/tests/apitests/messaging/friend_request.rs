@@ -289,6 +289,7 @@ where
 }
 
 #[tokio::test]
+#[ignore = "requires live messaging service"]
 #[serial]
 async fn test_sent_request_before_acceptance() {
     let (sender, _sender_events) = create_client_with_friend_request_capture(TestUser::Bob);
@@ -328,6 +329,7 @@ async fn test_sent_request_before_acceptance() {
 }
 
 #[tokio::test]
+#[ignore = "requires live messaging service"]
 #[serial]
 async fn test_sent_request_after_acceptance() {
     let (sender, mut sender_events) = create_client_with_friend_request_capture(TestUser::Bob);
@@ -381,6 +383,7 @@ async fn test_sent_request_after_acceptance() {
 }
 
 #[tokio::test]
+#[ignore = "requires live messaging service"]
 #[serial]
 async fn test_received_request_before_acceptance() {
     let (sender, _sender_events) = create_client_with_friend_request_capture(TestUser::Bob);
@@ -423,6 +426,7 @@ async fn test_received_request_before_acceptance() {
 }
 
 #[tokio::test]
+#[ignore = "requires live messaging service"]
 #[serial]
 async fn test_received_request_after_acceptance() {
     let (sender, mut sender_events) = create_client_with_friend_request_capture(TestUser::Bob);
