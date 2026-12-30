@@ -37,7 +37,7 @@ url.workspace = true
 # For examples/chat, which uses the client through the `boson` facade.
 boson = { workspace = true, features = ["messaging"] }
 clap.workspace = true
-reedline.workspace = true
+rustyline.workspace = true
 
 [lints]
 workspace = true

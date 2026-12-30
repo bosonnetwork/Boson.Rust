@@ -10,7 +10,7 @@ members = [
 [workspace.package]
 version = "0.1.0"
 edition = "2024"
-rust-version = "1.92"
+rust-version = "1.98"
 license = "MIT"
 repository = "https://github.com/bosonnetwork/Boson.Rust"
 homepage = "https://bosonnetwork.io"
@@ -63,7 +63,7 @@ once_cell = "1.17"
 quiche = { version = "=0.30.1", features = ["gcongestion"] }
 rand = "0.10.1"
 rbtree = "0.2.0"
-reedline = { version = "0.47.0", features = ["external_printer"] }
+rustyline = { version = "19.0", default-features = false }
 reqwest = { version = "0.13.1", features = ["json"] }
 rice-proto = { version = "=0.4.3", default-features = false, features = ["std"] }
 rumqttc = { package = "rumqttc-next", version = "0.35.0", default-features = false, features = ["use-rustls-no-provider"] }
@@ -74,7 +74,7 @@ serde_json = { version = "1.0", features = ["preserve_order"] }
 serde_repr = "0.1"
 serde_with = "3.12.0"
 serde-saphyr = { version = "3.2", default-features = false, features = ["deserialize", "serialize"] }
-serial_test = "2.0"
+serial_test = "3.5.0"
 sha2 = "0.11.0"
 socket2 = "0.6"
 static_assertions = "1.1.0"
