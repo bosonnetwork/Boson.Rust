@@ -20,12 +20,14 @@
 
 use super::task::Task;
 
+type TaskCallback = Box<dyn Fn(&dyn Task)>;
+
 #[derive(Default)]
 pub(crate) struct TaskListener {
-    started_fn: Option<Box<dyn Fn(&dyn Task)>>,
-    completed_fn: Option<Box<dyn Fn(&dyn Task)>>,
-    canceled_fn: Option<Box<dyn Fn(&dyn Task)>>,
-    ended_fn: Option<Box<dyn Fn(&dyn Task)>>,
+    started_fn: Option<TaskCallback>,
+    completed_fn: Option<TaskCallback>,
+    canceled_fn: Option<TaskCallback>,
+    ended_fn: Option<TaskCallback>,
 }
 
 impl TaskListener {

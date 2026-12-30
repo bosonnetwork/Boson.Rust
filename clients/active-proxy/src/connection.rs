@@ -654,7 +654,8 @@ impl ProxyConnection {
     }
 
     async fn disconnect_upstream(self: &Rc<Self>) {
-        if let Some(mut tx) = self.upstream_tx.borrow_mut().take() {
+        let tx = self.upstream_tx.borrow_mut().take();
+        if let Some(mut tx) = tx {
             let _ = tx.shutdown().await;
         }
         *self.upstream_rx.borrow_mut() = None;
@@ -768,27 +769,35 @@ impl ProxyConnection {
         let mut ticker = time::interval_at(Instant::now() + duration, duration);
 
         loop {
+            if *self.state.borrow() == State::Closed {
+                break;
+            }
+            let mut relay_rx = self.relay_rx.borrow_mut().take();
+            let mut upstream_rx = self.upstream_rx.borrow_mut().take();
             let event = tokio::select! {
                 rc = async {
-                    let mut reader = self.relay_rx.borrow_mut();
-                    let Some(stream) = reader.as_mut() else {
+                    let Some(stream) = relay_rx.as_mut() else {
                         return Ok(0);
                     };
                     stream.read(&mut relay_buff).await.map_err(|e| e.into())
-                }, if self.relay_rx.borrow().is_some() => {
+                }, if relay_rx.is_some() => {
                     Event::Relay(rc)
                 },
                 rc = async {
-                    let mut reader = self.upstream_rx.borrow_mut();
-                    let Some(stream) = reader.as_mut() else {
+                    let Some(stream) = upstream_rx.as_mut() else {
                         return Ok(0);
                     };
                     stream.read(&mut upstream_buff).await.map_err(|e| e.into())
-                }, if self.upstream_rx.borrow().is_some() => {
+                }, if upstream_rx.is_some() => {
                     Event::Upstream(rc)
                 },
                 _ = ticker.tick() => Event::Tick,
             };
+            if *self.state.borrow() == State::Closed {
+                break;
+            }
+            *self.relay_rx.borrow_mut() = relay_rx;
+            *self.upstream_rx.borrow_mut() = upstream_rx;
 
             let action = match event {
                 Event::Relay(rc) => match rc {

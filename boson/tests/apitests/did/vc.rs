@@ -145,7 +145,7 @@ mod tests {
 			.with_type("Email", "https://example.com/credentials/email/v1").unwrap()
 			.with_name("John Doe's Profile")
 			.with_description("This is a test profile")
-			.with_subject(subject.clone())
+			.with_subject(subject)
 			.with_valid_from(SystemTime::now() - Duration::from_secs(day))
 			.with_valid_until(SystemTime::now() + Duration::from_secs(day * 30))
 			.with_claim("name", "John Doe")

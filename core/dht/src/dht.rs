@@ -105,6 +105,7 @@ enum StoreOutcome {
     Ignored,
 }
 
+#[allow(clippy::upper_case_acronyms)]
 pub(crate) struct DHT {
     identity: Arc<CryptoIdentity>,
     network: Network,
@@ -162,7 +163,7 @@ impl DHT {
     ) -> Rc<Self> {
         let ip = host.parse().expect("DHT host should be a valid IP address");
         let ni = NodeInfo::new(
-            options.identity.id().clone(),
+            *options.identity.id(),
             SocketAddr::new(ip, port),
         );
 
@@ -254,7 +255,7 @@ impl DHT {
     // ---- Routing table filling and maintenance --------------------------------
 
     fn fill_home_bucket(self: &Rc<Self>, nodes: Vec<NodeInfo>, promise: Promise<()>) {
-        let mut task = Box::new(NodeLookupTask::new(self.clone(), self.id().clone(), false));
+        let mut task = Box::new(NodeLookupTask::new(self.clone(), *self.id(), false));
         task.with_name("Bootstrap: filling home bucket".into());
         task.with_bootstrap(true);
         task.with_inject_candidates(nodes);
@@ -273,7 +274,7 @@ impl DHT {
             }
 
             bucket.borrow_mut().update_refresh_time();
-            let prefix = bucket.borrow().prefix().clone();
+            let prefix = *bucket.borrow().prefix();
             let target = prefix.random_id();
 
             let (promise, future) = Promise::<()>::pair();
@@ -305,7 +306,7 @@ impl DHT {
         let (prefix, need_refresh, need_replacement) = {
             let borrowed = bucket.borrow();
             (
-                borrowed.prefix().clone(),
+                *borrowed.prefix(),
                 borrowed.needs_refreshing(),
                 borrowed.needs_replacement(),
             )
@@ -359,7 +360,7 @@ impl DHT {
         debug!("Periodic: random ping ...");
 
         let call = RpcCall::new(entry, msg::ping_request());
-        let _ = self.send_call(call);
+        self.send_call(call);
     }
 
     fn routing_table_maintenance(self: &Rc<Self>) {
@@ -374,10 +375,10 @@ impl DHT {
 
         let dht = self.clone();
         let ids = self.bootstrap_ids.borrow().clone();
-        let _ = self.rt().maintenance(
+        self.rt().maintenance(
             ids.as_slice(),
             EasyHandler::new(move |bucket: &Rc<RefCell<KBucket>>| {
-                let prefix = bucket.borrow().prefix().clone();
+                let prefix = *bucket.borrow().prefix();
                 Self::try_ping_maintenance(
                     dht.clone(),
                     bucket.clone(),
@@ -417,7 +418,7 @@ impl DHT {
         self.routing_table_maintenance();
 
         let dht = self.clone();
-        let _ = task::spawn_local(async move {
+        task::spawn_local(async move {
             Self::do_bootstrap(dht, bootstrap_nodes).await;
         });
     }
@@ -464,14 +465,14 @@ impl DHT {
             self.port
         );
 
-        let rt = RoutingTable::new(self.id().clone());
+        let rt = RoutingTable::new(*self.id());
         if let Some(ref path) = *self.persist_file.borrow() {
             let file = path.display();
             let suc_cb = |_| debug!("Loaded routing table from {}.", file);
             let err_cb = |e| warn!("Loading routing table from {} error: {e}", file);
 
             debug!("Loading routing table from {}.", file);
-            let _ = rt.load(&path).map(suc_cb).map_err(err_cb);
+            let _ = rt.load(path).map(suc_cb).map_err(err_cb);
         };
         *self.rt.borrow_mut() = Some(rt);
 
@@ -502,7 +503,7 @@ impl DHT {
         rs.callsent_handler(EasyHandler::new({
             let rt = rt.clone();
             move |nodeid: &Id| {
-                rt.on_request_sent(&nodeid);
+                rt.on_request_sent(nodeid);
             }
         }));
 
@@ -510,15 +511,15 @@ impl DHT {
         rs.calltimeout_handler(EasyHandler::new({
             let rt = rt.clone();
             move |nodeid: &Id| {
-                rt.on_timeout(&nodeid);
+                rt.on_timeout(nodeid);
             }
         }));
 
-        let _ = rs.start().await?;
+        rs.start().await?;
 
         *self.rpc_server.borrow_mut() = Some(rs);
 
-        return Ok(());
+        Ok(())
     }
 
     pub(crate) async fn start(self: &Rc<Self>, promise: Promise<()>) {
@@ -550,12 +551,12 @@ impl DHT {
 
         let task_man = self.task_man.clone();
         let network = self.network;
-        let id = self.id().clone();
+        let id = *self.id();
         let dht = self.clone();
 
         let unordered = FuturesUnordered::new();
         for bucket in buckets {
-            let prefix = bucket.borrow().prefix().clone();
+            let prefix = *bucket.borrow().prefix();
             let (task_promise, task_future) = Promise::<()>::pair();
 
             let mut task = Box::new(PingRefreshTask::new(dht.clone()));
@@ -758,7 +759,7 @@ impl DHT {
         }
 
         let bucket = self.rt().bucket(id);
-        let prefix = bucket.borrow().prefix().clone();
+        let prefix = *bucket.borrow().prefix();
         let expected_prefix = Prefix::from(known_id, prefix.depth());
         if expected_prefix != prefix {
             error!("The prefix {} of the known ID {} is expected to be {},
@@ -788,8 +789,8 @@ impl DHT {
         }
 
         let (remote_id, remote_addr, remote_port) = (
-            msg.remote_id().clone(),
-            msg.remote_addr().clone(),
+            *msg.remote_id(),
+            *msg.remote_addr(),
             msg.remote_addr().port(),
         );
 
@@ -806,8 +807,8 @@ impl DHT {
             }
         }
 
-        if let Some(known_id) = self.suspicious_last_known_id(remote_addr) {
-            if &known_id != msg.nodeid() {
+        if let Some(known_id) = self.suspicious_last_known_id(remote_addr)
+            && &known_id != msg.nodeid() {
                 // We already know a node with that address but with a different ID.
                 // This might happen if one node changes its ID.
                 // Force remove from the routing table to prevent suspicious behavior
@@ -822,19 +823,17 @@ impl DHT {
                 self.suspicious_inconsistent(remote_addr, remote_id);
                 return;
             }
-        }
 
         let existing_opt = self.rt().bucket_entry(&remote_id);
-        if let Some(existing) = existing_opt.as_ref() {
-            if existing.socket_addr() != &remote_addr
-                || existing.socket_addr().port() != remote_port
+        if let Some(existing) = existing_opt.as_ref()
+            && (existing.socket_addr() != &remote_addr
+                || existing.socket_addr().port() != remote_port)
             {
                 warn!("Received a message from inconsistent node {}@{}, ignored the potential routing table update",
                     remote_id, remote_addr);
                 self.suspicious_inconsistent(remote_addr, remote_id);
                 return;
             }
-        }
 
         self.suspicious_observe(remote_addr, remote_id);
 
@@ -858,7 +857,7 @@ impl DHT {
             // Verify the node, speed up the bootstrap process or make the bucket more reliable.
             // only if the new entry is unreachable and the bucket is not full yet
             let call = RpcCall::new(new_entry, msg::ping_request());
-            let _ = self.send_call(call);
+            self.send_call(call);
         }
     }
 
@@ -965,9 +964,9 @@ impl DHT {
         }
 
         match msg.kind() {
-            Kind::Error => self.on_error(&msg),
-            Kind::Request => self.on_request(&msg),
-            Kind::Response => self.on_response(&msg),
+            Kind::Error => self.on_error(msg),
+            Kind::Request => self.on_request(msg),
+            Kind::Response => self.on_response(msg),
         };
 
         self.received(msg);
@@ -1031,7 +1030,7 @@ impl DHT {
             return;
         };
 
-        let target = body.target().clone();
+        let target = *body.target();
         let (nodes4, nodes6) = self.closest_nodes(body.want4(), body.want6(), target);
         let token = match body.want_token() {
             true => self
@@ -1050,7 +1049,7 @@ impl DHT {
         };
 
         let from = Requester::from(req);
-        let target = body.target().clone();
+        let target = *body.target();
         let (expected_seq, want4, want6) = (
             body.expected_seq(),
             body.want4(),
@@ -1098,7 +1097,7 @@ impl DHT {
 
         let value = body.value();
         let value_id = value.id();
-        let remote_addr = req.remote_addr().clone();
+        let remote_addr = *req.remote_addr();
 
         if !self.tokenman
             .verify_token(body.token(), req.nodeid(), &remote_addr, &value_id)
@@ -1184,7 +1183,7 @@ impl DHT {
         };
 
         let from = Requester::from(req);
-        let target = body.target().clone();
+        let target = *body.target();
         let (expected_seq, expected_count) = (body.expected_seq(), body.expected_count());
         let (want4, want6) = (body.want4(), body.want6());
 
@@ -1224,7 +1223,7 @@ impl DHT {
         };
 
         let peer = body.peer();
-        let remote_addr = req.remote_addr().clone();
+        let remote_addr = *req.remote_addr();
 
         if !self.is_allowed_source(&remote_addr) {
             debug!(
@@ -1370,7 +1369,7 @@ impl DHT {
                         nodes = body.nodes(network).map(|v| v.to_vec());
                     }
 
-                    promise.complete(Ok(nodes.unwrap_or_else(|| vec![])));
+                    promise.complete(Ok(nodes.unwrap_or_else(std::vec::Vec::new)));
                 }
             });
             call.set_listener(listener);
@@ -1395,7 +1394,7 @@ impl DHT {
         }
 
         let network = dht.network;
-        let self_id = dht.id().clone();
+        let self_id = *dht.id();
 
         if dht.bootstrapping.replace(true) {
             warn!("The DHT/{} instance is already bootstrapping.", network);
@@ -1411,9 +1410,8 @@ impl DHT {
             }
         }
 
-        let cloned_dht = dht.clone();
-        let fill_home_bucket = async move || {
-            let rt = cloned_dht.rt();
+        let fill_home_bucket = || {
+            let rt = dht.rt();
             let entry_sz = rt.number_of_entries();
 
             let (promise, future) = Promise::<()>::pair();
@@ -1422,15 +1420,14 @@ impl DHT {
                 return future;
             }
 
-            cloned_dht.fill_home_bucket(nodes, promise);
+            dht.fill_home_bucket(nodes, promise);
             future
         };
 
         let _ = fill_home_bucket().await;
 
-        let cloned_dht = dht.clone();
-        let fill_buckets = async move || {
-            let rt = cloned_dht.rt();
+        let fill_buckets = || {
+            let rt = dht.rt();
             let bucket_sz = rt.size();
 
             let (promise, future) = Promise::<()>::pair();
@@ -1439,7 +1436,7 @@ impl DHT {
                 return future;
             }
 
-            cloned_dht.fill_buckets(promise);
+            dht.fill_buckets(promise);
             future
         };
         let _ = fill_buckets().await;
@@ -1458,14 +1455,14 @@ impl DHT {
         for item in self.bootstrap_nodes.borrow().clone() {
             dedup.insert(*item.id(), item);
         }
-        for item in nodes.to_vec() {
+        for item in nodes {
             if !self.network.can_use_address(item.address()) {
                 continue;
             }
             if item.id() == &self_id {
                 continue;
             }
-            dedup.insert(*item.id(), item);
+            dedup.insert(*item.id(), item.clone());
         }
 
         *self.bootstrap_nodes.borrow_mut() = dedup.values().cloned().collect();
@@ -1492,7 +1489,7 @@ impl DHT {
 
         let mut task = Box::new(NodeLookupTask::new(
             self.clone(),
-            target.clone(),
+            target,
             option != LookupOption::Conservative,
         ));
         task.with_name(format!("Lookup node: {target}"));
@@ -1642,7 +1639,7 @@ impl DHT {
 
         let task_man = self.task_man.clone();
         // Lookup task to find the closest nodes to the targetid.
-        let mut task = Box::new(NodeLookupTask::new(self.clone(), peer.id().clone(), false));
+        let mut task = Box::new(NodeLookupTask::new(self.clone(), *peer.id(), false));
         task.with_name(format!(
             "Announce peer: lookup closest node to {}",
             peer.id()

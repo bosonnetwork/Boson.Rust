@@ -238,11 +238,10 @@ impl VerticleClient {
             .await;
 
         let handle = self.handle.lock().unwrap().take();
-        if let Some(handle) = handle {
-            if let Ok(joined) = task::spawn_blocking(move || handle.join()).await {
+        if let Some(handle) = handle
+            && let Ok(joined) = task::spawn_blocking(move || handle.join()).await {
                 let _ = joined;
             }
-        }
         info!("DHT verticle stopped");
     }
 }

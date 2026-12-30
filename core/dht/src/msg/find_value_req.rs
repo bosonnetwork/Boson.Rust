@@ -76,12 +76,12 @@ fn default_expected_seq() -> i32 {
     -1
 }
 
-impl Into<FindValueRequestRaw> for FindValueRequest {
-    fn into(self) -> FindValueRequestRaw {
+impl From<FindValueRequest> for FindValueRequestRaw {
+    fn from(val: FindValueRequest) -> Self {
         FindValueRequestRaw {
-            target: self.target().clone(),
-            want: self.want(),
-            expected_seq: self.expected_seq,
+            target: *val.target(),
+            want: val.want(),
+            expected_seq: val.expected_seq,
         }
     }
 }
@@ -100,7 +100,7 @@ impl TryFrom<FindValueRequestRaw> for FindValueRequest {
 
 impl fmt::Display for FindValueRequest {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let json = serde_json::to_value(&self).map_err(|_| fmt::Error)?;
+        let json = serde_json::to_value(self).map_err(|_| fmt::Error)?;
         write!(f, "{}", json)
     }
 }

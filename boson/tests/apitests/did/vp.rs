@@ -67,7 +67,7 @@ mod tests {
         assert_eq!(vp.credentials().len(), 1);
 
         assert!(vp.credential("profile").is_some());
-        let id = format!("did:boson:{}#profile", vp.holder().to_string());
+        let id = format!("did:boson:{}#profile", vp.holder());
         assert!(vp.credential(&id).is_some());
 
         let did_url = id.parse::<DIDUrl>().unwrap();
@@ -354,6 +354,6 @@ mod tests {
     #[test]
     #[should_panic]
     fn test_empty_vp() {
-        assert!(false, "VP should not be empty");
+        panic!("VP should not be empty");
     }
 }

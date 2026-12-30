@@ -124,28 +124,28 @@ struct FindValueResponseRaw {
     value: Option<Vec<u8>>,
 }
 
-impl Into<FindValueResponseRaw> for FindValueResponse {
-    fn into(self) -> FindValueResponseRaw {
+impl From<FindValueResponse> for FindValueResponseRaw {
+    fn from(val: FindValueResponse) -> Self {
         FindValueResponseRaw {
-            nodes4: self.nodes4().map(|v| v.to_vec()),
-            nodes6: self.nodes6().map(|v| v.to_vec()),
-            token: self.token(),
-            pk: self.value.as_ref().and_then(|v| v.public_key().cloned()),
-            rec: self.value.as_ref().and_then(|v| v.recipient().cloned()),
-            nonce: self
+            nodes4: val.nodes4().map(|v| v.to_vec()),
+            nodes6: val.nodes6().map(|v| v.to_vec()),
+            token: val.token(),
+            pk: val.value.as_ref().and_then(|v| v.public_key().cloned()),
+            rec: val.value.as_ref().and_then(|v| v.recipient().cloned()),
+            nonce: val
                 .value
                 .as_ref()
                 .and_then(|v| v.nonce().map(|n| n.as_ref().to_vec())),
-            seq: self
+            seq: val
                 .value
                 .as_ref()
                 .map(|v| v.sequence_number())
                 .unwrap_or(-1),
-            sig: self
+            sig: val
                 .value
                 .as_ref()
                 .and_then(|v| v.signature().map(|s| s.to_vec())),
-            value: self.value.as_ref().map(|v| v.data().to_vec()),
+            value: val.value.as_ref().map(|v| v.data().to_vec()),
         }
     }
 }
@@ -197,7 +197,7 @@ impl TryFrom<FindValueResponseRaw> for FindValueResponse {
 
 impl fmt::Display for FindValueResponse {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let json = serde_json::to_value(&self).map_err(|_| fmt::Error)?;
+        let json = serde_json::to_value(self).map_err(|_| fmt::Error)?;
         write!(f, "{}", json)
     }
 }

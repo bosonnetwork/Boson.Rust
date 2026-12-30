@@ -34,7 +34,7 @@ use crate::{
 fn test_serialize_node_info() {
     let id = Id::random();
     let addr = SocketAddr::new(IpAddr::V4(Ipv4Addr::new(127, 0, 0, 1)), 12345);
-    let ni = NodeInfo::new(id.clone(), addr);
+    let ni = NodeInfo::new(id, addr);
 
     let encoded = cbor::to_vec(&ni)
         .expect("Failed to serialize NodeInfo");

@@ -51,25 +51,25 @@ mod tests {
                 .expect("invalid hex Id");
 
         for i in 0..45 {
-            assert_eq!(Id::bits_equal(&id1, &id2, i), true);
+            assert!(Id::bits_equal(&id1, &id2, i));
         }
         for i in 45..Id::BITS as i32 {
-            assert_eq!(Id::bits_equal(&id1, &id2, i), false);
+            assert!(!Id::bits_equal(&id1, &id2, i));
         }
 
-        let id2 = id1.clone();
+        let id2 = id1;
         for i in 0..Id::BITS as i32 {
-            assert_eq!(Id::bits_equal(&id1, &id2, i), true);
+            assert!(Id::bits_equal(&id1, &id2, i));
         }
 
         let id2 =
             Id::try_from("0x4833af415161cbd0a3ef83aa59a55fbadc9bd520a886a8fa214a3d09b6676cb9")
                 .expect("invalid hex Id");
         for i in 0..Id::BITS as i32 - 1 {
-            assert_eq!(Id::bits_equal(&id1, &id2, i), true);
+            assert!(Id::bits_equal(&id1, &id2, i));
         }
         let result = Id::bits_equal(&id1, &id2, Id::BITS as i32 - 1);
-        assert_eq!(result, false);
+        assert!(!result);
     }
 
     #[test]
@@ -80,16 +80,16 @@ mod tests {
         for i in 0..Id::BITS as i32 {
             let mut id2 = Id::random();
             Id::bits_copy(&id1, &mut id2, i);
-            assert_eq!(Id::bits_equal(&id1, &id2, i), true)
+            assert!(Id::bits_equal(&id1, &id2, i))
         }
     }
 
     #[test]
     fn test_shift() {
-        let v = (-0x80 as i8) >> 2;
-        let u = (0x80 as u8) >> 2;
+        let v = -0x80_i8 >> 2;
+        let u = 0x80_u8 >> 2;
         assert_eq!(v as u8, 224);
-        assert_eq!(u as u8, 32);
+        assert_eq!(u, 32);
     }
 
     #[test]

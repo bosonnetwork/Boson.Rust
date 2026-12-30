@@ -95,7 +95,7 @@ mod tests {
             .with_description("This is a test profile")
             .with_valid_from(now - Duration::from_secs(15 * DAY)) // 15 days ago
             .with_valid_until(now + Duration::from_secs(15 * DAY)) // 15 days in the future
-            .with_subject(subject.clone())
+            .with_subject(subject)
             .with_claims({
                 let mut claims: HashMap<&str, String> = HashMap::new();
                 claims.insert("name", "Jane Doe".to_string());
@@ -171,7 +171,7 @@ mod tests {
             .with_type("Profile")
             .with_type("Test")
             .with_valid_from(now + Duration::from_secs(15 * DAY)) // 15 days in the future
-            .with_subject(subject.clone())
+            .with_subject(subject)
             .with_claims({
                 let mut claims: HashMap<&str, String> = HashMap::new();
                 claims.insert("name", "John Doe".to_string());

@@ -173,11 +173,10 @@ impl RpcCall {
         let prev = self.state;
         self.state = new_state;
 
-        if new_state == State::Timeout {
-            if let Some(h) = self.timeout_handler.take() {
+        if new_state == State::Timeout
+            && let Some(h) = self.timeout_handler.take() {
                 h.cb(&());
             }
-        }
 
         let Some(l) = self.listener.take() else {
             return;

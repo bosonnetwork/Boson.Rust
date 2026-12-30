@@ -559,11 +559,10 @@ impl AdminClient {
         self.check_open()?;
         let mut body = Map::new();
         body.insert("nodeId".into(), Value::String(node_id.to_base58()));
-        if let Some(reason) = reason {
-            if !reason.is_empty() {
+        if let Some(reason) = reason
+            && !reason.is_empty() {
                 body.insert("reason".into(), Value::String(reason.to_owned()));
             }
-        }
         self.send_json(Method::POST, "blacklist", &[], Some(Value::Object(body)))
             .await
     }
@@ -576,11 +575,10 @@ impl AdminClient {
         self.check_open()?;
         let mut body = Map::new();
         body.insert("nodeHost".into(), Value::String(host.to_owned()));
-        if let Some(reason) = reason {
-            if !reason.is_empty() {
+        if let Some(reason) = reason
+            && !reason.is_empty() {
                 body.insert("reason".into(), Value::String(reason.to_owned()));
             }
-        }
         self.send_json(Method::POST, "blacklist", &[], Some(Value::Object(body)))
             .await
     }
@@ -719,11 +717,10 @@ impl AdminClient {
         note: Option<&str>,
     ) -> Result<FederatedNode> {
         self.check_open()?;
-        if let Some(note) = note {
-            if note.chars().count() > 256 {
+        if let Some(note) = note
+            && note.chars().count() > 256 {
                 return Err(Error::invalid_input("Note longer than 256 characters"));
             }
-        }
         let mut body = Map::new();
         body.insert(
             "state".into(),
@@ -915,11 +912,10 @@ impl AdminClient {
         note: Option<&str>,
     ) -> Result<FederationProposal> {
         self.check_open()?;
-        if let Some(note) = note {
-            if note.chars().count() > 256 {
+        if let Some(note) = note
+            && note.chars().count() > 256 {
                 return Err(Error::invalid_input("Note longer than 256 characters"));
             }
-        }
         let mut body = Map::new();
         body.insert("nodeId".into(), Value::String(node_id.to_base58()));
         if let Some(note) = note {

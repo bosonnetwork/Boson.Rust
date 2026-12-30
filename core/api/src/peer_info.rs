@@ -251,9 +251,9 @@ impl PeerInfo {
         extra: Option<Vec<u8>>,
     ) -> ApiResult<Self> {
 
-        let pk: Id = peer.id().clone();
+        let pk: Id = *peer.id();
         let (node_id, node_sig) = if let Some(identity) = node_identity {
-            let nodeid = identity.id().clone();
+            let nodeid = *identity.id();
             let digest = Self::node_digest(pk.as_bytes(), &nodeid, fingerprint, seq);
             let sig = identity.sign(digest.as_slice())?;
             (Some(nodeid), Some(sig))
@@ -290,6 +290,7 @@ impl PeerInfo {
 
     // Nothing is verified here; call [`PeerInfo::is_valid`] on untrusted input.
     #[doc(hidden)]
+    #[allow(clippy::too_many_arguments)]
     pub fn packed(
         pk: Id,
         seq: i32,
@@ -438,18 +439,16 @@ impl PeerInfo {
             if !signature::verify(&digest, node_sig, &pk) {
                 return false;
             }
-        } else {
-
-        }
+        } 
 
         let digest = Self::digest(
             self.pk.as_bytes(),
             self.seq,
             self.nodeid.as_ref().map(|n| n.as_bytes()),
-            self.node_sig.as_ref().map(|s| s.as_slice()),
+            self.node_sig.as_deref(),
             self.fingerprint,
             &self.endpoint,
-            self.extra.as_ref().map(|e| e.as_slice())
+            self.extra.as_deref()
         );
 
         signature::verify(&digest, &self.sig, &self.pk.to_signature_key())

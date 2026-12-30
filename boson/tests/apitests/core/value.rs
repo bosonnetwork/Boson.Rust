@@ -51,18 +51,18 @@ mod tests {
     fn test_immutable() {
         let data = create_random_bytes(32);
         let rc = ImmutableBuilder::new(&data).build();
-        assert_eq!(rc.is_ok(), true);
+        assert!(rc.is_ok());
 
         let val: Value = rc.unwrap();
-        assert_eq!(val.is_mutable(), false);
-        assert_eq!(val.is_signed(), false);
-        assert_eq!(val.is_encrypted(), false);
-        assert_eq!(val.is_valid(), true);
-        assert_eq!(val.public_key().is_some(), false);
-        assert_eq!(val.private_key().is_some(), false);
-        assert_eq!(val.recipient().is_some(), false);
-        assert_eq!(val.signature().is_some(), false);
-        assert_eq!(val.nonce().is_some(), false);
+        assert!(!val.is_mutable());
+        assert!(!val.is_signed());
+        assert!(!val.is_encrypted());
+        assert!(val.is_valid());
+        assert!(!val.public_key().is_some());
+        assert!(!val.private_key().is_some());
+        assert!(!val.recipient().is_some());
+        assert!(!val.signature().is_some());
+        assert!(!val.nonce().is_some());
         assert_eq!(val.sequence_number(), 0);
         assert_eq!(val.data(), &data);
         assert_eq!(val.id(), value::value_id(&val));
@@ -76,18 +76,18 @@ mod tests {
     fn test_signed_simple() {
         let data = create_random_bytes(32);
         let rc = SignedBuilder::new(&data).build();
-        assert_eq!(rc.is_ok(), true);
+        assert!(rc.is_ok());
 
         let val: Value = rc.unwrap();
-        assert_eq!(val.is_mutable(), true);
-        assert_eq!(val.is_signed(), true);
-        assert_eq!(val.is_encrypted(), false);
-        assert_eq!(val.is_valid(), true);
-        assert_eq!(val.public_key().is_some(), true);
-        assert_eq!(val.private_key().is_some(), true);
-        assert_eq!(val.recipient().is_some(), false);
-        assert_eq!(val.signature().is_some(), true);
-        assert_eq!(val.nonce().is_some(), false);
+        assert!(val.is_mutable());
+        assert!(val.is_signed());
+        assert!(!val.is_encrypted());
+        assert!(val.is_valid());
+        assert!(val.public_key().is_some());
+        assert!(val.private_key().is_some());
+        assert!(!val.recipient().is_some());
+        assert!(val.signature().is_some());
+        assert!(!val.nonce().is_some());
         assert_eq!(val.sequence_number(), 0);
         assert_eq!(val.data(), &data);
         assert_eq!(val.id(), value::value_id(&val));
@@ -98,18 +98,18 @@ mod tests {
         let data = create_random_bytes(32);
         let kp = signature::KeyPair::random();
         let rc = SignedBuilder::new(&data).with_keypair(&kp).build();
-        assert_eq!(rc.is_ok(), true);
+        assert!(rc.is_ok());
 
         let val: Value = rc.unwrap();
-        assert_eq!(val.is_mutable(), true);
-        assert_eq!(val.is_signed(), true);
-        assert_eq!(val.is_encrypted(), false);
-        assert_eq!(val.is_valid(), true);
-        assert_eq!(val.public_key().is_some(), true);
-        assert_eq!(val.private_key().is_some(), true);
-        assert_eq!(val.recipient().is_some(), false);
-        assert_eq!(val.signature().is_some(), true);
-        assert_eq!(val.nonce().is_some(), false);
+        assert!(val.is_mutable());
+        assert!(val.is_signed());
+        assert!(!val.is_encrypted());
+        assert!(val.is_valid());
+        assert!(val.public_key().is_some());
+        assert!(val.private_key().is_some());
+        assert!(!val.recipient().is_some());
+        assert!(val.signature().is_some());
+        assert!(!val.nonce().is_some());
         assert_eq!(val.sequence_number(), 0);
         assert_eq!(val.data(), &data);
         assert_eq!(val.id(), value::value_id(&val));
@@ -126,18 +126,18 @@ mod tests {
             .with_sequence_number(55)
             .with_nonce(&nonce)
             .build();
-        assert_eq!(rc.is_ok(), true);
+        assert!(rc.is_ok());
 
         let val: Value = rc.unwrap();
-        assert_eq!(val.is_mutable(), true);
-        assert_eq!(val.is_signed(), true);
-        assert_eq!(val.is_encrypted(), false);
-        assert_eq!(val.is_valid(), true);
-        assert_eq!(val.public_key().is_some(), true);
-        assert_eq!(val.private_key().is_some(), true);
-        assert_eq!(val.recipient().is_some(), false);
-        assert_eq!(val.signature().is_some(), true);
-        assert_eq!(val.nonce().is_some(), false);
+        assert!(val.is_mutable());
+        assert!(val.is_signed());
+        assert!(!val.is_encrypted());
+        assert!(val.is_valid());
+        assert!(val.public_key().is_some());
+        assert!(val.private_key().is_some());
+        assert!(!val.recipient().is_some());
+        assert!(val.signature().is_some());
+        assert!(!val.nonce().is_some());
         assert_eq!(val.sequence_number(), 55);
         assert_eq!(val.data(), &data);
         assert_eq!(val.id(), value::value_id(&val));
@@ -149,18 +149,18 @@ mod tests {
     fn test_signed_with_seq() {
         let data = create_random_bytes(32);
         let rc = SignedBuilder::new(&data).with_sequence_number(55).build();
-        assert_eq!(rc.is_ok(), true);
+        assert!(rc.is_ok());
 
         let val: Value = rc.unwrap();
-        assert_eq!(val.is_mutable(), true);
-        assert_eq!(val.is_signed(), true);
-        assert_eq!(val.is_encrypted(), false);
-        assert_eq!(val.is_valid(), true);
-        assert_eq!(val.public_key().is_some(), true);
-        assert_eq!(val.private_key().is_some(), true);
-        assert_eq!(val.recipient().is_some(), false);
-        assert_eq!(val.signature().is_some(), true);
-        assert_eq!(val.nonce().is_some(), false);
+        assert!(val.is_mutable());
+        assert!(val.is_signed());
+        assert!(!val.is_encrypted());
+        assert!(val.is_valid());
+        assert!(val.public_key().is_some());
+        assert!(val.private_key().is_some());
+        assert!(!val.recipient().is_some());
+        assert!(val.signature().is_some());
+        assert!(!val.nonce().is_some());
         assert_eq!(val.sequence_number(), 55);
         assert_eq!(val.data(), &data);
         assert_eq!(val.id(), value::value_id(&val));
@@ -177,18 +177,18 @@ mod tests {
             .with_sequence_number(seq)
             .with_nonce(&nonce)
             .build();
-        assert_eq!(rc.is_ok(), true);
+        assert!(rc.is_ok());
 
         let val: Value = rc.unwrap();
-        assert_eq!(val.is_mutable(), true);
-        assert_eq!(val.is_signed(), true);
-        assert_eq!(val.is_encrypted(), false);
-        assert_eq!(val.is_valid(), true);
-        assert_eq!(val.public_key().is_some(), true);
-        assert_eq!(val.private_key().is_some(), true);
-        assert_eq!(val.recipient().is_some(), false);
-        assert_eq!(val.signature().is_some(), true);
-        assert_eq!(val.nonce().is_some(), false);
+        assert!(val.is_mutable());
+        assert!(val.is_signed());
+        assert!(!val.is_encrypted());
+        assert!(val.is_valid());
+        assert!(val.public_key().is_some());
+        assert!(val.private_key().is_some());
+        assert!(!val.recipient().is_some());
+        assert!(val.signature().is_some());
+        assert!(!val.nonce().is_some());
         assert_eq!(val.sequence_number(), seq);
         assert_eq!(val.data(), &data);
         assert_eq!(val.id(), value::value_id(&val));
@@ -204,18 +204,18 @@ mod tests {
         let kp = signature::KeyPair::random();
         let rec: Id = kp.public_key().into();
         let rc = EncryptedBuilder::new(&data, &rec).build();
-        assert_eq!(rc.is_ok(), true);
+        assert!(rc.is_ok());
 
         let val: Value = rc.unwrap();
-        assert_eq!(val.is_mutable(), true);
-        assert_eq!(val.is_signed(), true);
-        assert_eq!(val.is_encrypted(), true);
-        assert_eq!(val.is_valid(), true);
-        assert_eq!(val.public_key().is_some(), true);
-        assert_eq!(val.private_key().is_some(), true);
-        assert_eq!(val.recipient().is_some(), true);
-        assert_eq!(val.nonce().is_some(), true);
-        assert_eq!(val.signature().is_some(), true);
+        assert!(val.is_mutable());
+        assert!(val.is_signed());
+        assert!(val.is_encrypted());
+        assert!(val.is_valid());
+        assert!(val.public_key().is_some());
+        assert!(val.private_key().is_some());
+        assert!(val.recipient().is_some());
+        assert!(val.nonce().is_some());
+        assert!(val.signature().is_some());
         assert_eq!(val.sequence_number(), 0);
         assert_ne!(val.data(), &data);
         assert_eq!(val.recipient(), Some(rec).as_ref());
@@ -228,18 +228,18 @@ mod tests {
         let kp = signature::KeyPair::random();
         let rec: Id = signature::KeyPair::random().public_key().into();
         let rc = EncryptedBuilder::new(&data, &rec).with_keypair(&kp).build();
-        assert_eq!(rc.is_ok(), true);
+        assert!(rc.is_ok());
 
         let val: Value = rc.unwrap();
-        assert_eq!(val.is_mutable(), true);
-        assert_eq!(val.is_signed(), true);
-        assert_eq!(val.is_encrypted(), true);
-        assert_eq!(val.is_valid(), true);
-        assert_eq!(val.public_key().is_some(), true);
-        assert_eq!(val.private_key().is_some(), true);
-        assert_eq!(val.recipient().is_some(), true);
-        assert_eq!(val.nonce().is_some(), true);
-        assert_eq!(val.signature().is_some(), true);
+        assert!(val.is_mutable());
+        assert!(val.is_signed());
+        assert!(val.is_encrypted());
+        assert!(val.is_valid());
+        assert!(val.public_key().is_some());
+        assert!(val.private_key().is_some());
+        assert!(val.recipient().is_some());
+        assert!(val.nonce().is_some());
+        assert!(val.signature().is_some());
         assert_eq!(val.sequence_number(), 0);
         assert_ne!(val.data(), &data);
         assert_eq!(val.recipient(), Some(rec).as_ref());
@@ -256,18 +256,18 @@ mod tests {
         let rc = EncryptedBuilder::new(&data, &rec)
             .with_nonce(&nonce)
             .build();
-        assert_eq!(rc.is_ok(), true);
+        assert!(rc.is_ok());
 
         let val: Value = rc.unwrap();
-        assert_eq!(val.is_mutable(), true);
-        assert_eq!(val.is_signed(), true);
-        assert_eq!(val.is_encrypted(), true);
-        assert_eq!(val.is_valid(), true);
-        assert_eq!(val.public_key().is_some(), true);
-        assert_eq!(val.private_key().is_some(), true);
-        assert_eq!(val.recipient().is_some(), true);
-        assert_eq!(val.nonce().is_some(), true);
-        assert_eq!(val.signature().is_some(), true);
+        assert!(val.is_mutable());
+        assert!(val.is_signed());
+        assert!(val.is_encrypted());
+        assert!(val.is_valid());
+        assert!(val.public_key().is_some());
+        assert!(val.private_key().is_some());
+        assert!(val.recipient().is_some());
+        assert!(val.nonce().is_some());
+        assert!(val.signature().is_some());
         assert_eq!(val.sequence_number(), 0);
         assert_ne!(val.data(), &data);
         assert_eq!(val.recipient(), Some(rec).as_ref());
@@ -286,18 +286,18 @@ mod tests {
             .with_nonce(&nonce)
             .with_sequence_number(55)
             .build();
-        assert_eq!(rc.is_ok(), true);
+        assert!(rc.is_ok());
 
         let val: Value = rc.unwrap();
-        assert_eq!(val.is_mutable(), true);
-        assert_eq!(val.is_signed(), true);
-        assert_eq!(val.is_encrypted(), true);
-        assert_eq!(val.is_valid(), true);
-        assert_eq!(val.public_key().is_some(), true);
-        assert_eq!(val.private_key().is_some(), true);
-        assert_eq!(val.recipient().is_some(), true);
-        assert_eq!(val.nonce().is_some(), true);
-        assert_eq!(val.signature().is_some(), true);
+        assert!(val.is_mutable());
+        assert!(val.is_signed());
+        assert!(val.is_encrypted());
+        assert!(val.is_valid());
+        assert!(val.public_key().is_some());
+        assert!(val.private_key().is_some());
+        assert!(val.recipient().is_some());
+        assert!(val.nonce().is_some());
+        assert!(val.signature().is_some());
         assert_eq!(val.sequence_number(), 55);
         assert_ne!(val.data(), &data);
         assert_eq!(val.recipient(), Some(rec).as_ref());

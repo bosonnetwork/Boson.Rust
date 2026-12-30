@@ -28,7 +28,7 @@ mod tests {
     #[test]
     fn test_serde() {
         let nodeid = Id::random();
-        let req = FindNodeRequest::new(nodeid.clone(), true, false, true);
+        let req = FindNodeRequest::new(nodeid, true, false, true);
 
         let encoded = boson_api::cbor::to_vec(&req).expect("Serialization failed");
 
@@ -48,7 +48,7 @@ mod tests {
     fn test_serde_without_token() {
         let nodeid = Id::try_from("GfVNV6f5U2fnp6yZS7FjNLGkheyfDSpufK3uQaofJyab").unwrap();
         println!(">> nodeid: {}", nodeid);
-        let req = FindNodeRequest::new(nodeid.clone(), true, true, false);
+        let req = FindNodeRequest::new(nodeid, true, true, false);
 
         let encoded = boson_api::cbor::to_vec(&req).expect("Serialization failed");
         println!("22encoded (hex): 0x{}", hex::encode(&encoded));

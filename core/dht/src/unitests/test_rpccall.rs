@@ -34,7 +34,7 @@ fn make_nodeinfo(addr: &str) -> NodeInfo {
 
 fn make_entry(addr: &str) -> KBucketEntry {
     let target = make_nodeinfo(addr);
-    let mut entry = KBucketEntry::new(target.id().clone(), *target.address());
+    let mut entry = KBucketEntry::new(*target.id(), *target.address());
     entry.set_reachable(true);
     entry
 }
@@ -65,7 +65,7 @@ mod tests {
         let target = make_nodeinfo("127.0.0.1:40001");
         let local_nodeid = Id::random();
         let mut req = msg::ping_request();
-        req.set_nodeid(local_nodeid.clone());
+        req.set_nodeid(local_nodeid);
 
         let txid = req.txid();
         let mut call = RpcCall::new(target.clone(), req);
@@ -83,7 +83,7 @@ mod tests {
         let target = make_entry("127.0.0.1:40002");
         let local_nodeid = Id::random();
         let mut req = msg::ping_request();
-        req.set_nodeid(local_nodeid.clone());
+        req.set_nodeid(local_nodeid);
         let txid = req.txid();
         let mut call = RpcCall::new(target.clone(), req);
         finalize_call(&mut call);
@@ -149,8 +149,8 @@ mod tests {
         let locked = call.borrow();
         assert_eq!(locked.state(), State::Responded);
         assert!(locked.rsp().is_some());
-        assert_eq!(locked.nodeid_mismatched(), false);
-        assert_eq!(locked.addr_mismatched(), false);
+        assert!(!locked.nodeid_mismatched());
+        assert!(!locked.addr_mismatched());
         assert_eq!(*responded.borrow(), 1);
         assert_eq!(*state_changes.borrow(), State::Responded);
         drop(locked);
@@ -161,8 +161,8 @@ mod tests {
         finalize_call(&mut error_call);
 
         let mut err = msg::error_msg(Method::Ping, error_call.txid(), 500, "boom".into());
-        err.set_nodeid(target.id().clone());
-        err.set_remote(target.id().clone(), *target.address());
+        err.set_nodeid(*target.id());
+        err.set_remote(*target.id(), *target.address());
         error_call.respond(Rc::new(err));
         assert_eq!(error_call.state(), State::Err);
     }

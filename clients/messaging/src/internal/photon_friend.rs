@@ -88,7 +88,7 @@ impl PhotonFriend {
             .unwrap();
 
         Ok(OpaqueContact::new(
-            self.contact.id().clone(),
+            *self.contact.id(),
             self.contact.revision(),
             encrypted
         ))

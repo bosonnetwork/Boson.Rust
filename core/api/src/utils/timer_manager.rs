@@ -37,6 +37,12 @@ pub struct TimerManager<H> {
     timers: HashMap<TimerId, TimerEntry<H>>,
 }
 
+impl<H: Callable<()>> Default for TimerManager<H> {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl<H: Callable<()>> TimerManager<H> {
     pub fn new() -> Self {
         Self {

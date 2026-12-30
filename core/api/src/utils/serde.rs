@@ -126,12 +126,8 @@ pub mod nonce_opt {
         let opt: Option<Vec<u8>> = if de.is_human_readable() {
             let s_opt = Option::<String>::deserialize(de)?;
             s_opt.map(|s| {
-                if s.starts_with("0x") {
-                    hex::decode(&s[2..])
-                } else {
-                    hex::decode(&s)
-                }
-                .map_err(Error::custom)
+                hex::decode(s.strip_prefix("0x").unwrap_or(&s))
+                    .map_err(Error::custom)
             })
             .transpose()?
         } else {
@@ -432,7 +428,7 @@ impl<T> IsDefault for Vec<T> {
 
 impl<T: IsDefault> IsDefault for Option<T> {
     fn is_default(&self) -> bool {
-        self.as_ref().map_or(true, T::is_default)
+        self.as_ref().is_none_or(T::is_default)
     }
 }
 

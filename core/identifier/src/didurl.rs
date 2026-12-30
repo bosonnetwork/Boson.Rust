@@ -30,7 +30,7 @@ use crate::{Error, Result, DID_METHOD, DID_SCHEME};
 ///
 /// The component layout follows the Java `DIDURL` implementation:
 /// `did:<method>:<method-specific-id><path>?<query>#<fragment>`.
-#[derive(Debug, Clone, Eq, Hash)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct DIDUrl {
     scheme: Option<String>,
     method: Option<String>,
@@ -242,17 +242,6 @@ impl From<&Id> for DIDUrl {
     }
 }
 
-impl PartialEq for DIDUrl {
-    fn eq(&self, other: &Self) -> bool {
-        self.scheme == other.scheme
-            && self.method == other.method
-            && self.id == other.id
-            && self.path == other.path
-            && self.query == other.query
-            && self.fragment == other.fragment
-    }
-}
-
 impl fmt::Display for DIDUrl {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         if let Some(scheme) = &self.scheme {
@@ -284,7 +273,7 @@ mod tests {
     #[test]
     fn parses_and_displays_relative_references() {
         let id = Id::random();
-        let path = DIDUrl::parse(&format!("/path/to/file")).unwrap();
+        let path = DIDUrl::parse("/path/to/file").unwrap();
         assert_eq!(path.scheme(), None);
         assert_eq!(path.id(), None);
         assert_eq!(path.path(), Some("/path/to/file"));

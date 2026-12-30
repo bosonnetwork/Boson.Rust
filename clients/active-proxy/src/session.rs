@@ -234,11 +234,10 @@ impl ProxySession {
         self.connections.borrow_mut().clear();
         join_all(conns.iter().map(|conn| conn.close())).await;
 
-        if self.connected.replace(false) {
-            if let Some(listener) = self.connection_status_listener.borrow().as_ref() {
+        if self.connected.replace(false)
+            && let Some(listener) = self.connection_status_listener.borrow().as_ref() {
                 listener.disconnected();
             }
-        }
 
         info!("Proxy session {} stopped", self.peer_id());
     }
@@ -469,7 +468,7 @@ impl ProxySession {
             }
         };
 
-        let device_id = self.device_identity.id().clone();
+        let device_id = *self.device_identity.id();
         let connection = connection.clone();
         let connected = self.connected.get();
         if !connected {
@@ -477,7 +476,7 @@ impl ProxySession {
             let pk = kp.public_key().clone();
             *self.client_session_keypair.borrow_mut() = Some(kp);
 
-            let user_id = self.user_id().clone();
+            let user_id = *self.user_id();
             let name_access = self.cfg.name_access_enabled;
 
             task::spawn_local(async move {
@@ -523,7 +522,7 @@ impl ProxySession {
 
         let crypto_box = cryptobox::CryptoBox::try_from((server_session_pk, kp.private_key()))?;
         *self.session_context.borrow_mut() =
-            Some(CryptoContext::new(self.peer_id().clone(), crypto_box));
+            Some(CryptoContext::new(*self.peer_id(), crypto_box));
         self.connected.set(true);
 
         let endpoint = public_endpoint(endpoint, self.service_addr);
@@ -533,7 +532,7 @@ impl ProxySession {
         info!("Proxy session {} authenticated, max connections: {max_connections}, endpoint: {}, named endpoint: {}",
             self.peer_id(),
             endpoint,
-            named_endpoint.as_deref().unwrap_or("N/A")
+            named_endpoint.unwrap_or("N/A")
         );
         info!(
             "ActiveProxy mapping ready: {access_endpoint} -> {}",
@@ -688,39 +687,6 @@ fn with_upstream_scheme(endpoint: &str, upstream_endpoint: &str) -> String {
     )
 }
 
-#[cfg(test)]
-mod tests {
-    use super::{public_endpoint, reconnect_delay, with_upstream_scheme, MAX_RECONNECT_FAILURES};
-    use std::{
-        net::{IpAddr, Ipv4Addr, SocketAddr},
-        time::Duration,
-    };
-
-    #[test]
-    fn reconnect_delay_is_bounded() {
-        assert_eq!(reconnect_delay(0), Duration::from_secs(5));
-        assert_eq!(reconnect_delay(3), Duration::from_secs(15));
-        assert_eq!(
-            reconnect_delay(MAX_RECONNECT_FAILURES + 1),
-            Duration::from_secs(60)
-        );
-    }
-
-    #[test]
-    fn unspecified_mapping_uses_service_address() {
-        let service = SocketAddr::new(IpAddr::V4(Ipv4Addr::new(192, 0, 2, 1)), 9090);
-
-        assert_eq!(
-            public_endpoint("0.0.0.0:10000", service),
-            "192.0.2.1:10000"
-        );
-        assert_eq!(
-            with_upstream_scheme("192.0.2.1:10000", "http://127.0.0.1:8888"),
-            "http://192.0.2.1:10000"
-        );
-    }
-}
-
 struct SessionConnectionHandler {
     session: Weak<ProxySession>,
 }
@@ -790,5 +756,38 @@ impl ConnectionHandler for SessionConnectionHandler {
             let session = session.ok_or_else(|| Error::invalid_state("proxy session is gone"))?;
             session.connect_upstream().await
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{public_endpoint, reconnect_delay, with_upstream_scheme, MAX_RECONNECT_FAILURES};
+    use std::{
+        net::{IpAddr, Ipv4Addr, SocketAddr},
+        time::Duration,
+    };
+
+    #[test]
+    fn reconnect_delay_is_bounded() {
+        assert_eq!(reconnect_delay(0), Duration::from_secs(5));
+        assert_eq!(reconnect_delay(3), Duration::from_secs(15));
+        assert_eq!(
+            reconnect_delay(MAX_RECONNECT_FAILURES + 1),
+            Duration::from_secs(60)
+        );
+    }
+
+    #[test]
+    fn unspecified_mapping_uses_service_address() {
+        let service = SocketAddr::new(IpAddr::V4(Ipv4Addr::new(192, 0, 2, 1)), 9090);
+
+        assert_eq!(
+            public_endpoint("0.0.0.0:10000", service),
+            "192.0.2.1:10000"
+        );
+        assert_eq!(
+            with_upstream_scheme("192.0.2.1:10000", "http://127.0.0.1:8888"),
+            "http://192.0.2.1:10000"
+        );
     }
 }

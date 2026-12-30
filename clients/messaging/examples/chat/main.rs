@@ -158,6 +158,7 @@ fn create_client(
     options: MessagingOptions,
     output: &ConsoleOutput,
 ) -> Arc<Client> {
+    #[allow(clippy::arc_with_non_send_sync)]
     let client = Arc::new(Client::new(options));
     let log_output = output.clone();
     logger::set_console_output_handler(move |line| {

@@ -50,7 +50,7 @@ impl AuthType {
     }
 
     fn from(ack: bool) -> Result<PacketType> {
-        let t = Self::default();
+        let t = Self;
         match ack {
             true => Ok(PacketType::AuthAck(t)),
             false => Ok(PacketType::Auth(t)),
@@ -69,7 +69,7 @@ impl AttachType {
     }
 
     fn from(ack: bool) -> Result<PacketType> {
-        let t = Self::default();
+        let t = Self;
         match ack {
             true => Ok(PacketType::AttachAck(t)),
             false => Ok(PacketType::Attach(t)),
@@ -88,7 +88,7 @@ impl PingType {
     }
 
     fn from(ack: bool) -> Result<PacketType> {
-        let t = Self::default();
+        let t = Self;
         match ack {
             true => Ok(PacketType::PingAck(t)),
             false => Ok(PacketType::Ping(t)),
@@ -107,7 +107,7 @@ impl ConnType {
     }
 
     fn from(ack: bool) -> Result<PacketType> {
-        let t = Self::default();
+        let t = Self;
         match ack {
             true => Ok(PacketType::ConnectAck(t)),
             false => Ok(PacketType::Connect(t)),
@@ -126,7 +126,7 @@ impl DisconnType {
     }
 
     fn from(ack: bool) -> Result<PacketType> {
-        let t = Self::default();
+        let t = Self;
         match ack {
             true => Ok(PacketType::DisconnectAck(t)),
             false => Ok(PacketType::Disconnect(t)),
@@ -145,7 +145,7 @@ impl DataType {
     }
 
     fn from(ack: bool) -> Result<PacketType> {
-        let t = Self::default();
+        let t = Self;
         match ack {
             true => Err(Error::malformed(
                 "Should never happen: Data packet should not be with ack",
@@ -166,7 +166,7 @@ impl ErrType {
     }
 
     fn from(ack: bool) -> Result<PacketType> {
-        let t = Self::default();
+        let t = Self;
         match ack {
             true => Err(Error::malformed(
                 "Should never happen: Error packet should not be with ack",

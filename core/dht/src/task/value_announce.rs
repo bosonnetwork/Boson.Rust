@@ -130,7 +130,7 @@ impl Task for ValueAnnounceTask {
 
             let token = cn.borrow().token();
             if token == 0 {
-                self.record_not_sent(cn.borrow().id().clone(), None);
+                self.record_not_sent(*cn.borrow().id(), None);
                 self.todo.borrow_mut().pop_front();
                 continue;
             }

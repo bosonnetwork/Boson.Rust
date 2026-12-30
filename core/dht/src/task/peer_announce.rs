@@ -136,7 +136,7 @@ impl Task for PeerAnnounceTask {
                     self.task_id(),
                     cn.borrow().id(),
                 );
-                self.record_not_sent(cn.borrow().id().clone(), None);
+                self.record_not_sent(*cn.borrow().id(), None);
                 self.todo.borrow_mut().pop_front();
                 continue;
             }

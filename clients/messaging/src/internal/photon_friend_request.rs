@@ -118,7 +118,7 @@ impl PhotonFriendRequest {
     }
 
     pub(crate) fn accepted_ms(&self) -> Option<i64> {
-        self.accepted_at.map(|v| v)
+        self.accepted_at
     }
 
     pub(crate) fn updated_ms(&self) -> i64 {
@@ -164,9 +164,9 @@ impl FriendRequestHandler for PhotonFriendRequest {
     }
 }
 
-impl Into<FriendRequest> for PhotonFriendRequest {
-    fn into(self) -> FriendRequest {
-        Box::new(self)
+impl From<PhotonFriendRequest> for FriendRequest {
+    fn from(val: PhotonFriendRequest) -> Self {
+        Box::new(val)
     }
 }
 

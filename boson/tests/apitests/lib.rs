@@ -104,8 +104,8 @@ fn create_random_bytes(len: usize) -> Vec<u8> {
 }
 
 fn remove_working_path(input: &str) {
-    if std::fs::metadata(&input).is_ok() {
-        match std::fs::remove_dir_all(&input) {
+    if std::fs::metadata(input).is_ok() {
+        match std::fs::remove_dir_all(input) {
             Ok(_) => {}
             Err(e) => {
                 panic!("Failed to remove directory: {}", e);

@@ -36,10 +36,10 @@ fn test_observe_and_last_known_id() {
 
     detector.observe(addr, id);
 
-    assert_eq!(detector.is_suspicious(&addr), false);
+    assert!(!detector.is_suspicious(&addr));
     assert_eq!(detector.last_known_id(&addr), Some(&id));
-    assert_eq!(detector.is_suspicious_with_expected(&addr, Some(&id)), false);
-    assert_eq!(detector.is_suspicious_with_expected(&addr, Some(&Id::random())), true);
+    assert!(!detector.is_suspicious_with_expected(&addr, Some(&id)));
+    assert!(detector.is_suspicious_with_expected(&addr, Some(&Id::random())));
 }
 
 #[test]
@@ -56,8 +56,8 @@ fn test_observation_hits_make_node_suspicious_before_ban() {
         detector.inconsistent(addr, Some(Id::random()));
     }
 
-    assert_eq!(detector.is_suspicious(&addr), true);
-    assert_eq!(detector.is_banned_addr(&addr), false);
+    assert!(detector.is_suspicious(&addr));
+    assert!(!detector.is_banned_addr(&addr));
 }
 
 #[test]
@@ -73,7 +73,7 @@ fn test_host_gets_banned_after_threshold() {
     detector.inconsistent(addr, Some(Id::random()));
     detector.inconsistent(addr, Some(Id::random()));
 
-    assert_eq!(detector.is_banned_addr(&addr), true);
+    assert!(detector.is_banned_addr(&addr));
     assert_eq!(detector.banned_size(), 1);
 }
 
@@ -95,7 +95,7 @@ fn test_reused_id_across_many_addresses_bans_related_hosts() {
 
     assert_eq!(detector.banned_size(), 8);
     for addr in &addrs {
-        assert_eq!(detector.is_banned_addr(addr), true);
+        assert!(detector.is_banned_addr(addr));
     }
 }
 
@@ -135,7 +135,7 @@ fn test_clear_resets_all_state() {
 
     assert_eq!(detector.observed_size(), 0);
     assert_eq!(detector.banned_size(), 0);
-    assert_eq!(detector.is_suspicious(&observed_addr), false);
+    assert!(!detector.is_suspicious(&observed_addr));
 }
 
 
@@ -169,8 +169,8 @@ fn test_ipv6_sources_share_a_64_bucket() {
 
     let same = "2001:db8:1:1::99".parse().unwrap();
     let other = "2001:db8:1:2::1".parse().unwrap();
-    assert_eq!(detector.is_banned(&same), true);
-    assert_eq!(detector.is_banned(&other), false);
+    assert!(detector.is_banned(&same));
+    assert!(!detector.is_banned(&other));
 }
 
 #[test]
@@ -183,9 +183,9 @@ fn test_ban_expires_lazily() {
     let addr = "127.0.0.1:39060".parse::<SocketAddr>().unwrap();
 
     detector.malformed_message(addr);
-    assert_eq!(detector.is_banned_addr(&addr), true);
+    assert!(detector.is_banned_addr(&addr));
     std::thread::sleep(Duration::from_millis(5));
-    assert_eq!(detector.is_banned_addr(&addr), false);
+    assert!(!detector.is_banned_addr(&addr));
     assert_eq!(detector.banned_size(), 1);
     detector.purge();
     assert_eq!(detector.banned_size(), 0);
@@ -203,8 +203,8 @@ fn test_disabled_detector_is_a_noop() {
         detector.observe(addr, id);
     }
 
-    assert_eq!(detector.is_suspicious(&addr), false);
-    assert_eq!(detector.is_banned_addr(&addr), false);
+    assert!(!detector.is_suspicious(&addr));
+    assert!(!detector.is_banned_addr(&addr));
     assert_eq!(detector.observed(addr, Id::random()), None);
     assert_eq!(detector.observed_size(), 0);
     assert_eq!(detector.banned_size(), 0);

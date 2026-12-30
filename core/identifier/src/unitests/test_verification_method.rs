@@ -37,7 +37,7 @@ mod tests {
             controller.to_base58(),
         );
 
-        assert_eq!(vm.is_reference(), false);
+        assert!(!vm.is_reference());
         assert_eq!(vm.id(), &id);
         assert_eq!(
             vm.method_type(),
@@ -56,7 +56,7 @@ mod tests {
         assert_eq!(vm, vm2);
 
         let vmr = vm.to_reference();
-        assert_eq!(vmr.is_reference(), true);
+        assert!(vmr.is_reference());
         assert_eq!(vm.id(), vmr.id());
         assert_ne!(vm, vmr);
     }
@@ -66,7 +66,7 @@ mod tests {
         let controller = Id::random();
         let id = format!("{}#key-1", controller.to_did_string());
         let vm = VerificationMethod::reference(id.as_str());
-        assert_eq!(vm.is_reference(), true);
+        assert!(vm.is_reference());
         assert_eq!(vm.id(), &id);
         assert_eq!(vm.method_type(), None);
         assert_eq!(vm.controller(), None);
@@ -96,7 +96,7 @@ mod tests {
             &controller,
             controller.to_base58(),
         );
-        assert_eq!(vm.is_reference(), false);
+        assert!(!vm.is_reference());
         assert_eq!(vm.id(), &id);
         assert_eq!(
             vm.method_type(),
@@ -109,7 +109,7 @@ mod tests {
         );
 
         let mut vmr = VerificationMethod::reference(&id);
-        assert_eq!(vmr.is_reference(), true);
+        assert!(vmr.is_reference());
         assert_eq!(vmr.id(), &id);
         assert_eq!(vmr.method_type(), None);
         assert_eq!(vmr.controller(), None);

@@ -27,6 +27,87 @@ use tokio::net::{TcpListener, TcpStream};
 
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error + Send + Sync>>;
 
+async fn register_user_on_director(
+    address: SocketAddr,
+    user_name: &str,
+    email: &str,
+    passphrase: Option<&str>,
+) -> Result<(Client, KeyPair)> {
+    let url = format!("http://{address}");
+    let user_key = KeyPair::random();
+    let device_key = KeyPair::random();
+
+    let mut registration = UserRegistration::new()
+        .with_name(user_name)
+        .with_email(email)
+        .with_bio("Registered via Director client apitest")
+        .with_initial_device("APITestDevice", "BosonAPITest");
+
+    if let Some(pass) = passphrase {
+        registration = registration.with_passphrase(pass);
+    }
+
+    let options = Options::new(&url)?
+        .with_user_id(Id::from(user_key.public_key()))
+        .with_user_private_key(user_key.private_key().clone())
+        .with_device_private_key(device_key.private_key().clone())
+        .with_insecure(true);
+
+    let client = Client::new(options)?;
+    client.register_user(&registration).await?;
+    Ok((client, user_key))
+}
+
+async fn accept_http_request(listener: &TcpListener) -> (TcpStream, String) {
+    use tokio::io::AsyncReadExt;
+
+    let (mut stream, _) = tokio::time::timeout(Duration::from_secs(10), listener.accept())
+        .await
+        .expect("Timed out waiting for an HTTP request")
+        .expect("Failed to accept an HTTP request");
+    let mut request = Vec::new();
+    loop {
+        let mut buffer = [0; 1024];
+        let read = stream.read(&mut buffer).await.unwrap();
+        assert_ne!(read, 0, "Connection closed before a complete HTTP request");
+        request.extend_from_slice(&buffer[..read]);
+        let Some(headers_end) = request.windows(4).position(|window| window == b"\r\n\r\n") else {
+            continue;
+        };
+        let headers = std::str::from_utf8(&request[..headers_end]).unwrap();
+        let content_length = headers
+            .lines()
+            .find_map(|line| line.strip_prefix("content-length:"))
+            .or_else(|| {
+                headers
+                    .lines()
+                    .find_map(|line| line.strip_prefix("Content-Length:"))
+            })
+            .map(|value| value.trim().parse::<usize>().unwrap())
+            .unwrap_or_default();
+        if request.len() >= headers_end + 4 + content_length {
+            return (stream, String::from_utf8(request).unwrap());
+        }
+    }
+}
+
+async fn send_json_response(stream: &mut TcpStream, body: &serde_json::Value) {
+    use tokio::io::AsyncWriteExt;
+
+    let body = serde_json::to_vec(body).unwrap();
+    stream
+        .write_all(
+            format!(
+                "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                body.len()
+            )
+            .as_bytes(),
+        )
+        .await
+        .unwrap();
+    stream.write_all(&body).await.unwrap();
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -241,85 +322,4 @@ mod tests {
         server.await.unwrap();
         Ok(())
     }
-}
-
-async fn register_user_on_director(
-    address: SocketAddr,
-    user_name: &str,
-    email: &str,
-    passphrase: Option<&str>,
-) -> Result<(Client, KeyPair)> {
-    let url = format!("http://{address}");
-    let user_key = KeyPair::random();
-    let device_key = KeyPair::random();
-
-    let mut registration = UserRegistration::new()
-        .with_name(user_name)
-        .with_email(email)
-        .with_bio("Registered via Director client apitest")
-        .with_initial_device("APITestDevice", "BosonAPITest");
-
-    if let Some(pass) = passphrase {
-        registration = registration.with_passphrase(pass);
-    }
-
-    let options = Options::new(&url)?
-        .with_user_id(Id::from(user_key.public_key()))
-        .with_user_private_key(user_key.private_key().clone())
-        .with_device_private_key(device_key.private_key().clone())
-        .with_insecure(true);
-
-    let client = Client::new(options)?;
-    client.register_user(&registration).await?;
-    Ok((client, user_key))
-}
-
-async fn accept_http_request(listener: &TcpListener) -> (TcpStream, String) {
-    use tokio::io::AsyncReadExt;
-
-    let (mut stream, _) = tokio::time::timeout(Duration::from_secs(10), listener.accept())
-        .await
-        .expect("Timed out waiting for an HTTP request")
-        .expect("Failed to accept an HTTP request");
-    let mut request = Vec::new();
-    loop {
-        let mut buffer = [0; 1024];
-        let read = stream.read(&mut buffer).await.unwrap();
-        assert_ne!(read, 0, "Connection closed before a complete HTTP request");
-        request.extend_from_slice(&buffer[..read]);
-        let Some(headers_end) = request.windows(4).position(|window| window == b"\r\n\r\n") else {
-            continue;
-        };
-        let headers = std::str::from_utf8(&request[..headers_end]).unwrap();
-        let content_length = headers
-            .lines()
-            .find_map(|line| line.strip_prefix("content-length:"))
-            .or_else(|| {
-                headers
-                    .lines()
-                    .find_map(|line| line.strip_prefix("Content-Length:"))
-            })
-            .map(|value| value.trim().parse::<usize>().unwrap())
-            .unwrap_or_default();
-        if request.len() >= headers_end + 4 + content_length {
-            return (stream, String::from_utf8(request).unwrap());
-        }
-    }
-}
-
-async fn send_json_response(stream: &mut TcpStream, body: &serde_json::Value) {
-    use tokio::io::AsyncWriteExt;
-
-    let body = serde_json::to_vec(body).unwrap();
-    stream
-        .write_all(
-            format!(
-                "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
-                body.len()
-            )
-            .as_bytes(),
-        )
-        .await
-        .unwrap();
-    stream.write_all(&body).await.unwrap();
 }

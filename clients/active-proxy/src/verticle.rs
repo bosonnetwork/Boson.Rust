@@ -112,6 +112,7 @@ pub(crate) struct VerticleOptions {
 }
 
 impl VerticleOptions {
+    #[allow(clippy::too_many_arguments)]
     pub(crate) fn new(
         service_peerid: Id,
         service_endpoint: String,

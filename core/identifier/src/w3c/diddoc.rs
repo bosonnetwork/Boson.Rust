@@ -40,7 +40,7 @@ use crate::{
     VerificationMethodType,
 };
 
-#[derive(Debug, Clone, Eq, Hash, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct DIDDocument {
     #[serde(
         rename = "@context",
@@ -249,8 +249,7 @@ impl DIDDocument {
         let id_str = id.to_string();
         self.authentications
             .as_ref()
-            .map(|v| v.iter().find(|v| v.id() == id_str))
-            .flatten()
+            .and_then(|v| v.iter().find(|v| v.id() == id_str))
     }
 
     pub fn assertions(&self) -> Vec<&VM> {
@@ -271,8 +270,7 @@ impl DIDDocument {
         let id_str = id.to_string();
         self.assertions
             .as_ref()
-            .map(|v| v.iter().find(|v| v.id() == id_str))
-            .flatten()
+            .and_then(|v| v.iter().find(|v| v.id() == id_str))
     }
 
     pub fn credentials(&self) -> Vec<&VC> {
@@ -448,7 +446,7 @@ impl DIDDocument {
         });
 
         Card::unsigned(
-            self.id.clone(),
+            self.id,
             (!creds.is_empty()).then_some(creds),
             (!services.is_empty()).then_some(services),
             Some(self.clone()),
@@ -485,19 +483,6 @@ impl DIDDocument {
 
     pub fn builder(subject: CryptoIdentity) -> DIDDocumentBuilder {
         DIDDocumentBuilder::new(subject)
-    }
-}
-
-impl PartialEq<Self> for DIDDocument {
-    fn eq(&self, other: &Self) -> bool {
-        self.id == other.id
-            && self.contexts == other.contexts
-            && self.verification_methods == other.verification_methods
-            && self.authentications == other.authentications
-            && self.assertions == other.assertions
-            && self.credentials == other.credentials
-            && self.services == other.services
-            && self.proof == other.proof
     }
 }
 
@@ -553,7 +538,7 @@ impl fmt::Display for DIDDocument {
     }
 }
 
-#[derive(Debug, Clone, Eq, Hash, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct Service {
     #[serde(rename = "id")]
     id: String,
@@ -606,14 +591,5 @@ impl Service {
         self.properties
             .get(key)
             .and_then(|v| serde_json::from_value(v.clone()).ok())
-    }
-}
-
-impl PartialEq<Self> for Service {
-    fn eq(&self, other: &Self) -> bool {
-        self.id == other.id
-            && self.service_type == other.service_type
-            && self.service_endpoint == other.service_endpoint
-            && self.properties == other.properties
     }
 }

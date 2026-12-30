@@ -33,6 +33,6 @@ pub trait SessionListener: Send + Sync {
     /// # Arguments
     ///
     /// * `session_info` - An object representing the information related to the new session,
-    ///                    including its unique identifier, online status, and timestamp of the last activity.
+    ///   including its unique identifier, online status, and timestamp of the last activity.
     fn on_new_session(&self, session_info: &SessionInfo);
 }

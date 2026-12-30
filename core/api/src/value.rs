@@ -211,7 +211,7 @@ impl Value {
         let mut value = Value {
             pk: Some(Id::from(kp.public_key())),
             sk: Some(kp.private_key().clone()),
-            recipient: Some(b.rec.clone()),
+            recipient: Some(*b.rec),
             nonce: Some(b.nonce.map_or(Nonce::random(), |v| v.clone())),
             data: b.data.to_vec(),
             sig: None,
@@ -288,7 +288,7 @@ impl Value {
     }
 
     pub fn signature(&self) -> Option<&[u8]> {
-        self.sig.as_ref().map(|s| s.as_slice())
+        self.sig.as_deref()
     }
 
     pub fn data(&self) -> &[u8] {

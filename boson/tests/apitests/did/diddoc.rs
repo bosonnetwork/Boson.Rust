@@ -229,11 +229,7 @@ mod tests {
                     .build();
                 assert!(rc.is_ok());
                 rc.unwrap()
-            }).map_err(|e| {
-                eprintln!("Error creating credential: {}", e);
-                assert!(false);
-                e
-            }).unwrap()
+            }).unwrap_or_else(|e| panic!("Error creating credential: {e}"))
             .with_credential_by_claims::<String>(
                 "passport",
                 "Passport",
@@ -252,11 +248,7 @@ mod tests {
                     ("number", "123456789".to_string()),
                 // ("expiration", (DIDDoc::now() + 30 * day).to_string
                 ])
-            ).map_err(|e| {
-                eprintln!("Error creating credential: {}", e);
-                assert!(false);
-                e
-            }).unwrap()
+            ).unwrap_or_else(|e| panic!("Error creating credential: {e}"))
             .with_service(
                 "homeNode",
                 "BosonHomeNode",
@@ -264,21 +256,13 @@ mod tests {
                 HashMap::from([
                     ("sig", "F5r4bSbLamnvpDEiFgfuspszfMMMmQAhBdlhS1ZiliRdc4i-3aXZZ7mzYdkkpffpm3EsfwyDAcV_mwPiKf8cDA".to_string())
                 ])
-            ).map_err(|e| {
-                eprintln!("Error creating service: {}", e);
-                assert!(false);
-                e
-            }).unwrap()
+            ).unwrap_or_else(|e| panic!("Error creating service: {e}"))
             .with_service::<String>(
                 "messaging",
                 "BMS",
                 Id::random().to_string().as_str(),
                 HashMap::new()
-            ).map_err(|e| {
-                eprintln!("Error creating service: {}", e);
-                assert!(false);
-                e
-            }).unwrap()
+            ).unwrap_or_else(|e| panic!("Error creating service: {e}"))
             .with_service(
                 "bcr",
                 "CredentialRepo",
@@ -287,11 +271,7 @@ mod tests {
                     ("src", "BosonCards".to_string()),
                     ("token", "123456789".to_string())
                 ])
-            ).map_err(|e| {
-                eprintln!("Error creating service: {}", e);
-                assert!(false);
-                e
-            }).unwrap()
+            ).unwrap_or_else(|e| panic!("Error creating service: {e}"))
             .build();
         assert!(rc.is_ok());
         let doc = rc.unwrap();

@@ -37,7 +37,7 @@ use crate::{
     CredentialBuilder, Error, Result,
 };
 
-#[derive(Debug, Clone, Eq, Hash, Serialize)]
+#[derive(Debug, Clone, Eq, Serialize)]
 pub struct Credential {
     #[serde(rename = "id")]
     id: String,
@@ -96,6 +96,7 @@ pub struct Credential {
 }
 
 impl Credential {
+    #[allow(clippy::too_many_arguments)]
     pub(crate) fn unsigned(
         id: String,
         types: Option<Vec<String>>,
@@ -293,6 +294,21 @@ impl PartialEq for Credential {
     }
 }
 
+impl Hash for Credential {
+    fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
+        self.id.hash(state);
+        self.types.hash(state);
+        self.name.hash(state);
+        self.description.hash(state);
+        self.issuer.hash(state);
+        self.valid_from.hash(state);
+        self.valid_until.hash(state);
+        self.subject.hash(state);
+        self.signed_at.hash(state);
+        self.signature.hash(state);
+    }
+}
+
 impl fmt::Display for Credential {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         serde_json::to_string(self).map_err(|_| fmt::Error)?.fmt(f)
@@ -436,7 +452,7 @@ impl Subject {
         &self.claims
     }
 
-    pub fn claims<'a, T>(&'a self) -> HashMap<&'a str, T>
+    pub fn claims<T>(&self) -> HashMap<&str, T>
     where
         T: serde::de::DeserializeOwned,
     {

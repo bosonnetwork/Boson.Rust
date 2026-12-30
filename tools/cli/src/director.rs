@@ -312,14 +312,13 @@ async fn regdev_command(
         .unwrap_or_else(|| Id::from(signature::KeyPair::from(&user_sk).public_key()));
 
     // Check if device is already registered
-    if let Ok(devices) = client.list_devices().await {
-        if let Some(existing) = devices.iter().find(|d| d.id() == &device_id) {
+    if let Ok(devices) = client.list_devices().await
+        && let Some(existing) = devices.iter().find(|d| d.id() == &device_id) {
             println!("Device {device_id} is already registered under user {user_id}.");
             println!();
             print_single_device(existing);
             return Ok(());
         }
-    }
 
     let rand_suffix = hex::encode(&Id::random().as_bytes()[..4]);
     let dev_name = device_name_arg
@@ -416,8 +415,8 @@ fn print_devices(devices: &[Device], user_id: Option<&Id>) {
         .max("Device ID".len());
 
     println!(
-        "{:<4} {:<id_width$} {:<16} {:<16} {}",
-        "#", "Device ID", "Name", "App", "Last Seen"
+        "{:<4} {:<id_width$} {:<16} {:<16} Last Seen",
+        "#", "Device ID", "Name", "App"
     );
     println!("{}", "-".repeat(id_width + 44));
 

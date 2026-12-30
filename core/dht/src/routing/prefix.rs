@@ -62,7 +62,7 @@ impl Prefix {
     }
 
     pub(crate) fn first(&self) -> Id {
-        self.id.clone()
+        self.id
     }
 
     pub(crate) fn last(&self) -> Id {
@@ -76,7 +76,7 @@ impl Prefix {
 
     #[allow(unused)]
     pub(crate) fn parent(&self) -> Prefix {
-        let mut parent = self.clone();
+        let mut parent = *self;
         if self.depth == -1 {
             return parent;
         }
@@ -88,7 +88,7 @@ impl Prefix {
     }
 
     pub(crate) fn split_branch(&self, high_branch: bool) -> Prefix {
-        let mut branch = self.clone();
+        let mut branch = *self;
         branch.depth += 1;
 
         let depth = branch.depth as usize;
@@ -130,7 +130,7 @@ impl Ord for Prefix {
 
 impl PartialOrd for Prefix {
     fn partial_cmp(&self, other: &Prefix) -> Option<Ordering> {
-        Some(self.id.cmp(&other.id))
+        Some(self.cmp(other))
     }
 }
 

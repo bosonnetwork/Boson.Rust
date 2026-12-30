@@ -84,7 +84,7 @@ impl ResolutionCache for FileSystemResolutionCache {
             && result
                 .result
                 .as_ref()
-                .map_or(true, |c| !c.is_genuine())
+                .is_none_or(|c| !c.is_genuine())
         {
             let _ = fs::remove_file(self.file(id));
             return Ok(None);

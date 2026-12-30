@@ -130,7 +130,7 @@ impl Task for NodeLookupTask {
         let target = if self.bootstrap {
             self.target().distance(&Id::MAX_ID)
         } else {
-            self.target().clone()
+            *self.target()
         };
         self.seed_candidates(target);
     }
@@ -154,7 +154,7 @@ impl Task for NodeLookupTask {
 
             let target = next.clone().into();
             let msg = msg::find_node_request(
-                self.target().clone(),
+                *self.target(),
                 network.is_ipv4(),
                 network.is_ipv6(),
                 self.want_token,

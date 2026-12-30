@@ -110,15 +110,15 @@ impl CandidateNode {
     }
 }
 
-impl Into<CandidateNode> for NodeInfo {
-    fn into(self) -> CandidateNode {
-        CandidateNode::new(self, false)
+impl From<NodeInfo> for CandidateNode {
+    fn from(val: NodeInfo) -> Self {
+        CandidateNode::new(val, false)
     }
 }
 
-impl Into<CandidateNode> for KBucketEntry {
-    fn into(self) -> CandidateNode {
-        CandidateNode::new(self.ni(), self.is_reachable())
+impl From<KBucketEntry> for CandidateNode {
+    fn from(val: KBucketEntry) -> Self {
+        CandidateNode::new(val.ni(), val.is_reachable())
     }
 }
 

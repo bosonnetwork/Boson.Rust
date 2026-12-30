@@ -143,10 +143,10 @@ pub(crate) enum Body {
 impl Body {
     fn from_err(value: CborValue) -> Result<Option<Self>> {
         let err_cb = |e| Error::protocol(format!("Deserializing error body failed <{e}>"));
-        Ok(from_value::<ErrorBody>(&value)
+        from_value::<ErrorBody>(&value)
             .map(Body::Error)
             .map(Some)
-            .map_err(err_cb)?)
+            .map_err(err_cb)
     }
 
     fn from_req(method: Method, value: CborValue) -> Result<Option<Self>> {
@@ -348,7 +348,7 @@ impl Message {
 
 impl fmt::Display for Message {
     fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
-        let json = serde_json::to_value(&self).map_err(|_| fmt::Error)?;
+        let json = serde_json::to_value(self).map_err(|_| fmt::Error)?;
         write!(f, "{}", json)
     }
 }

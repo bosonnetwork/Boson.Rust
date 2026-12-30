@@ -63,25 +63,23 @@ impl<T> ConnectionRegistry<T> {
 
     // Returns true only on an idle -> busy transition.
     pub(crate) fn mark_busy(&mut self, connection: i32) -> bool {
-        if let Some(state) = self.connections.get_mut(&connection) {
-            if !*state {
+        if let Some(state) = self.connections.get_mut(&connection)
+            && !*state {
                 *state = true;
                 self.inflight += 1;
                 return true;
             }
-        }
         false
     }
 
     // Returns true only on a busy -> idle transition.
     pub(crate) fn mark_idle(&mut self, connection: i32) -> bool {
-        if let Some(state) = self.connections.get_mut(&connection) {
-            if *state {
+        if let Some(state) = self.connections.get_mut(&connection)
+            && *state {
                 *state = false;
                 self.inflight -= 1;
                 return true;
             }
-        }
         false
     }
 

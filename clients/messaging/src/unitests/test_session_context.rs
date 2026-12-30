@@ -87,7 +87,8 @@ fn encrypts_channel_data() {
     for channel in [false, true] {
         let peer = CryptoIdentity::new();
         let context = context(channel, *peer.id());
-        for plain in [b"message".as_slice()] {
+        {
+            let plain = b"message".as_slice();
             let rc = context.encrypt(peer.id(), plain);
             assert!(rc.is_ok());
             let encrypted = rc.unwrap();

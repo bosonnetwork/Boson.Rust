@@ -310,7 +310,7 @@ impl ClientEngine {
                         "Received a message with no conversation Id",
                     ));
                 };
-                let Some(contact) = self.get_contact(&conversation_id).await else {
+                let Some(contact) = self.get_contact(conversation_id).await else {
                     return Err(Error::invalid_state(format!(
                         "Received a message for unknown contact {conversation_id}"
                     )));
@@ -334,7 +334,7 @@ impl ClientEngine {
 				// per-sender decryption through `rx_crypto_context_for`.
 
 
-                let conversation = self.conversation_or_create(&conversation_id).await?;
+                let conversation = self.conversation_or_create(conversation_id).await?;
                 let mut conversation = conversation.borrow_mut();
                 let session = self.ensure_session_context(&mut conversation)?;
                 if from == *self.user_id() {
@@ -365,7 +365,7 @@ impl ClientEngine {
             }
             MessageType::Handshake => {
                 let friend_id = if from == *self.user_id() { &recipient } else { &from };
-                self.user_identity.decrypt(&friend_id, &payload).map_err(|error| {
+                self.user_identity.decrypt(friend_id, &payload).map_err(|error| {
                     Error::authentication(format!("Decrypting handshake failed: {error}"))
                 })?
             }
@@ -387,10 +387,10 @@ impl ClientEngine {
                 self.process_incoming_content_message(message, from).await
             }
             MessageType::State  => {
-                self.process_state_message(message, &from).await
+                self.process_state_message(message, from).await
             }
             MessageType::Handshake  => {
-                self.process_incoming_handshake(&message, &from).await;
+                self.process_incoming_handshake(&message, from).await;
                 Ok(())
             }
             MessageType::Control  => {
@@ -403,7 +403,7 @@ impl ClientEngine {
     async fn process_outbox_message(&self, message: PhotonMessage, from: &Id) -> Result<()> {
         match message.message_type() {
             MessageType::Handshake => {
-                self.process_outgoing_handshake(message, &from).await;
+                self.process_outgoing_handshake(message, from).await;
                 Ok(())
             }
             MessageType::Content => {
@@ -620,24 +620,22 @@ impl ClientEngine {
                 trace!("Channel {} joined", channel_id);
 
                 // Step 2: Save the joined channel and its members.
-                if self.get_channel(&channel_id).is_none() {
-                    if let Err(error) = self.repository
+                if self.get_channel(&channel_id).is_none()
+                    && let Err(error) = self.repository
                         .borrow_mut()
                         .put_channel_locally(&channel)
                     {
                         warn!("Failed to cache joined channel {channel_id}: {error}");
                         self.contact_sync_needed.set(true);
                     }
-                }
-                if !info.members().is_empty() {
-                    if let Err(error) = self.repository
+                if !info.members().is_empty()
+                    && let Err(error) = self.repository
                         .borrow_mut()
                         .put_channel_members(&channel_id, info.members())
                     {
                         warn!("Failed to cache members for joined channel {channel_id}: {error}");
                         self.contact_sync_needed.set(true);
                     }
-                }
 
                 // Step 3: Notify listeners.
                 self.listeners.on_joined_channel(channel);
@@ -725,7 +723,7 @@ impl ClientEngine {
                 let key = {
                     let mut conversation = conversation.borrow_mut();
                     let context = self.ensure_session_context(&mut conversation)?;
-                    context.decrypt(&notification.source(), encrypted_key)
+                    context.decrypt(notification.source(), encrypted_key)
                 };
                 let key = match key {
                     Ok(key) => key,
@@ -1153,7 +1151,7 @@ impl ClientEngine {
                 }
                 Some(MutationData::Remove(ids)) => {
                     for id in ids {
-                        state.contacts.remove(&id);
+                        state.contacts.remove(id);
                         state.channels.remove(id);
                     }
                 }
@@ -1191,14 +1189,12 @@ impl ClientEngine {
         let added: Vec<PhotonContact> = state
             .contacts
             .values()
-            .filter(|contact| !previous.contains_key(contact.id()))
-            .map(|contact| contact.clone())
+            .filter(|contact| !previous.contains_key(contact.id())).cloned()
             .collect();
         let updated: Vec<PhotonContact> = state
             .contacts
             .values()
-            .filter(|contact| Self::contact_changed(previous.get(contact.id()), contact))
-            .map(|contact| contact.clone())
+            .filter(|contact| Self::contact_changed(previous.get(contact.id()), contact)).cloned()
             .collect();
 
         for id in &removed {
@@ -1410,7 +1406,7 @@ impl ClientEngine {
                 // Step 5: Prepare the encrypted session key before syncing the friend.
                 let encrypted_session_key = match self.self_context
                     .borrow_mut()
-                    .encrypt(&session_key)
+                    .encrypt(session_key)
                 {
                     Ok(key) => key,
                     Err(error) => {
@@ -1493,7 +1489,7 @@ impl ClientEngine {
                 // Step 3: Load the matching incoming request.
                 let mut request = match self.repository
                     .borrow_mut()
-                    .load_friend_request(&message.recipient())
+                    .load_friend_request(message.recipient())
                 {
                     Ok(Some(request)) => request,
                     Ok(None) => {

@@ -34,9 +34,11 @@ use boson_api::EasyHandler;
 
 const MAX_ACTIVE_TASKS: usize = 8;
 
+type TaskHandle = Rc<RefCell<Box<dyn Task>>>;
+
 pub(crate) struct TaskManager {
-    queued: RefCell<VecDeque<Rc<RefCell<Box<dyn Task>>>>>,
-    running: Rc<RefCell<HashMap<TaskId, Rc<RefCell<Box<dyn Task>>>>>>,
+    queued: RefCell<VecDeque<TaskHandle>>,
+    running: Rc<RefCell<HashMap<TaskId, TaskHandle>>>,
     canceling: AtomicBool,
 }
 

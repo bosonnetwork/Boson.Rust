@@ -37,10 +37,10 @@ pub(crate) struct KClosestNodes {
 
 impl KClosestNodes {
     pub(crate) fn new(rt: &Rc<RoutingTable>, target: Id, capacity: usize) -> Self {
-        let local_id = rt.nodeid().clone();
+        let local_id = *rt.nodeid();
         let buckets = rt.buckets();
         Self {
-            filter: Self::default_filter(local_id.clone()),
+            filter: Self::default_filter(local_id),
             local_id,
             buckets,
             target,
@@ -79,7 +79,7 @@ impl KClosestNodes {
     where
         F: Fn(&KBucketEntry) -> bool + 'static,
     {
-        let local_id = self.local_id.clone();
+        let local_id = self.local_id;
         self.filter = Box::new(move |entry: &KBucketEntry| cb(entry) && entry.id() != &local_id);
     }
 
@@ -109,39 +109,38 @@ impl KClosestNodes {
                 None
             };
 
-            if low_bucket.is_none() && high_bucket.is_none() {
-                break;
-            }
+            match (low_bucket, high_bucket) {
+                (None, None) => break,
+                (None, Some(high_bucket)) => {
+                    high += 1;
+                    self.add_entries(&high_bucket);
+                }
+                (Some(low_bucket), None) => {
+                    low -= 1;
+                    self.add_entries(&low_bucket);
+                }
+                (Some(low_bucket), Some(high_bucket)) => {
+                    let low_prefix = *low_bucket.borrow().prefix();
+                    let high_prefix = *high_bucket.borrow().prefix();
 
-            if low_bucket.is_none() {
-                high += 1;
-                self.add_entries(high_bucket.as_ref().unwrap());
-            } else if high_bucket.is_none() {
-                low -= 1;
-                self.add_entries(low_bucket.as_ref().unwrap());
-            } else {
-                let low_bucket = low_bucket.unwrap();
-                let high_bucket = high_bucket.unwrap();
-                let low_prefix = low_bucket.borrow().prefix().clone();
-                let high_prefix = high_bucket.borrow().prefix().clone();
-
-                let ordering = self
-                    .target
-                    .three_way_compare(&low_prefix.last(), &high_prefix.first());
-                match ordering {
-                    Ordering::Less => {
-                        low -= 1;
-                        self.add_entries(&low_bucket);
-                    }
-                    Ordering::Greater => {
-                        high += 1;
-                        self.add_entries(&high_bucket);
-                    }
-                    Ordering::Equal => {
-                        low -= 1;
-                        high += 1;
-                        self.add_entries(&low_bucket);
-                        self.add_entries(&high_bucket);
+                    let ordering = self
+                        .target
+                        .three_way_compare(&low_prefix.last(), &high_prefix.first());
+                    match ordering {
+                        Ordering::Less => {
+                            low -= 1;
+                            self.add_entries(&low_bucket);
+                        }
+                        Ordering::Greater => {
+                            high += 1;
+                            self.add_entries(&high_bucket);
+                        }
+                        Ordering::Equal => {
+                            low -= 1;
+                            high += 1;
+                            self.add_entries(&low_bucket);
+                            self.add_entries(&high_bucket);
+                        }
                     }
                 }
             }
@@ -172,14 +171,14 @@ impl KClosestNodes {
     }
 }
 
-impl Into<Vec<KBucketEntry>> for KClosestNodes {
-    fn into(self) -> Vec<KBucketEntry> {
-        self.entries
+impl From<KClosestNodes> for Vec<KBucketEntry> {
+    fn from(val: KClosestNodes) -> Self {
+        val.entries
     }
 }
 
-impl Into<Vec<NodeInfo>> for KClosestNodes {
-    fn into(self) -> Vec<NodeInfo> {
-        self.entries.into_iter().map(|v| v.ni()).collect()
+impl From<KClosestNodes> for Vec<NodeInfo> {
+    fn from(val: KClosestNodes) -> Self {
+        val.entries.into_iter().map(|v| v.ni()).collect()
     }
 }

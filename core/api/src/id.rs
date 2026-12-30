@@ -153,11 +153,11 @@ impl Id {
     }
 
     pub fn to_hexstr(&self) -> String {
-        format!("0x{}", hex::encode(&self.0))
+        format!("0x{}", hex::encode(self.0))
     }
 
     pub fn to_abbr_hexstr(&self) -> String {
-        let hex = hex::encode(&self.0);
+        let hex = hex::encode(self.0);
         format!("0x{}...{}", &hex[..6], &hex[hex.len() - 4..])
     }
 
@@ -202,8 +202,8 @@ impl Id {
 
     pub fn distance(&self, other: &Id) -> Id {
         let mut bytes = [0u8; Id::BYTES];
-        for i in 0..Id::BYTES {
-            bytes[i] = self.0[i] ^ other.0[i];
+        for (byte, (a, b)) in bytes.iter_mut().zip(self.0.iter().zip(other.0.iter())) {
+            *byte = a ^ b;
         }
         Id(bytes)
     }
@@ -411,9 +411,9 @@ impl TryFrom<&str> for Id {
     type Error = ApiError;
     fn try_from(value: &str) -> ApiResult<Self> {
         if let Some(value) = value.strip_prefix(DID_PREFIX) {
-            return Self::try_from_base58(value);
+            Self::try_from_base58(value)
         } else if value.starts_with("0x") || value.starts_with("0X") {
-            return Self::try_from_hexstr(value);
+            Self::try_from_hexstr(value)
         } else {
             Self::try_from_base58(value)
         }

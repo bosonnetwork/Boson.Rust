@@ -228,11 +228,10 @@ impl RpcServer {
             return;
         }
 
-        if let Some(timer_id) = self.reachable_check_task.take() {
-            if let Err(e) = self.timer_client.cancel_timer(timer_id) {
+        if let Some(timer_id) = self.reachable_check_task.take()
+            && let Err(e) = self.timer_client.cancel_timer(timer_id) {
                 warn!("Failed to cancel reachability check timer: {e}");
             }
-        }
 
         let calls: Vec<_> = self.pending_calls.borrow_mut().drain().map(|(_, c)| c).collect();
         for call in calls {
@@ -280,7 +279,7 @@ impl RpcServer {
             .set_timer_client(self.timer_client.clone());
 
         let mut msg = call.borrow_mut().take_transient();
-        msg.set_nodeid(self.identity.id().clone());
+        msg.set_nodeid(*self.identity.id());
         msg.set_associated_call(call.clone());
 
         self.pending_calls.borrow_mut().insert(txid, call.clone());
@@ -388,12 +387,11 @@ impl RpcServer {
     }
 
     pub(crate) async fn handle_packet(server: Rc<Self>, data: &[u8], from: SocketAddr) {
-        if let Some(detector) = &server.suspicious_node_detector {
-            if detector.borrow().is_banned(&from.ip()) {
+        if let Some(detector) = &server.suspicious_node_detector
+            && detector.borrow().is_banned(&from.ip()) {
                 debug!("Ignored packet from suspicious node {}", from);
                 return;
             }
-        }
 
         let minimal_len = Id::BYTES + Nonce::BYTES + CryptoBox::MAC_BYTES + Message::MIN_BYTES;
         if data.len() < minimal_len {

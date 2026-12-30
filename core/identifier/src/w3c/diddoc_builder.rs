@@ -47,11 +47,9 @@ pub struct DIDDocumentBuilder {
 
 impl DIDDocumentBuilder {
     pub(crate) fn new(identity: CryptoIdentity) -> Self {
-        let contexts: Vec<String> = vec![
-            constants::W3C_DID_CONTEXT,
+        let contexts: Vec<String> = [constants::W3C_DID_CONTEXT,
             constants::BOSON_DID_CONTEXT,
-            constants::W3C_ED25519_CONTEXT,
-        ]
+            constants::W3C_ED25519_CONTEXT]
         .iter()
         .map(|s| s.to_string())
         .collect();

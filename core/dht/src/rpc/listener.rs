@@ -20,12 +20,15 @@
 
 use super::rpccall::{RpcCall, State};
 
+type StateChangeFn = Box<dyn Fn(&RpcCall, State, State)>;
+type CallCallback = Box<dyn Fn(&RpcCall)>;
+
 #[derive(Default)]
 pub(crate) struct Listener {
-    state_change_fn: Option<Box<dyn Fn(&RpcCall, State, State)>>,
-    response_fn: Option<Box<dyn Fn(&RpcCall)>>,
-    stall_fn: Option<Box<dyn Fn(&RpcCall)>>,
-    timeout_fn: Option<Box<dyn Fn(&RpcCall)>>,
+    state_change_fn: Option<StateChangeFn>,
+    response_fn: Option<CallCallback>,
+    stall_fn: Option<CallCallback>,
+    timeout_fn: Option<CallCallback>,
 }
 
 impl Listener {

@@ -75,8 +75,9 @@ impl ActiveProxyClient {
 
         let endpoint = format!("{}:{}", options.service_host(), options.service_port());
 
+        #[allow(clippy::arc_with_non_send_sync)]
         Ok(Arc::new(Self {
-            service_peerid: options.service_peerid().clone(),
+            service_peerid: *options.service_peerid(),
             service_endpoint: endpoint,
             upstream_endpoint,
             upstream_addr: upstream_sockaddr,
@@ -107,7 +108,7 @@ impl ActiveProxyClient {
     }
 
     pub fn upstream_host(&self) -> &str {
-        &self.options.upstream_host()
+        self.options.upstream_host()
     }
 
     pub fn upstream_port(&self) -> u16 {
@@ -154,11 +155,11 @@ impl ActiveProxyClient {
 
     async fn deploy_verticle(&self) -> Result<VerticleClient> {
         let options = verticle::VerticleOptions::new(
-            self.service_peerid().clone(),
+            *self.service_peerid(),
             self.service_endpoint.clone(),
             self.upstream_addr,
             self.upstream_endpoint.clone(),
-            self.options.user_id().clone(),
+            *self.options.user_id(),
             self.options.device_private_key().clone(),
             self.options.is_name_access_enabled(),
             self.options.is_announce_peer_enabled(),
@@ -183,11 +184,10 @@ impl ActiveProxyClient {
         }
 
         self.state.set(State::Stopped);
-        if let Some(mut v) = self.verticle.take() {
-            if let Err(e) = v.stop().await {
+        if let Some(mut v) = self.verticle.take()
+            && let Err(e) = v.stop().await {
                 error!("Failed to stop ActiveProxy verticle cleanly: {e}");
             }
-        }
 
         info!("ActiveProxy instance stopped.");
     }

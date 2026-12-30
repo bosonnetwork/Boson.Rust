@@ -63,7 +63,7 @@ impl RoutingTable {
         bs.insert(prefix, bucket);
 
         Rc::new(Self {
-            nodeid: nodeid,
+            nodeid,
             buckets: RefCell::new(bs),
             updated: RefCell::new(SystemTime::UNIX_EPOCH),
             saved: RefCell::new(SystemTime::UNIX_EPOCH),
@@ -120,7 +120,7 @@ impl RoutingTable {
             .sum()
     }
 
-    pub(crate) fn index_of(buckets: &Vec<Rc<RefCell<KBucket>>>, id: &Id) -> usize {
+    pub(crate) fn index_of(buckets: &[Rc<RefCell<KBucket>>], id: &Id) -> usize {
         let mut low = 0usize;
         let mut high = buckets.len() - 1;
         let mut mid = 0usize;
@@ -128,7 +128,7 @@ impl RoutingTable {
 
         while low <= high {
             mid = (low + high) >> 1;
-            let prefix = buckets[mid].borrow().prefix().clone();
+            let prefix = *buckets[mid].borrow().prefix();
             cmp = id.cmp(prefix.id());
 
             match cmp {
@@ -156,9 +156,8 @@ impl RoutingTable {
     }
 
     pub(crate) fn remove(self: &Rc<Self>, id: &Id) -> Option<KBucketEntry> {
-        self._remove(id).map(|entry| {
+        self._remove(id).inspect(|_| {
             *self.updated.borrow_mut() = SystemTime::now();
-            entry
         })
     }
 
@@ -246,10 +245,7 @@ impl RoutingTable {
         let bucket = self.bucket(id);
         let mut borrow_mut = bucket.borrow_mut();
 
-        let entry = borrow_mut.entry(Some(id));
-        let Some(to_remove) = entry else {
-            return None;
-        };
+        let to_remove = borrow_mut.entry(Some(id))?;
         borrow_mut._remove_bad_entry(to_remove, true)
     }
 
@@ -361,7 +357,7 @@ impl RoutingTable {
 
             let needs_refreshing = borrowed.needs_refreshing();
             let needs_replacement = borrowed.needs_replacement_ping();
-            let prefix = borrowed.prefix().clone();
+            let prefix = *borrowed.prefix();
             drop(borrowed);
 
             if needs_refreshing || needs_replacement {
@@ -411,7 +407,7 @@ impl RoutingTable {
         let bytes = boson_api::cbor::to_vec(&persisted)?;
         let tmp_path = path.with_extension("tmp");
         fs::write(&tmp_path, bytes)?;
-        fs::rename(&tmp_path, &path)?;
+        fs::rename(&tmp_path, path)?;
 
         *self.saved.borrow_mut() = saved;
         Ok(())
@@ -452,10 +448,10 @@ impl RoutingTable {
 
 impl fmt::Display for RoutingTable {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "nodeId:{}\n", self.nodeid)?;
-        write!(
+        writeln!(f, "nodeId:{}", self.nodeid)?;
+        writeln!(
             f,
-            "buckets:{}/ entries:{}\n",
+            "buckets:{}/ entries:{}",
             self.buckets.borrow().len(),
             self.buckets
                 .borrow()

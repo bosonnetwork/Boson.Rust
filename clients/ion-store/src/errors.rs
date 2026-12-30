@@ -363,7 +363,7 @@ impl IonStoreError {
 }
 
 fn describe_nested(status: Option<u16>, message: Option<&str>) -> Option<String> {
-    if status.is_none() && message.map_or(true, str::is_empty) {
+    if status.is_none() && message.is_none_or(str::is_empty) {
         return None;
     }
     let mut value = String::from("peer responded");

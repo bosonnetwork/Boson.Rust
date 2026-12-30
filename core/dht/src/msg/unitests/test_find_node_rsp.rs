@@ -90,8 +90,8 @@ mod tests {
             boson_api::cbor::from_slice::<FindNodeResponse>(&necoded).expect("Deserialization failed");
 
         assert_eq!(decoded.token(), token);
-        assert_eq!(decoded.nodes4().is_some(), true);
-        assert_eq!(decoded.nodes6().is_some(), true);
+        assert!(decoded.nodes4().is_some());
+        assert!(decoded.nodes6().is_some());
 
         let nodes4 = decoded.nodes4().unwrap();
         assert_eq!(nodes4.len(), 1);
@@ -114,8 +114,8 @@ mod tests {
             boson_api::cbor::from_slice::<FindNodeResponse>(&necoded).expect("Deserialization failed");
 
         assert_eq!(decoded.token(), token);
-        assert_eq!(decoded.nodes4().is_some(), true);
-        assert_eq!(decoded.nodes6().is_some(), false);
+        assert!(decoded.nodes4().is_some());
+        assert!(!decoded.nodes6().is_some());
 
         let nodes4 = decoded.nodes4().unwrap();
         assert_eq!(nodes4.len(), 2);

@@ -89,13 +89,13 @@ struct AnnouncePeerRequestRaw {
     extra: Option<Vec<u8>>,
 }
 
-impl Into<AnnouncePeerRequestRaw> for AnnouncePeerRequest {
-    fn into(self) -> AnnouncePeerRequestRaw {
-        let peer = self.peer;
+impl From<AnnouncePeerRequest> for AnnouncePeerRequestRaw {
+    fn from(val: AnnouncePeerRequest) -> Self {
+        let peer = val.peer;
         AnnouncePeerRequestRaw {
-            token: self.token,
-            expected_seq: self.expected_seq,
-            id: peer.id().clone(),
+            token: val.token,
+            expected_seq: val.expected_seq,
+            id: *peer.id(),
             seq: peer.sequence_number(),
             node_id: if peer.is_authenticated() {
                 peer.nodeid().cloned()
@@ -138,7 +138,7 @@ impl TryFrom<AnnouncePeerRequestRaw> for AnnouncePeerRequest {
 
 impl fmt::Display for AnnouncePeerRequest {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let json = serde_json::to_value(&self).map_err(|_| fmt::Error)?;
+        let json = serde_json::to_value(self).map_err(|_| fmt::Error)?;
         write!(f, "{}", json)
     }
 }

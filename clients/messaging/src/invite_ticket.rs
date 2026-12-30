@@ -195,7 +195,7 @@ impl InviteTicket {
         sha.update(channel_id);
         sha.update(session_id);
         sha.update(inviter);
-        invitee.map(|v| sha.update(v));
+        if let Some(v) = invitee { sha.update(v) }
         sha.update(expiration.to_be_bytes());
         sha.finalize().to_vec()
     }

@@ -66,6 +66,7 @@ pub struct IonObject {
 }
 
 impl IonObject {
+    #[allow(clippy::too_many_arguments)]
     pub fn new(
         id: Id,
         content_id: Id,

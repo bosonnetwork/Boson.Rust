@@ -70,7 +70,7 @@ mod tests {
         assert_eq!(id.as_bytes().len(), Id::BYTES);
 
         let result = Id::try_from(bytes.as_slice());
-        assert_eq!(result.is_ok(), true);
+        assert!(result.is_ok());
 
         let id2 = result.unwrap();
         assert_eq!(id2.as_bytes(), bytes.as_slice());
@@ -82,18 +82,18 @@ mod tests {
     fn test_try_from_hex_str() {
         let hexstr = "71e1b2ecdf528b623192f899d984c53f2b13508e21ccd53de5d7158672820636";
         let result = Id::try_from(hexstr);
-        assert_eq!(result.is_ok(), false);
+        assert!(!result.is_ok());
         println!("Error: {}", result.err().unwrap());
 
         let hexstr = "0x71e1b2ecdf528b623192f899d984c53f2b13508e21ccd53de5d7158672820636";
         let result = Id::try_from(hexstr);
-        assert_eq!(result.is_ok(), true);
+        assert!(result.is_ok());
         let id1 = result.unwrap();
         assert_eq!(id1.to_hexstr(), hexstr);
         assert_eq!(id1.as_bytes().len(), Id::BYTES);
 
         let result = Id::try_from(hexstr);
-        assert_eq!(result.is_ok(), true);
+        assert!(result.is_ok());
         let id2 = result.unwrap();
         assert_eq!(id2.as_bytes().len(), Id::BYTES);
         assert_eq!(id2.to_hexstr(), hexstr);
@@ -104,18 +104,18 @@ mod tests {
     fn test_try_from_base58_str() {
         let base58 = "0xHZXXs9LTfNQjrDKvvexRhuMk8TTJhYCfrHwaj3jUzuhZ";
         let result = Id::try_from(base58);
-        assert_eq!(result.is_ok(), false);
+        assert!(!result.is_ok());
 
         let base58 = "HZXXs9LTfNQjrDKvvexRhuMk8TTJhYCfrHwaj3jUzuhZ";
         let result = Id::try_from(base58);
-        assert_eq!(result.is_ok(), true);
+        assert!(result.is_ok());
 
         let id1 = result.unwrap();
         assert_eq!(id1.as_bytes().len(), Id::BYTES);
         assert_eq!(id1.to_base58(), base58);
 
         let result = Id::try_from(base58);
-        assert_eq!(result.is_ok(), true);
+        assert!(result.is_ok());
         let id2 = result.unwrap();
         assert_eq!(id2.as_bytes().len(), Id::BYTES);
         assert_eq!(id2.to_base58(), base58);
@@ -161,16 +161,16 @@ mod tests {
         // wrong size of bytes
         let bytes = create_random_bytes(45);
         let result = Id::try_from(bytes.as_slice());
-        assert_eq!(result.is_ok(), false);
+        assert!(!result.is_ok());
 
         let bytes = create_random_bytes(25);
         let result = Id::try_from(bytes.as_slice());
-        assert_eq!(result.is_ok(), false);
+        assert!(!result.is_ok());
 
         // correct size of bytes
         let bytes = create_random_bytes(Id::BYTES);
         let result = Id::try_from(bytes.as_slice());
-        assert_eq!(result.is_ok(), true);
+        assert!(result.is_ok());
 
         let id = result.unwrap();
         assert_eq!(id.as_bytes().len(), Id::BYTES);
@@ -181,21 +181,21 @@ mod tests {
     fn test_try_from_base58() {
         let base58 = "OZXXs9LTfNQjrDKvvexRhuMk8TTJhYCfrHwaj3jUzuhZ";
         let result = Id::try_from(base58);
-        assert_eq!(result.is_ok(), false);
+        assert!(!result.is_ok());
 
         let result: Result<Id, _> = base58.try_into();
-        assert_eq!(result.is_ok(), false);
+        assert!(!result.is_ok());
 
         let base58 = "HZXXs9LTfNQjrDKvvexRhuMk8TTJhYCfrHwaj3jUzuhZ";
         let result = Id::try_from(base58);
-        assert_eq!(result.is_ok(), true);
+        assert!(result.is_ok());
 
         let id_from = result.unwrap();
         assert_eq!(id_from.as_bytes().len(), Id::BYTES);
         assert_eq!(id_from.to_base58(), base58);
 
         let result: Result<Id, _> = base58.try_into();
-        assert_eq!(result.is_ok(), true);
+        assert!(result.is_ok());
 
         let id_into = result.unwrap();
         assert_eq!(id_into.as_bytes().len(), Id::BYTES);
@@ -207,7 +207,7 @@ mod tests {
     fn test_try_from_str() {
         let base58 = "HZXXs9LTfNQjrDKvvexRhuMk8TTJhYCfrHwaj3jUzuhZ";
         let result = Id::try_from(base58);
-        assert_eq!(result.is_ok(), true);
+        assert!(result.is_ok());
 
         let id1 = result.unwrap();
         assert_eq!(id1.as_bytes().len(), Id::BYTES);
@@ -215,7 +215,7 @@ mod tests {
 
         let hexstr = "0xf610197a374dfc3801cb00ad1acda6f7a52bb8e0bff10a3e0db2aacdcea41ed8";
         let result = Id::try_from(hexstr);
-        assert_eq!(result.is_ok(), true);
+        assert!(result.is_ok());
         let id2 = result.unwrap();
         assert_eq!(id2.as_bytes().len(), Id::BYTES);
         assert_eq!(id2.to_hexstr(), hexstr);

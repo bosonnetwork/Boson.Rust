@@ -65,7 +65,7 @@ impl EligiblePeers {
         }
 
         for peer in peers {
-            let key = (peer.id().clone(), peer.fingerprint());
+            let key = (*peer.id(), peer.fingerprint());
             if let Some(existing) = self.peers.get_mut(&key) {
                 if existing.sequence_number() < peer.sequence_number() {
                     *existing = peer;
@@ -94,7 +94,7 @@ impl EligiblePeers {
 
         self.peers = all
             .into_iter()
-            .map(|p| ((p.id().clone(), p.fingerprint()), p))
+            .map(|p| ((*p.id(), p.fingerprint()), p))
             .collect();
     }
 

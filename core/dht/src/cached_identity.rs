@@ -37,7 +37,7 @@ pub(crate) struct CachedIdentity {
 impl CachedIdentity {
     pub(crate) fn new(identity: CryptoIdentity) -> Self {
         Self {
-            id: identity.id().clone(),
+            id: *identity.id(),
             identity: Arc::new(identity),
             cache: Cache::new(CONTEXT_CACHE_CAPACITY),
         }
