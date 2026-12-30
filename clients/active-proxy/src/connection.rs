@@ -28,6 +28,7 @@ use std::{
 };
 use tokio::io::{split, AsyncReadExt, AsyncWriteExt, ReadHalf, WriteHalf};
 use tokio::net::TcpStream;
+use tokio::sync::Notify;
 use tokio::time::{self, Instant};
 
 use boson_api::{cryptobox, elapsed_ms, CryptoContext, Id};
@@ -62,6 +63,7 @@ fn get_packet_type(packet: &[u8]) -> Result<PacketType> {
 pub(crate) struct ProxyConnection {
     conn_id: i32,
     state: RefCell<State>,
+    close_notify: Notify,
     keepalive: RefCell<SystemTime>,
     disconnect_confirms: RefCell<i32>,
     opened: Cell<bool>,
@@ -92,6 +94,7 @@ impl ProxyConnection {
         Rc::new(Self {
             conn_id: cid,
             state: RefCell::new(State::Initializing),
+            close_notify: Notify::new(),
             keepalive: RefCell::new(SystemTime::now()),
             disconnect_confirms: RefCell::new(0),
             opened: Cell::new(false),
@@ -726,6 +729,7 @@ impl ProxyConnection {
             return Ok(());
         }
         *self.state.borrow_mut() = State::Closed;
+        self.close_notify.notify_waiters();
 
         info!("Connection {} is closing...", self.cid());
 
@@ -761,6 +765,7 @@ impl ProxyConnection {
             Relay(Result<usize>),
             Upstream(Result<usize>),
             Tick,
+            Closed,
         }
 
         let mut relay_buff = vec![0u8; 0x7FFF];
@@ -769,12 +774,16 @@ impl ProxyConnection {
         let mut ticker = time::interval_at(Instant::now() + duration, duration);
 
         loop {
+            let closed = self.close_notify.notified();
+            tokio::pin!(closed);
+            closed.as_mut().enable();
             if *self.state.borrow() == State::Closed {
                 break;
             }
             let mut relay_rx = self.relay_rx.borrow_mut().take();
             let mut upstream_rx = self.upstream_rx.borrow_mut().take();
             let event = tokio::select! {
+                _ = &mut closed => Event::Closed,
                 rc = async {
                     let Some(stream) = relay_rx.as_mut() else {
                         return Ok(0);
@@ -793,13 +802,14 @@ impl ProxyConnection {
                 },
                 _ = ticker.tick() => Event::Tick,
             };
-            if *self.state.borrow() == State::Closed {
+            if matches!(event, Event::Closed) || *self.state.borrow() == State::Closed {
                 break;
             }
             *self.relay_rx.borrow_mut() = relay_rx;
             *self.upstream_rx.borrow_mut() = upstream_rx;
 
             let action = match event {
+                Event::Closed => break,
                 Event::Relay(rc) => match rc {
                     Err(e) => {
                         error!("Connection {} read relay stream error: {e}", self.cid());
@@ -856,5 +866,95 @@ impl ProxyConnection {
                 }
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use boson_api::{CryptoIdentity, Identity};
+    use futures::future::LocalBoxFuture;
+    use tokio::net::TcpListener;
+
+    struct NoopHandler;
+
+    impl ConnectionHandler for NoopHandler {
+        fn challenge(&self, _connection: &Rc<ProxyConnection>, _challenge: &[u8]) {}
+
+        fn authenticated(
+            &self,
+            _connection: &Rc<ProxyConnection>,
+            _server_session_pk: &cryptobox::PublicKey,
+            _max_connections: i32,
+            _name_access: bool,
+            _endpoint: &str,
+            _named_endpoint: Option<&str>,
+        ) -> Option<CryptoContext> {
+            None
+        }
+
+        fn open(&self, _connection: &Rc<ProxyConnection>) {}
+
+        fn close(&self, _connection: &Rc<ProxyConnection>) {}
+
+        fn idle(&self, _connection: &Rc<ProxyConnection>) {}
+
+        fn busy(&self, _connection: &Rc<ProxyConnection>) {}
+
+        fn allow(&self, _client_addr: SocketAddr) -> bool {
+            true
+        }
+
+        fn connect_upstream(&self) -> LocalBoxFuture<'_, Result<TcpStream>> {
+            Box::pin(async { Err(Error::invalid_state("unused")) })
+        }
+    }
+
+    #[tokio::test]
+    async fn close_wakes_pending_read_loop_and_releases_socket_promptly() {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+
+        let (client_stream, (mut peer_stream, _)) = tokio::try_join!(
+            TcpStream::connect(addr),
+            listener.accept(),
+        )
+        .unwrap();
+
+        let local_id = CryptoIdentity::random();
+        let remote_id = CryptoIdentity::random();
+        let peer_ctx = local_id.create_crypto_context(remote_id.id()).unwrap();
+        let conn = ProxyConnection::new(
+            1,
+            client_stream,
+            Rc::new(RefCell::new(peer_ctx)),
+            Rc::new(RefCell::new(None)),
+            Rc::new(NoopHandler),
+        );
+
+        let local = tokio::task::LocalSet::new();
+        local
+            .run_until(async move {
+                let run_task = tokio::task::spawn_local(conn.clone().run());
+                // Let run() enter tokio::select! with a pending read on the quiet peer.
+                tokio::task::yield_now().await;
+
+                conn.close().await.unwrap();
+
+                // run() must wake and exit promptly instead of waiting 10s for HEALTH_CHECK_INTERVAL.
+                time::timeout(Duration::from_millis(500), run_task)
+                    .await
+                    .expect("run() should exit promptly on close()")
+                    .unwrap();
+
+                // The quiet peer must see EOF immediately once both halves are closed/dropped.
+                let mut buf = [0u8; 16];
+                let n = time::timeout(Duration::from_millis(500), peer_stream.read(&mut buf))
+                    .await
+                    .expect("peer should observe socket close promptly")
+                    .unwrap();
+                assert_eq!(n, 0);
+            })
+            .await;
     }
 }

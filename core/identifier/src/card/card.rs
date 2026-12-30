@@ -444,12 +444,30 @@ impl Hash for Service {
         self.id.hash(state);
         self.service_type.hash(state);
         self.endpoint.hash(state);
-        let mut properties = self
-            .properties
-            .iter()
-            .map(|(key, value)| (key, serde_json::to_string(value).unwrap()))
-            .collect::<Vec<_>>();
-        properties.sort_by_key(|(left, _)| *left);
-        properties.hash(state);
+        self.properties.hash(state);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::HashSet;
+
+    use super::*;
+
+    #[test]
+    fn equal_services_with_reordered_nested_properties_hash_identically() {
+        let svc_a: Service = serde_json::from_str(
+            r#"{"id":"svc1","t":"Test","e":"https://example.com","a":1,"b":{"x":1,"y":2}}"#,
+        )
+        .unwrap();
+        let svc_b: Service = serde_json::from_str(
+            r#"{"id":"svc1","t":"Test","e":"https://example.com","b":{"y":2,"x":1},"a":1}"#,
+        )
+        .unwrap();
+
+        assert_eq!(svc_a, svc_b);
+        let mut set = HashSet::new();
+        set.insert(svc_a);
+        assert!(set.contains(&svc_b));
     }
 }

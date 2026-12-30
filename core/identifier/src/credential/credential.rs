@@ -504,18 +504,40 @@ struct SubjectDataOwned {
     claims: Map<String, Value>,
 }
 
-impl std::hash::Hash for Subject {
+impl Hash for Subject {
     fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
         self.id.hash(state);
-        for (key, value) in &self.claims {
-            key.hash(state);
-            value.hash(state);
-        }
+        self.claims.hash(state);
     }
 }
 
 impl PartialEq for Subject {
     fn eq(&self, other: &Self) -> bool {
         self.id == other.id && self.claims == other.claims
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::HashSet;
+
+    use super::*;
+
+    #[test]
+    fn equal_credentials_with_reordered_claims_hash_identically() {
+        let issuer = Id::random();
+        let cred_a: Credential = serde_json::from_str(&format!(
+            r#"{{"id":"c1","i":"{issuer}","s":{{"a":1,"b":{{"x":1,"y":2}}}},"sig":""}}"#
+        ))
+        .unwrap();
+        let cred_b: Credential = serde_json::from_str(&format!(
+            r#"{{"id":"c1","i":"{issuer}","s":{{"b":{{"y":2,"x":1}},"a":1}},"sig":""}}"#
+        ))
+        .unwrap();
+
+        assert_eq!(cred_a, cred_b);
+        let mut set = HashSet::new();
+        set.insert(cred_a);
+        assert!(set.contains(&cred_b));
     }
 }
