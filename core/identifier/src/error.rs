@@ -48,7 +48,7 @@ pub enum Error {
     /// JSON serialization or deserialization failed.
     Json(serde_json::Error),
     /// CBOR serialization or deserialization failed.
-    Cbor(serde_cbor::Error),
+    Cbor(boson_api::cbor::Error),
     /// Filesystem I/O failed.
     Io(std::io::Error),
     /// Backend-specific error from a custom [`crate::Resolver`], [`crate::Registry`], or
@@ -101,8 +101,8 @@ impl From<serde_json::Error> for Error {
     }
 }
 
-impl From<serde_cbor::Error> for Error {
-    fn from(error: serde_cbor::Error) -> Self {
+impl From<boson_api::cbor::Error> for Error {
+    fn from(error: boson_api::cbor::Error) -> Self {
         Self::Cbor(error)
     }
 }

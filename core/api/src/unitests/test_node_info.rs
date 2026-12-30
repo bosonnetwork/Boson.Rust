@@ -23,7 +23,7 @@ use std::net::{
     Ipv4Addr,
     SocketAddr
 };
-use serde_cbor::Value;
+use crate::cbor::{self, Value};
 use crate::{
     Id,
     NodeInfo,
@@ -36,9 +36,9 @@ fn test_serialize_node_info() {
     let addr = SocketAddr::new(IpAddr::V4(Ipv4Addr::new(127, 0, 0, 1)), 12345);
     let ni = NodeInfo::new(id.clone(), addr);
 
-    let encoded = serde_cbor::to_vec(&ni)
+    let encoded = cbor::to_vec(&ni)
         .expect("Failed to serialize NodeInfo");
-    let decoded = serde_cbor::from_slice::<NodeInfo>(&encoded)
+    let decoded = cbor::from_slice::<NodeInfo>(&encoded)
         .expect("Failed to deserialize NodeInfo");
 
     assert_eq!(decoded, ni);
@@ -48,13 +48,13 @@ fn test_serialize_node_info() {
 #[test]
 fn test_serialize_invalid_length_address() {
     let values = Value::Array(vec![
-        serde_cbor::value::to_value(Id::random()).expect("Failed to encode id"),
+        cbor::to_value(&Id::random()).expect("Failed to encode id"),
         Value::Bytes(vec![127, 0, 0]),
         Value::Integer(12345.into()),
     ]);
-    let encoded = serde_cbor::to_vec(&values)
+    let encoded = cbor::to_vec(&values)
         .expect("Failed to serialize malformed node info");
-    let decoded = serde_cbor::from_slice::<NodeInfo>(&encoded);
+    let decoded = cbor::from_slice::<NodeInfo>(&encoded);
     assert!(decoded.is_err());
 }
 
@@ -66,9 +66,9 @@ fn test_serialize_byte_string_address() {
         Value::Bytes(vec![45, 32, 138, 246]),
         Value::Integer(39001.into())
     ]);
-    let encoded = serde_cbor::to_vec(values)
+    let encoded = cbor::to_vec(values)
         .expect("Failed to serialize byte string node info");
-    let decoded = serde_cbor::from_slice::<NodeInfo>(&encoded)
+    let decoded = cbor::from_slice::<NodeInfo>(&encoded)
         .expect("Failed to deserialize byte string node info");
 
     assert_eq!(decoded.id(), &id);
@@ -88,9 +88,9 @@ fn test_serialize_sequence_address() {
         ]),
         Value::Integer(39001.into()),
     ]);
-    let encoded = serde_cbor::to_vec(&values)
+    let encoded = cbor::to_vec(&values)
         .expect("Failed to serialize sequence node info");
-    let decoded = serde_cbor::from_slice::<NodeInfo>(&encoded)
+    let decoded = cbor::from_slice::<NodeInfo>(&encoded)
         .expect("Failed to deserialize sequence node info");
 
     assert_eq!(decoded.id(), &id);

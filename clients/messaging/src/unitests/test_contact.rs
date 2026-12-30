@@ -48,9 +48,9 @@ fn new_contact(kind: u8, revision: i32) -> PhotonContact {
 fn test_serde() {
     for kind in 0..=2 {
         let contact = new_contact(kind, 7);
-        let encoded = serde_cbor::to_vec(&contact).unwrap();
+        let encoded = boson_api::cbor::to_vec(&contact).unwrap();
 
-        let decoded = serde_cbor::from_slice::<PhotonContact>(&encoded).unwrap();
+        let decoded = boson_api::cbor::from_slice::<PhotonContact>(&encoded).unwrap();
         assert_eq!(decoded.id(), contact.id());
         assert_eq!(decoded.contact_type(), contact.contact_type());
         assert_eq!(decoded.name(), contact.name());

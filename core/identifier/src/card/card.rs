@@ -280,7 +280,7 @@ impl Card {
 
     // TO BE REMOVED: fallback for verifying legacy CBOR signatures
     fn to_cbor_sign_data(&self) -> Vec<u8> {
-        serde_cbor::to_vec(&self.sign_data_view()).unwrap()
+        boson_api::cbor::to_vec(&self.sign_data_view()).unwrap()
     }
 
     pub fn did_doc(&self) -> Option<&DIDDocument> {
@@ -296,7 +296,7 @@ impl Card {
     }
 
     pub fn to_bytes(&self) -> Result<Vec<u8>> {
-        Ok(serde_cbor::to_vec(self)?)
+        Ok(boson_api::cbor::to_vec(self)?)
     }
 
     pub fn to_pretty_string(&self) -> Result<String> {
@@ -336,7 +336,7 @@ impl TryFrom<&[u8]> for Card {
     type Error = Error;
 
     fn try_from(data: &[u8]) -> Result<Self> {
-        Ok(serde_cbor::from_slice(data)?)
+        Ok(boson_api::cbor::from_slice(data)?)
     }
 }
 
@@ -350,7 +350,7 @@ impl FromStr for Card {
 
 impl From<&Card> for Vec<u8> {
     fn from(card: &Card) -> Self {
-        serde_cbor::to_vec(card).unwrap()
+        boson_api::cbor::to_vec(card).unwrap()
     }
 }
 

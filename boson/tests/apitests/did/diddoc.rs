@@ -139,8 +139,8 @@ mod tests {
         assert_eq!(doc.to_string(), doc_new.to_string());
         assert!(doc_new.is_genuine());
 
-        let cbor = serde_cbor::to_vec(&doc).unwrap();
-        let doc_new = serde_cbor::from_slice::<DIDDoc>(&cbor).unwrap();
+        let cbor = boson::cbor::to_vec(&doc).unwrap();
+        let doc_new = boson::cbor::from_slice::<DIDDoc>(&cbor).unwrap();
         assert_eq!(doc, doc_new);
         assert_eq!(doc.to_string(), doc_new.to_string());
         assert!(doc_new.is_genuine());
@@ -391,8 +391,8 @@ mod tests {
         assert_eq!(doc.to_string(), doc_new.to_string());
         assert!(doc_new.is_genuine());
 
-        let cbor = serde_cbor::to_vec(&doc).unwrap();
-        let doc_new = serde_cbor::from_slice::<DIDDoc>(&cbor).unwrap();
+        let cbor = boson::cbor::to_vec(&doc).unwrap();
+        let doc_new = boson::cbor::from_slice::<DIDDoc>(&cbor).unwrap();
         assert_eq!(doc, doc_new);
         assert_eq!(doc.to_string(), doc_new.to_string());
         assert!(doc_new.is_genuine());
@@ -473,8 +473,8 @@ mod tests {
         assert_eq!(doc.to_string(), doc_new.to_string());
         assert!(doc_new.is_genuine());
 
-        let cbor = serde_cbor::to_vec(&doc).unwrap();
-        let doc_new = serde_cbor::from_slice::<DIDDoc>(&cbor).unwrap();
+        let cbor = boson::cbor::to_vec(&doc).unwrap();
+        let doc_new = boson::cbor::from_slice::<DIDDoc>(&cbor).unwrap();
         assert_eq!(doc, doc_new);
         assert_eq!(doc.to_string(), doc_new.to_string());
         assert!(doc_new.is_genuine());
@@ -552,7 +552,7 @@ mod tests {
         assert!(from_json.is_genuine());
         assert_doc(&from_json);
 
-        let from_cbor: DIDDoc = serde_cbor::from_slice(&serde_cbor::to_vec(&doc).unwrap()).unwrap();
+        let from_cbor: DIDDoc = boson::cbor::from_slice(&boson::cbor::to_vec(&doc).unwrap()).unwrap();
         assert_eq!(doc, from_cbor);
         assert!(from_cbor.is_genuine());
         assert_doc(&from_cbor);
@@ -560,7 +560,7 @@ mod tests {
         let card = doc.to_boson_card();
         assert!(card.is_genuine());
         let card_from_cbor: Card =
-            serde_cbor::from_slice(&serde_cbor::to_vec(&card).unwrap()).unwrap();
+            boson::cbor::from_slice(&boson::cbor::to_vec(&card).unwrap()).unwrap();
         assert!(card_from_cbor.is_genuine());
         assert!(card_from_cbor.did_doc().is_none());
 

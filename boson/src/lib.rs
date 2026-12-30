@@ -25,6 +25,7 @@
 //! the standard client stack, and those clients enable the TLS feature when needed.
 
 pub use boson_api as api;
+pub use boson_api::cbor;
 pub use boson_crypto as crypto;
 
 #[cfg(feature = "identifier")]

@@ -410,13 +410,13 @@ mod tests {
         assert!(parsed_json.is_announced());
         assert!(!parsed_json.is_failure());
 
-        let cbor = serde_cbor::to_vec(&result).unwrap();
+        let cbor = crate::cbor::to_vec(&result).unwrap();
         assert!(cbor.windows(Id::BYTES).any(|w| w == ack.as_ref()));
         assert!(
             !String::from_utf8_lossy(&cbor).contains(&ack.to_base58()),
             "CBOR must encode IDs as raw bytes, not Base58"
         );
-        let parsed_cbor: AnnounceResult = serde_cbor::from_slice(&cbor).unwrap();
+        let parsed_cbor: AnnounceResult = crate::cbor::from_slice(&cbor).unwrap();
         assert_eq!(parsed_cbor, result);
     }
 

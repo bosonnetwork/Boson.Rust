@@ -92,7 +92,7 @@ pub enum Error {
     /// Underlying cryptographic operation failed.
     Crypto(boson_crypto::Error),
     /// CBOR token serialization failed.
-    Cbor(serde_cbor::Error),
+    Cbor(boson_api::cbor::Error),
     /// JSON parsing or serialization failed.
     Json(serde_json::Error),
     /// Local file I/O failed.
@@ -159,8 +159,8 @@ impl From<boson_crypto::Error> for Error {
     }
 }
 
-impl From<serde_cbor::Error> for Error {
-    fn from(error: serde_cbor::Error) -> Self {
+impl From<boson_api::cbor::Error> for Error {
+    fn from(error: boson_api::cbor::Error) -> Self {
         Self::Cbor(error)
     }
 }

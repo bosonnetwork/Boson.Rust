@@ -84,8 +84,8 @@ mod tests {
         assert_eq!(card.to_string(), card2.to_string());
         assert!(card2.is_genuine());
 
-        let cbor = serde_cbor::to_vec(&card).unwrap();
-        let rc = serde_cbor::from_slice::<Card>(&cbor);
+        let cbor = boson::cbor::to_vec(&card).unwrap();
+        let rc = boson::cbor::from_slice::<Card>(&cbor);
         assert!(rc.is_ok());
         let card3 = rc.unwrap();
         assert_eq!(card, card3);
@@ -218,9 +218,9 @@ mod tests {
         assert_eq!(card.to_string(), card2.to_string());
         assert!(card2.is_genuine());
 
-        let cbor = serde_cbor::to_vec(&card).unwrap();
+        let cbor = boson::cbor::to_vec(&card).unwrap();
         println!("Card CBOR: {:?}", cbor);
-        let rc = serde_cbor::from_slice::<Card>(&cbor);
+        let rc = boson::cbor::from_slice::<Card>(&cbor);
         assert!(rc.is_ok());
         let card3 = rc.unwrap();
         assert_eq!(card, card3);
@@ -251,9 +251,9 @@ mod tests {
         assert_eq!(card.to_string(), card2.to_string());
         assert!(card2.is_genuine());
 
-        let cbor = serde_cbor::to_vec(&card).unwrap();
+        let cbor = boson::cbor::to_vec(&card).unwrap();
         println!("Card CBOR: {:?}", cbor);
-        let rc = serde_cbor::from_slice::<Card>(&cbor);
+        let rc = boson::cbor::from_slice::<Card>(&cbor);
         assert!(rc.is_ok());
         let card3 = rc.unwrap();
         assert_eq!(card, card3);
@@ -407,7 +407,7 @@ mod tests {
         assert!(from_json.is_genuine());
         assert_card_values(&from_json);
 
-        let from_cbor: Card = serde_cbor::from_slice(&serde_cbor::to_vec(&card).unwrap()).unwrap();
+        let from_cbor: Card = boson::cbor::from_slice(&boson::cbor::to_vec(&card).unwrap()).unwrap();
         assert_eq!(card, from_cbor);
         assert!(from_cbor.is_genuine());
         assert_card_values(&from_cbor);

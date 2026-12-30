@@ -92,9 +92,9 @@ mod tests {
             .build()
             .expect("Failed to build peer info");
 
-        let encoded = serde_cbor::to_vec(&peer)
+        let encoded = crate::cbor::to_vec(&peer)
             .expect("Failed to serialize PeerInfo");
-        let decoded = serde_cbor::from_slice::<PeerInfo>(&encoded)
+        let decoded = crate::cbor::from_slice::<PeerInfo>(&encoded)
             .expect("Failed to deserialize PeerInfo");
 
         assert_eq!(peer.id(), decoded.id());
@@ -124,8 +124,8 @@ mod tests {
             .build();
         let peer = rc.expect("Failed to create a Peer");
 
-        let ser = serde_cbor::to_vec(&peer).expect("Failed to serialize PeerInfo");
-        let des: PeerInfo = serde_cbor::from_slice(&ser).expect("Failed to deserialize PeerInfo");
+        let ser = crate::cbor::to_vec(&peer).expect("Failed to serialize PeerInfo");
+        let des: PeerInfo = crate::cbor::from_slice(&ser).expect("Failed to deserialize PeerInfo");
 
         assert_eq!(peer.id(), des.id());
         assert_eq!(des.private_key(), None);
@@ -151,9 +151,9 @@ mod tests {
             .build()
             .expect("Failed to build peer info");
 
-        let encoded = serde_cbor::to_vec(&peer).expect("Failed to serialize PeerInfo");
+        let encoded = crate::cbor::to_vec(&peer).expect("Failed to serialize PeerInfo");
         let decoded: PeerInfo =
-            serde_cbor::from_slice(&encoded).expect("Failed to deserialize PeerInfo");
+            crate::cbor::from_slice(&encoded).expect("Failed to deserialize PeerInfo");
 
         let json = serde_json::to_string(&peer).expect("Failed to serialize PeerInfo");
         println!("json: {}", json);
@@ -216,9 +216,9 @@ mod tests {
         );
         assert!(!invalid.is_valid());
 
-        let encoded = serde_cbor::to_vec(&invalid)
+        let encoded = crate::cbor::to_vec(&invalid)
             .expect("Serialization of an invalid PeerInfo should succeed");
-        let result: Result<PeerInfo, _> = serde_cbor::from_slice(&encoded);
+        let result: Result<PeerInfo, _> = crate::cbor::from_slice(&encoded);
         assert!(
             result.is_err(),
             "Deserializing an invalid PeerInfo should fail"
@@ -232,10 +232,10 @@ mod tests {
 
         let invalid = PeerInfo::packed(pk, 0, None, None, sig, 0, String::new(), None);
 
-        let encoded = serde_cbor::to_vec(&invalid)
+        let encoded = crate::cbor::to_vec(&invalid)
             .expect("Failed to serialize invalid PeerInfo");
 
-        let rc: Result<PeerInfo, _> = serde_cbor::from_slice(&encoded);
+        let rc: Result<PeerInfo, _> = crate::cbor::from_slice(&encoded);
         assert!(rc.is_err());
     }
 

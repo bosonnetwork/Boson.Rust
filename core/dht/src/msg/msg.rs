@@ -20,7 +20,7 @@
 
 use rand::RngExt;
 use serde::{Deserialize, Serialize};
-use serde_cbor::value::{from_value, Value as CborValue};
+use boson_api::cbor::{self, Value as CborValue, from_value};
 use std::{
     cell::RefCell,
     fmt,
@@ -143,7 +143,7 @@ pub(crate) enum Body {
 impl Body {
     fn from_err(value: CborValue) -> Result<Option<Self>> {
         let err_cb = |e| Error::protocol(format!("Deserializing error body failed <{e}>"));
-        Ok(from_value::<ErrorBody>(value)
+        Ok(from_value::<ErrorBody>(&value)
             .map(Body::Error)
             .map(Some)
             .map_err(err_cb)?)
@@ -153,23 +153,23 @@ impl Body {
         let err_cb = |e| Error::protocol(format!("Deserializing {method} request error <{e}>"));
         Ok(match method {
             Method::Ping => None,
-            Method::FindNode => from_value::<FindNodeRequest>(value)
+            Method::FindNode => from_value::<FindNodeRequest>(&value)
                 .map(Body::FindNodeRequest)
                 .map(Some)
                 .map_err(err_cb)?,
-            Method::AnnouncePeer => from_value::<AnnouncePeerRequest>(value)
+            Method::AnnouncePeer => from_value::<AnnouncePeerRequest>(&value)
                 .map(Body::AnnouncePeerRequest)
                 .map(Some)
                 .map_err(err_cb)?,
-            Method::FindPeer => from_value::<FindPeerRequest>(value)
+            Method::FindPeer => from_value::<FindPeerRequest>(&value)
                 .map(Body::FindPeerRequest)
                 .map(Some)
                 .map_err(err_cb)?,
-            Method::StoreValue => from_value::<StoreValueRequest>(value)
+            Method::StoreValue => from_value::<StoreValueRequest>(&value)
                 .map(Body::StoreValueRequest)
                 .map(Some)
                 .map_err(err_cb)?,
-            Method::FindValue => from_value::<FindValueRequest>(value)
+            Method::FindValue => from_value::<FindValueRequest>(&value)
                 .map(Body::FindValueRequest)
                 .map(Some)
                 .map_err(err_cb)?,
@@ -181,15 +181,15 @@ impl Body {
         let err_cb = |e| Error::protocol(format!("Deserializing {method} response error <{e}>"));
         Ok(match method {
             Method::Ping | Method::AnnouncePeer | Method::StoreValue => None,
-            Method::FindNode => from_value::<FindNodeResponse>(value)
+            Method::FindNode => from_value::<FindNodeResponse>(&value)
                 .map(Body::FindNodeResponse)
                 .map(Some)
                 .map_err(err_cb)?,
-            Method::FindPeer => from_value::<FindPeerResponse>(value)
+            Method::FindPeer => from_value::<FindPeerResponse>(&value)
                 .map(Body::FindPeerResponse)
                 .map(Some)
                 .map_err(err_cb)?,
-            Method::FindValue => from_value::<FindValueResponse>(value)
+            Method::FindValue => from_value::<FindValueResponse>(&value)
                 .map(Body::FindValueResponse)
                 .map(Some)
                 .map_err(err_cb)?,
@@ -418,7 +418,7 @@ impl Serialize for Message {
 }
 
 impl TryFrom<&Message> for CborMessageRaw {
-    type Error = serde_cbor::Error;
+    type Error = cbor::Error;
 
     fn try_from(msg: &Message) -> StdResult<Self, Self::Error> {
         let type_ = msg.composite_type();
@@ -427,17 +427,17 @@ impl TryFrom<&Message> for CborMessageRaw {
         let body = msg.body();
 
         let req = if msg.kind() == Kind::Request {
-            body.map(serde_cbor::value::to_value).transpose()?
+            body.map(cbor::to_value).transpose()?
         } else {
             None
         };
         let rsp = if msg.kind() == Kind::Response {
-            body.map(serde_cbor::value::to_value).transpose()?
+            body.map(cbor::to_value).transpose()?
         } else {
             None
         };
         let err = if msg.kind() == Kind::Error {
-            body.map(serde_cbor::value::to_value).transpose()?
+            body.map(cbor::to_value).transpose()?
         } else {
             None
         };

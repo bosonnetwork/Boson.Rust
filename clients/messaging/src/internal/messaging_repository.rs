@@ -674,7 +674,7 @@ impl TryFrom<&PhotonChannel> for (RecordContact, Vec<RecordChannelMember>) {
 impl From<&PhotonMessage> for RecordMessage {
     fn from(message: &PhotonMessage) -> Self {
         let payload = match &message.payload {
-            serde_cbor::Value::Bytes(bytes) if !bytes.is_empty() => Some(bytes.clone()),
+            boson_api::cbor::Value::Bytes(bytes) if !bytes.is_empty() => Some(bytes.clone()),
             _ => message.content.as_ref().map(|content| content.serialize()),
         };
         let content_type = message
@@ -724,7 +724,7 @@ impl From<RecordMessage> for PhotonMessage {
             MessageType::try_from(record.message_type).unwrap(),
             record.from_id.as_deref().map(identifier),
             record.created_at,
-            serde_cbor::Value::Bytes(payload.clone()),
+            boson_api::cbor::Value::Bytes(payload.clone()),
             record.sent_at,
             record.received_at,
         ).unwrap();

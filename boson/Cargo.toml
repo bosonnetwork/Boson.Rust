@@ -47,7 +47,6 @@ sha2.workspace = true
 log.workspace = true
 rand.workspace = true
 serde.workspace = true
-serde_cbor.workspace = true
 serde_json.workspace = true
 serial_test.workspace = true
 tokio.workspace = true

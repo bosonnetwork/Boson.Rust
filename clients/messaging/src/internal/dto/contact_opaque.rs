@@ -20,9 +20,14 @@
 
 use std::{fmt, hash};
 use serde::{Serialize, Deserialize};
-use serde_cbor::Value;
 
-use boson_api::{utils, CryptoIdentity, Id, Identity};
+use boson_api::{
+    cbor::{self, Value},
+    utils,
+    CryptoIdentity,
+    Id,
+    Identity,
+};
 use crate::{Error, Result};
 use crate::internal::PhotonContact;
 
@@ -66,18 +71,21 @@ impl OpaqueContact {
             .map_err(|error| Error::authentication(format!("Decrypting contact failed: {error}")))?;
 
         // 2. Decode: the CBOR bytes back into a document.
-        let Value::Map(mut decoded) = serde_cbor::from_slice::<Value>(&encoded)
+        let Value::Map(mut decoded) = cbor::from_slice::<Value>(&encoded)
             .map_err(|error| Error::encoding(format!("Malformed contact data: {error}")))?
         else {
             return Err(Error::encoding("Contact data is not a map"));
         };
         // Older envelopes may omit the revision in the payload; the envelope
         // revision is authoritative for the resulting public contact.
-        decoded
-            .entry(Value::Text("v".into()))
-            .or_insert(Value::Integer(self.revision.into()));
+        if !decoded
+            .iter()
+            .any(|(key, _)| matches!(key, Value::Text(k) if k == "v"))
+        {
+            decoded.push((Value::Text("v".into()), Value::Integer(self.revision.into())));
+        }
 
-        let mut contact: PhotonContact = serde_cbor::value::from_value(Value::Map(decoded))
+        let mut contact: PhotonContact = cbor::from_value(&Value::Map(decoded))
             .map_err(|error| Error::encoding(format!("Malformed contact data: {error}")))?;
 
         if contact.id != self.id {

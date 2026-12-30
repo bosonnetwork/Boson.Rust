@@ -208,7 +208,7 @@ impl Vouch {
     fn to_cbor_sign_data(&self) -> Vec<u8> {
         let mut unsigned = self.clone();
         unsigned.signature.clear();
-        serde_cbor::to_vec(&unsigned).unwrap_or_default()
+        boson_api::cbor::to_vec(&unsigned).unwrap_or_default()
     }
 
     pub fn vp(&self) -> Option<&VP> {
@@ -224,7 +224,7 @@ impl Vouch {
     }
 
     pub fn to_bytes(&self) -> Result<Vec<u8>> {
-        Ok(serde_cbor::to_vec(self)?)
+        Ok(boson_api::cbor::to_vec(self)?)
     }
 
     pub fn to_pretty_string(&self) -> Result<String> {
@@ -278,13 +278,13 @@ impl TryFrom<&[u8]> for Vouch {
     type Error = Error;
 
     fn try_from(data: &[u8]) -> Result<Self> {
-        Ok(serde_cbor::from_slice(data)?)
+        Ok(boson_api::cbor::from_slice(data)?)
     }
 }
 
 impl From<&Vouch> for Vec<u8> {
     fn from(vouch: &Vouch) -> Self {
-        serde_cbor::to_vec(vouch).unwrap()
+        boson_api::cbor::to_vec(vouch).unwrap()
     }
 }
 

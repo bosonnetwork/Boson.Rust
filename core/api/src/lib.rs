@@ -22,6 +22,7 @@
 
 pub mod announce_result;
 pub mod api_error;
+pub mod cbor;
 pub mod connection_status;
 pub mod connection_status_listener;
 pub mod crypto_context;

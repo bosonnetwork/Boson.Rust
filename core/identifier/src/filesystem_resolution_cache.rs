@@ -59,7 +59,7 @@ impl FileSystemResolutionCache {
 impl ResolutionCache for FileSystemResolutionCache {
     fn put(&self, id: &Id, result: &ResolutionResult<Card>) -> Result<()> {
         let tmp = self.dir.join(format!("{}.tmp", id));
-        fs::write(&tmp, serde_cbor::to_vec(result)?)?;
+        fs::write(&tmp, boson_api::cbor::to_vec(result)?)?;
         fs::rename(tmp, self.file(id))?;
         Ok(())
     }
@@ -79,7 +79,7 @@ impl ResolutionCache for FileSystemResolutionCache {
             let _ = fs::remove_file(path);
             return Ok(None);
         }
-        let result: ResolutionResult<Card> = serde_cbor::from_slice(&fs::read(path)?)?;
+        let result: ResolutionResult<Card> = boson_api::cbor::from_slice(&fs::read(path)?)?;
         if result.succeeded()
             && result
                 .result

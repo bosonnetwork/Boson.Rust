@@ -96,9 +96,9 @@ fn test_notification() {
         let expected = format!("{:?}", body);
         let notification = Notification::new(id, id, 42, body);
 
-        let encoded = serde_cbor::to_vec(notification.body())
+        let encoded = boson_api::cbor::to_vec(notification.body())
             .expect("notification body should serialize");
-        let decoded: Body = serde_cbor::from_slice(&encoded)
+        let decoded: Body = boson_api::cbor::from_slice(&encoded)
             .expect("notification body should deserialize");
 
         assert_eq!(format!("{:?}", decoded), expected);

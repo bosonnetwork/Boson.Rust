@@ -408,7 +408,7 @@ impl RoutingTable {
             entries,
         };
 
-        let bytes = serde_cbor::to_vec(&persisted)?;
+        let bytes = boson_api::cbor::to_vec(&persisted)?;
         let tmp_path = path.with_extension("tmp");
         fs::write(&tmp_path, bytes)?;
         fs::rename(&tmp_path, &path)?;
@@ -433,7 +433,7 @@ impl RoutingTable {
             return Ok(());
         }
 
-        let rt: SerdeRoutingTable = serde_cbor::from_slice(&bytes)?;
+        let rt: SerdeRoutingTable = boson_api::cbor::from_slice(&bytes)?;
         if rt.nodeid != self.nodeid {
             return Ok(());
         }

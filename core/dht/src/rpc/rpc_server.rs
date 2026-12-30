@@ -309,7 +309,7 @@ impl RpcServer {
 
     pub(crate) fn send_msg(self: &Rc<Self>, msg: &Message) -> Result<usize> {
         // Serialize message to bytes
-        let data = serde_cbor::to_vec(msg)?;
+        let data = boson_api::cbor::to_vec(msg)?;
 
         // Encrypt message data with remote node's ID
         let cipher_len = CryptoBox::MAC_BYTES + Nonce::BYTES + data.len();
@@ -424,7 +424,7 @@ impl RpcServer {
         };
 
         // Deserializing message
-        let mut msg = match serde_cbor::from_slice::<Message>(&decrypted) {
+        let mut msg = match boson_api::cbor::from_slice::<Message>(&decrypted) {
             Ok(m) => m,
             Err(e) => {
                 warn!("Ignored invalid packet from {}: {e}", from);

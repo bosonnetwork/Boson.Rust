@@ -31,11 +31,11 @@ use futures::{
     FutureExt,
 };
 use serde::Deserialize;
-use serde_cbor::Value;
 use log::{debug, error, info, warn, trace};
 use rumqttc::Publish;
 
 use boson_api::{
+    cbor::{self, Value},
     signature,
     CryptoIdentity,
     Id,
@@ -212,7 +212,7 @@ impl ClientEngine {
                 ))
             })?;
 
-        let message: PhotonMessage = serde_cbor::from_slice(&payload)
+        let message: PhotonMessage = cbor::from_slice(&payload)
             .map_err(|_| Error::encoding(format!(
                 "Ignored MQTT message on '{}': deserialization of Photon message failed",
                 topic_name
@@ -993,7 +993,7 @@ impl ClientEngine {
         let (contact, plaintext) = opaque.decode(&self.user_identity)?;
         let channel = match contact.contact_type() {
             ContactType::Channel => {
-                let info: ChannelContactInfo = serde_cbor::from_slice(&plaintext).map_err(|e| Error::encoding(format!("Malformed channel contact: {e}")))?;
+                let info: ChannelContactInfo = cbor::from_slice(&plaintext).map_err(|e| Error::encoding(format!("Malformed channel contact: {e}")))?;
                 Some(PhotonChannel::new(
                     contact.clone(),
                     info.owner,

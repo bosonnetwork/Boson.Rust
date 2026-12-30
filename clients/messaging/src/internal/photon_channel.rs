@@ -183,7 +183,7 @@ impl PhotonChannel {
     }
 
     fn serialize(&self) -> Vec<u8> {
-        serde_cbor::to_vec(self).expect("Serializing PhotonChannel error")
+        boson_api::cbor::to_vec(self).expect("Serializing PhotonChannel error")
     }
 
     pub(crate) fn edit_channel(&self) -> PhotonChannelEditor {

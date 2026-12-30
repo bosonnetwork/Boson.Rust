@@ -110,10 +110,10 @@ mod tests {
         assert_eq!(rsp.nodes4().unwrap().len(), 1);
         assert_eq!(rsp.nodes6().unwrap().len(), 1);
 
-        let encoded = serde_cbor::to_vec(&rsp).expect("Serialization failed");
+        let encoded = boson_api::cbor::to_vec(&rsp).expect("Serialization failed");
         // println!("encoded: {}", hex::encode(&encoded));
         let decoded: FindPeerResponse =
-            serde_cbor::from_slice(encoded.as_slice()).expect("Deserialization failed");
+            boson_api::cbor::from_slice(encoded.as_slice()).expect("Deserialization failed");
 
         assert_eq!(decoded.token(), 0);
         assert!(decoded.nodes4().is_some());
@@ -134,9 +134,9 @@ mod tests {
         let node4 = make_node_info4();
         let response = FindPeerResponse::with_nodes(Some(vec![node4.clone()]), None);
 
-        let encoded = serde_cbor::to_vec(&response).expect("Serialization failed");
+        let encoded = boson_api::cbor::to_vec(&response).expect("Serialization failed");
         let decoded: FindPeerResponse =
-            serde_cbor::from_slice(&encoded).expect("Deserialization failed");
+            boson_api::cbor::from_slice(&encoded).expect("Deserialization failed");
 
         assert_eq!(decoded.token(), 0);
         assert_eq!(decoded.nodes4(), Some([node4].as_slice()));
@@ -149,9 +149,9 @@ mod tests {
         let node6 = make_node_info6();
         let response = FindPeerResponse::with_nodes(None, Some(vec![node6.clone()]));
 
-        let encoded = serde_cbor::to_vec(&response).expect("Serialization failed");
+        let encoded = boson_api::cbor::to_vec(&response).expect("Serialization failed");
         let decoded: FindPeerResponse =
-            serde_cbor::from_slice(&encoded).expect("Deserialization failed");
+            boson_api::cbor::from_slice(&encoded).expect("Deserialization failed");
 
         assert_eq!(decoded.token(), 0);
         assert!(decoded.nodes4().is_none());
@@ -172,24 +172,24 @@ mod tests {
         assert_eq!(rsp.peers().unwrap().len(), 1);
         assert_eq!(rsp.peers().unwrap()[0], peer.clone());
 
-        let encoded = serde_cbor::to_vec(&rsp).expect("Serialization failed");
-        let encoded_value: serde_cbor::Value =
-            serde_cbor::from_slice(&encoded).expect("Response should decode as CBOR");
+        let encoded = boson_api::cbor::to_vec(&rsp).expect("Serialization failed");
+        let encoded_value: boson_api::cbor::Value =
+            boson_api::cbor::from_slice(&encoded).expect("Response should decode as CBOR");
         let fields = match encoded_value {
-            serde_cbor::Value::Map(fields) => fields,
+            boson_api::cbor::Value::Map(fields) => fields,
             _ => panic!("Find peer response should encode as a CBOR map"),
         };
         let peers = fields.iter().find_map(|(key, value)| match key {
-            serde_cbor::Value::Text(name) if name == "p" => Some(value),
+            boson_api::cbor::Value::Text(name) if name == "p" => Some(value),
             _ => None,
         });
         assert!(
-            matches!(peers, Some(serde_cbor::Value::Bytes(_))),
+            matches!(peers, Some(boson_api::cbor::Value::Bytes(_))),
             "peers should be encoded as a packed CBOR byte string"
         );
         // println!("encoded: {}", hex::encode(&encoded));
         let decoded: FindPeerResponse =
-            serde_cbor::from_slice(encoded.as_slice()).expect("Deserialization failed");
+            boson_api::cbor::from_slice(encoded.as_slice()).expect("Deserialization failed");
 
         assert!(decoded.nodes4().is_none());
         assert!(decoded.nodes6().is_none());
@@ -215,14 +215,14 @@ mod tests {
         }
 
         let peer = make_peer(8080);
-        let encoded = serde_cbor::to_vec(&InlinePeerResponse {
+        let encoded = boson_api::cbor::to_vec(&InlinePeerResponse {
             token: 0,
             peers: vec![peer.clone()],
         })
         .expect("Inline peer response serialization failed");
 
         let decoded: FindPeerResponse =
-            serde_cbor::from_slice(&encoded).expect("Inline peer response deserialization failed");
+            boson_api::cbor::from_slice(&encoded).expect("Inline peer response deserialization failed");
 
         assert_eq!(decoded.token(), 0);
         let expected_peer = peer.without_private_key();
@@ -242,10 +242,10 @@ mod tests {
         assert_eq!(rsp.token(), 0);
         assert_eq!(rsp.peers().unwrap().len(), 2);
 
-        let encoded = serde_cbor::to_vec(&rsp).expect("Serialization failed");
+        let encoded = boson_api::cbor::to_vec(&rsp).expect("Serialization failed");
         // println!("encoded: {}", hex::encode(&encoded));
         let decoded: FindPeerResponse =
-            serde_cbor::from_slice(encoded.as_slice()).expect("Deserialization failed");
+            boson_api::cbor::from_slice(encoded.as_slice()).expect("Deserialization failed");
 
         assert!(decoded.nodes4().is_none());
         assert!(decoded.nodes6().is_none());

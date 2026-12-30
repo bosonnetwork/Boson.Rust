@@ -107,7 +107,7 @@ impl Notification {
     }
 
     pub(crate) fn parse(payload: &[u8]) -> Result<Self> {
-        serde_cbor::from_slice(payload).map_err(|e|
+        boson_api::cbor::from_slice(payload).map_err(|e|
             Error::encoding(format!("deserializing notification error: {e}"))
         )
     }

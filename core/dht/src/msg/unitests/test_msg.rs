@@ -63,10 +63,10 @@ mod tests {
         assert_eq!(msg.remote_id(), &remote_id);
         assert_eq!(msg.remote_addr(), &remote_addr);
 
-        let encoded = serde_cbor::to_vec(&msg).expect("message serialization failed");
+        let encoded = boson_api::cbor::to_vec(&msg).expect("message serialization failed");
         println!(">>>> encoded: {}", hex::encode(&encoded));
         let decoded: Message =
-            serde_cbor::from_slice(&encoded).expect("message cbor decoding failed");
+            boson_api::cbor::from_slice(&encoded).expect("message cbor decoding failed");
 
         assert_eq!(msg.kind() as u8, decoded.kind() as u8);
         assert_eq!(msg.method() as u8, decoded.method() as u8);
@@ -90,28 +90,29 @@ mod tests {
 
         println!("JSON: {}", message);
 
-        let cbor = serde_cbor::to_vec(&message).expect("CBOR serialization failed");
-        let value: serde_cbor::Value = serde_cbor::from_slice(&cbor).expect("CBOR decoding failed");
+        let cbor = boson_api::cbor::to_vec(&message).expect("CBOR serialization failed");
+        let value: boson_api::cbor::Value =
+            boson_api::cbor::from_slice(&cbor).expect("CBOR decoding failed");
         let message_entries = match value {
-            serde_cbor::Value::Map(entries) => entries,
+            boson_api::cbor::Value::Map(entries) => entries,
             _ => panic!("expected a CBOR message map"),
         };
         let body = message_entries
             .iter()
-            .find(|(key, _)| *key == &serde_cbor::Value::Text("q".to_string()))
+            .find(|(key, _)| *key == boson_api::cbor::Value::Text("q".to_string()))
             .map(|(_, value)| value)
             .expect("missing request body");
         let body_entries = match body {
-            serde_cbor::Value::Map(entries) => entries,
+            boson_api::cbor::Value::Map(entries) => entries,
             _ => panic!("expected a CBOR request map"),
         };
         let encoded_target = body_entries
             .iter()
-            .find(|(key, _)| *key == &serde_cbor::Value::Text("t".to_string()))
+            .find(|(key, _)| *key == boson_api::cbor::Value::Text("t".to_string()))
             .map(|(_, value)| value)
             .expect("missing target field");
         assert!(
-            matches!(encoded_target, serde_cbor::Value::Bytes(bytes) if bytes.len() == Id::BYTES)
+            matches!(encoded_target, boson_api::cbor::Value::Bytes(bytes) if bytes.len() == Id::BYTES)
         );
     }
 
@@ -123,7 +124,7 @@ mod tests {
         .expect("fixture must be valid hex");
 
         let message: Message =
-            serde_cbor::from_slice(&encoded).expect("find-peer response must deserialize");
+            boson_api::cbor::from_slice(&encoded).expect("find-peer response must deserialize");
 
         assert_eq!(message.kind() as u8, Kind::Response as u8);
         assert_eq!(message.method() as u8, Method::FindPeer as u8);

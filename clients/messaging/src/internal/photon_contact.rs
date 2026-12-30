@@ -182,7 +182,7 @@ impl PhotonContact {
     }
 
     pub(crate) fn serialize(&self) -> Vec<u8> {
-        serde_cbor::to_vec(self).expect("Serializing PhotonContact failed")
+        boson_api::cbor::to_vec(self).expect("Serializing PhotonContact failed")
     }
 }
 

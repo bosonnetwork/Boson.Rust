@@ -102,10 +102,10 @@ mod tests {
         assert_eq!(rsp.nodes4().unwrap().len(), 1);
         assert_eq!(rsp.nodes6().unwrap().len(), 1);
 
-        let encoded = serde_cbor::to_vec(&rsp).expect("Serialization failed");
+        let encoded = boson_api::cbor::to_vec(&rsp).expect("Serialization failed");
         // println!("encoded: {}", hex::encode(&encoded));
         let decoded: FindValueResponse =
-            serde_cbor::from_slice(encoded.as_slice()).expect("Deserialization failed");
+            boson_api::cbor::from_slice(encoded.as_slice()).expect("Deserialization failed");
 
         assert_eq!(decoded.token(), 0);
         assert!(decoded.nodes4().is_some());
@@ -133,10 +133,10 @@ mod tests {
         assert_eq!(rsp.token(), 0);
         assert_eq!(rsp.value().unwrap(), &value);
 
-        let encoded = serde_cbor::to_vec(&rsp).expect("Serialization failed");
+        let encoded = boson_api::cbor::to_vec(&rsp).expect("Serialization failed");
         // println!("encoded: {}", hex::encode(&encoded));
         let decoded: FindValueResponse =
-            serde_cbor::from_slice(encoded.as_slice()).expect("Deserialization failed");
+            boson_api::cbor::from_slice(encoded.as_slice()).expect("Deserialization failed");
 
         assert!(decoded.nodes4().is_none());
         assert!(decoded.nodes6().is_none());

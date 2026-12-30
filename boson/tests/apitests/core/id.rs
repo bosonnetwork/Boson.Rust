@@ -277,8 +277,8 @@ mod tests {
         let des: TestId = serde_json::from_str(&ser).unwrap();
         assert_eq!(data, des);
 
-        let ser = serde_cbor::to_vec(&data).unwrap();
-        let des: TestId = serde_cbor::from_slice(&ser).unwrap();
+        let ser = boson::cbor::to_vec(&data).unwrap();
+        let des: TestId = boson::cbor::from_slice(&ser).unwrap();
         assert_eq!(data, des);
     }
 
@@ -302,12 +302,12 @@ mod tests {
         let des: TestId = serde_json::from_str(&ser).unwrap();
         assert_eq!(data_none, des);
 
-        let ser = serde_cbor::to_vec(&data).unwrap();
-        let des: TestId = serde_cbor::from_slice(&ser).unwrap();
+        let ser = boson::cbor::to_vec(&data).unwrap();
+        let des: TestId = boson::cbor::from_slice(&ser).unwrap();
         assert_eq!(data, des);
 
-        let ser = serde_cbor::to_vec(&data_none).unwrap();
-        let des: TestId = serde_cbor::from_slice(&ser).unwrap();
+        let ser = boson::cbor::to_vec(&data_none).unwrap();
+        let des: TestId = boson::cbor::from_slice(&ser).unwrap();
         assert_eq!(data_none, des);
     }
 

@@ -29,8 +29,8 @@ use rumqttc::{
     AsyncClient,
     PublishOptions,
 };
-use serde_cbor::Value;
 use boson_api::{
+    cbor::Value,
     CryptoContext,
     CryptoIdentity,
     Id,
@@ -380,6 +380,7 @@ impl ClientEngine {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use boson_api::cbor;
     use rumqttc::{MqttOptions, SessionMode};
     use std::{
         collections::VecDeque,
@@ -750,12 +751,16 @@ mod tests {
             let body = read_packet(&mut broker, 0x32).await;
             let (encrypted_envelope, _pkid) = extract_qos1_publish_payload(&body);
             let envelope_bytes = server_ctx.decrypt(encrypted_envelope).unwrap();
-            let req_msg: PhotonMessage = serde_cbor::from_slice(&envelope_bytes).unwrap();
-            let req_cbor: serde_cbor::Value =
-                serde_cbor::from_slice(req_msg.payload_as_bytes()).unwrap();
+            let req_msg: PhotonMessage = cbor::from_slice(&envelope_bytes).unwrap();
+            let req_cbor: Value =
+                cbor::from_slice(req_msg.payload_as_bytes()).unwrap();
             let req_id = match req_cbor {
-                serde_cbor::Value::Map(map) => match map.get(&serde_cbor::Value::Text("id".into())) {
-                    Some(serde_cbor::Value::Integer(id)) => *id as i64,
+                Value::Map(map) => match map
+                    .iter()
+                    .find(|(key, _)| *key == Value::Text("id".into()))
+                    .map(|(_, value)| value)
+                {
+                    Some(Value::Integer(id)) => i64::try_from(*id).unwrap(),
                     other => panic!("unexpected rpc id: {other:?}"),
                 },
                 other => panic!("unexpected rpc payload: {other:?}"),
@@ -763,17 +768,18 @@ mod tests {
 
             // Deliver the matching SessionList RPC reply on DEVICE_INBOX, then drop the socket
             // immediately without ever sending PUBACK.
-            let mut resp_map = std::collections::BTreeMap::new();
-            resp_map.insert(serde_cbor::Value::Text("id".into()), serde_cbor::Value::Integer(req_id.into()));
-            resp_map.insert(serde_cbor::Value::Text("m".into()), serde_cbor::Value::Text("sl".into()));
-            resp_map.insert(serde_cbor::Value::Text("r".into()), serde_cbor::Value::Array(vec![]));
-            let resp_payload = serde_cbor::to_vec(&serde_cbor::Value::Map(resp_map)).unwrap();
+            let resp_map = vec![
+                (Value::Text("id".into()), Value::Integer(req_id.into())),
+                (Value::Text("m".into()), Value::Text("sl".into())),
+                (Value::Text("r".into()), Value::Array(vec![])),
+            ];
+            let resp_payload = cbor::to_vec(&Value::Map(resp_map)).unwrap();
             let mut resp_msg = PhotonMessage::bytes(
                 PhotonMessage::message_id(&service_id, req_id + 1).unwrap(),
                 user_id,
                 MessageType::Control,
                 req_id + 1,
-                serde_cbor::Value::Bytes(resp_payload),
+                Value::Bytes(resp_payload),
             );
             resp_msg.set_from(service_id);
             let encrypted_resp = server_ctx.encrypt(&resp_msg.serialize()).unwrap();
@@ -958,7 +964,7 @@ mod tests {
             let extract_accept_key = |body: &[u8], server_ctx: &mut boson_api::CryptoContext| -> (Vec<u8>, [u8; 2]) {
                 let (encrypted_envelope, pkid) = extract_qos1_publish_payload(body);
                 let envelope_bytes = server_ctx.decrypt(encrypted_envelope).unwrap();
-                let msg: PhotonMessage = serde_cbor::from_slice(&envelope_bytes).unwrap();
+                let msg: PhotonMessage = cbor::from_slice(&envelope_bytes).unwrap();
                 let decrypted = peer_identity.decrypt(&user_id, msg.payload_as_bytes()).unwrap();
                 let handshake = Handshake::parse(&decrypted).unwrap();
                 match handshake.body() {
@@ -991,25 +997,30 @@ mod tests {
                 .await
                 .unwrap();
             let rpc_envelope = server_ctx.decrypt(encrypted_rpc).unwrap();
-            let rpc_msg: PhotonMessage = serde_cbor::from_slice(&rpc_envelope).unwrap();
-            let req_id = match serde_cbor::from_slice::<serde_cbor::Value>(rpc_msg.payload_as_bytes()).unwrap() {
-                serde_cbor::Value::Map(map) => match map.get(&serde_cbor::Value::Text("id".into())) {
-                    Some(serde_cbor::Value::Integer(id)) => *id as i64,
+            let rpc_msg: PhotonMessage = cbor::from_slice(&rpc_envelope).unwrap();
+            let req_id = match cbor::from_slice::<Value>(rpc_msg.payload_as_bytes()).unwrap() {
+                Value::Map(map) => match map
+                    .iter()
+                    .find(|(key, _)| *key == Value::Text("id".into()))
+                    .map(|(_, value)| value)
+                {
+                    Some(Value::Integer(id)) => i64::try_from(*id).unwrap(),
                     other => panic!("unexpected rpc id: {other:?}"),
                 },
                 other => panic!("unexpected rpc payload: {other:?}"),
             };
-            let mut resp_map = std::collections::BTreeMap::new();
-            resp_map.insert(serde_cbor::Value::Text("id".into()), serde_cbor::Value::Integer(req_id.into()));
-            resp_map.insert(serde_cbor::Value::Text("m".into()), serde_cbor::Value::Text("cm".into()));
-            resp_map.insert(serde_cbor::Value::Text("r".into()), serde_cbor::Value::Integer(1));
-            let resp_payload = serde_cbor::to_vec(&serde_cbor::Value::Map(resp_map)).unwrap();
+            let resp_map = vec![
+                (Value::Text("id".into()), Value::Integer(req_id.into())),
+                (Value::Text("m".into()), Value::Text("cm".into())),
+                (Value::Text("r".into()), Value::Integer(1i32.into())),
+            ];
+            let resp_payload = cbor::to_vec(&Value::Map(resp_map)).unwrap();
             let mut resp_msg = PhotonMessage::bytes(
                 PhotonMessage::message_id(&service_id, req_id + 1).unwrap(),
                 user_id,
                 MessageType::Control,
                 req_id + 1,
-                serde_cbor::Value::Bytes(resp_payload),
+                Value::Bytes(resp_payload),
             );
             resp_msg.set_from(service_id);
             let encrypted_resp = server_ctx.encrypt(&resp_msg.serialize()).unwrap();

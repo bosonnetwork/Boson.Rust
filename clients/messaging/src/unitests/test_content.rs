@@ -1,5 +1,5 @@
 use std::collections::HashMap;
-use serde_cbor::Value;
+use boson_api::cbor::{self, Value};
 
 use crate::MessageContentHandler;
 use super::{ContentFormat, PhotonContent};
@@ -61,7 +61,7 @@ fn headers_and_body_are_available_through_trait() {
     let body: Value = MessageContentHandler::body(&binary).unwrap();
     assert_eq!(body, Value::Bytes(vec![0, 1, 2]));
 
-    let object_body = serde_cbor::value::to_value(HashMap::from([("key".to_string(), 7)])).unwrap();
+    let object_body = cbor::to_value(&HashMap::from([("key".to_string(), 7)])).unwrap();
     let object = content(HashMap::new(), ContentFormat::Object, object_body);
     let body: HashMap<String, i32> = MessageContentHandler::body(&object).unwrap();
     assert_eq!(body.get("key"), Some(&7));
@@ -90,7 +90,7 @@ fn as_text_and_as_binary_convert_each_format() {
     let object = content(
         HashMap::new(),
         ContentFormat::Object,
-        serde_cbor::value::to_value(vec![1, 2, 3]).unwrap(),
+        cbor::to_value(&vec![1, 2, 3]).unwrap(),
     );
     assert_eq!(MessageContentHandler::as_text(&object).unwrap(), "[1,2,3]");
     assert!(!MessageContentHandler::as_binary(&object).unwrap().is_empty());
@@ -101,7 +101,7 @@ fn object_accessors_require_object_content() {
     let object = content(
         HashMap::new(),
         ContentFormat::Object,
-        serde_cbor::value::to_value(vec![1, 2, 3]).unwrap(),
+        cbor::to_value(&vec![1, 2, 3]).unwrap(),
     );
     assert_eq!(
         MessageContentHandler::as_list::<i32>(&object).unwrap(),
@@ -120,7 +120,7 @@ fn object_accessors_require_object_content() {
 
 #[test]
 fn object_map_and_trait_object_accessors() {
-    let map_body = serde_cbor::value::to_value(HashMap::from([("key".to_string(), 7)])).unwrap();
+    let map_body = cbor::to_value(&HashMap::from([("key".to_string(), 7)])).unwrap();
     let object = content(HashMap::new(), ContentFormat::Object, map_body);
 
     assert_eq!(

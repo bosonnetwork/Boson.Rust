@@ -1165,7 +1165,7 @@ fn sign_admin_token(
     node_id: &Id,
     lifetime: Duration,
 ) -> Result<String> {
-    use serde_cbor::Value as Cbor;
+    use boson_api::cbor::{self, Value as Cbor};
     use std::collections::BTreeMap;
 
     let issuer = Id::from(user_key.public_key());
@@ -1174,19 +1174,19 @@ fn sign_admin_token(
         .map_err(|error| Error::invalid_state(format!("System clock error: {error}")))?;
     let issued_at = now.as_secs() as i64 - ADMIN_TOKEN_BACKDATE_SECS;
     let expires_at = now.as_secs() as i64 + lifetime.as_secs() as i64;
-    let protected = serde_cbor::to_vec(&BTreeMap::from([(1i64, Cbor::Integer(-8))]))?;
+    let protected = cbor::to_vec(&BTreeMap::from([(1i64, Cbor::Integer((-8).into()))]))?;
     let claims = BTreeMap::from([
         (1i64, Cbor::Bytes(issuer.as_bytes().to_vec())),
         (2i64, Cbor::Bytes(user_id.as_bytes().to_vec())),
         (3i64, Cbor::Bytes(node_id.as_bytes().to_vec())),
-        (4i64, Cbor::Integer(expires_at as i128)),
-        (5i64, Cbor::Integer(issued_at as i128)),
-        (6i64, Cbor::Integer(issued_at as i128)),
+        (4i64, Cbor::Integer(expires_at.into())),
+        (5i64, Cbor::Integer(issued_at.into())),
+        (6i64, Cbor::Integer(issued_at.into())),
         (7i64, Cbor::Bytes(boson_api::random_array::<16>().to_vec())),
         (9i64, Cbor::Text("api:admin".into())),
     ]);
-    let payload = serde_cbor::to_vec(&claims)?;
-    let signing_data = serde_cbor::to_vec(&Cbor::Array(vec![
+    let payload = cbor::to_vec(&claims)?;
+    let signing_data = cbor::to_vec(&Cbor::Array(vec![
         Cbor::Text("Signature1".into()),
         Cbor::Bytes(protected.clone()),
         Cbor::Bytes(Vec::new()),
@@ -1194,9 +1194,9 @@ fn sign_admin_token(
     ]))?;
     let signature = user_key.private_key().sign(&signing_data)?.to_vec();
     let mut token = vec![0xd2];
-    token.extend(serde_cbor::to_vec(&Cbor::Array(vec![
+    token.extend(cbor::to_vec(&Cbor::Array(vec![
         Cbor::Bytes(protected),
-        Cbor::Map(BTreeMap::new()),
+        Cbor::Map(Vec::new()),
         Cbor::Bytes(payload),
         Cbor::Bytes(signature),
     ]))?);

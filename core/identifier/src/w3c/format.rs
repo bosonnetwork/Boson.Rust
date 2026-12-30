@@ -53,7 +53,7 @@ pub(crate) mod did_id {
 /// Common serialization surface of W3C DID objects.
 pub trait W3CDIDFormat: Serialize + DeserializeOwned + Sized {
     fn to_bytes(&self) -> Result<Vec<u8>> {
-        Ok(serde_cbor::to_vec(self)?)
+        Ok(boson_api::cbor::to_vec(self)?)
     }
 
     fn to_pretty_string(&self) -> Result<String> {
@@ -65,7 +65,7 @@ pub trait W3CDIDFormat: Serialize + DeserializeOwned + Sized {
     }
 
     fn parse_bytes(cbor: &[u8]) -> Result<Self> {
-        Ok(serde_cbor::from_slice(cbor)?)
+        Ok(boson_api::cbor::from_slice(cbor)?)
     }
 }
 

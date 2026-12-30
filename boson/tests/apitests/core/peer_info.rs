@@ -220,9 +220,9 @@ mod tests {
             .build()
             .expect("Failed to build peer info");
 
-        let serialized = serde_cbor::to_vec(&peer).expect("Failed to serialize PeerInfo");
+        let serialized = boson::cbor::to_vec(&peer).expect("Failed to serialize PeerInfo");
         let deserialized: PeerInfo =
-            serde_cbor::from_slice(&serialized).expect("Failed to deserialize PeerInfo");
+            boson::cbor::from_slice(&serialized).expect("Failed to deserialize PeerInfo");
 
         assert_eq!(peer.id(), deserialized.id());
         assert_eq!(peer.endpoint(), deserialized.endpoint());
@@ -251,9 +251,9 @@ mod tests {
             .build()
             .expect("Failed to build peer info");
 
-        let serialized = serde_cbor::to_vec(&peer).expect("Failed to serialize PeerInfo");
+        let serialized = boson::cbor::to_vec(&peer).expect("Failed to serialize PeerInfo");
         let deserialized: PeerInfo =
-            serde_cbor::from_slice(&serialized).expect("Failed to deserialize PeerInfo");
+            boson::cbor::from_slice(&serialized).expect("Failed to deserialize PeerInfo");
 
         assert_eq!(peer.id(), deserialized.id());
         assert_eq!(peer.nodeid(), deserialized.nodeid());
@@ -298,12 +298,15 @@ mod tests {
             .build()
             .expect("Failed to build peer info");
 
-        let mut serialized = serde_cbor::to_vec(&peer).expect("Failed to serialize PeerInfo");
-        // Flip the last serialized byte; this corrupts the CBOR structure or signature.
-        let last = serialized.len() - 1;
-        serialized[last] = serialized[last].wrapping_add(1);
+        let mut serialized = boson::cbor::to_vec(&peer).expect("Failed to serialize PeerInfo");
+        let sig = peer.signature();
+        let pos = serialized
+            .windows(sig.len())
+            .position(|window| window == sig)
+            .expect("Serialized PeerInfo should contain the signature bytes");
+        serialized[pos] ^= 0xff;
 
-        let result: Result<PeerInfo, _> = serde_cbor::from_slice(&serialized);
+        let result: Result<PeerInfo, _> = boson::cbor::from_slice(&serialized);
         assert!(
             result.is_err(),
             "Deserializing a tampered PeerInfo should fail"
