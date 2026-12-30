@@ -19,13 +19,13 @@
 // SOFTWARE.
 
 use boson::{
-    did::{
-        constants, w3c::DIDDocument as DIDDoc, w3c::VerifiableCredential as VC, Card, DIDUrl,
-        VerificationMethodType,
-    },
     CryptoIdentity, Id, Identity,
+    did::{
+        Card, DIDUrl, VerificationMethodType, constants, w3c::DIDDocument as DIDDoc,
+        w3c::VerifiableCredential as VC,
+    },
 };
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::collections::HashMap;
 use std::time::{Duration, SystemTime};
 
@@ -527,12 +527,14 @@ mod tests {
 
         assert_doc(&doc);
 
-        let from_json: DIDDoc = serde_json::from_str(&serde_json::to_string(&doc).unwrap()).unwrap();
+        let from_json: DIDDoc =
+            serde_json::from_str(&serde_json::to_string(&doc).unwrap()).unwrap();
         assert_eq!(doc, from_json);
         assert!(from_json.is_genuine());
         assert_doc(&from_json);
 
-        let from_cbor: DIDDoc = boson::cbor::from_slice(&boson::cbor::to_vec(&doc).unwrap()).unwrap();
+        let from_cbor: DIDDoc =
+            boson::cbor::from_slice(&boson::cbor::to_vec(&doc).unwrap()).unwrap();
         assert_eq!(doc, from_cbor);
         assert!(from_cbor.is_genuine());
         assert_doc(&from_cbor);
@@ -548,11 +550,25 @@ mod tests {
         assert!(doc_from_card.is_genuine());
         assert_doc(&doc_from_card);
 
-        assert!(DIDDoc::builder(identity.clone())
-            .with_service("svc", "Test", "https://example.com", HashMap::from([("w", 1.25f64)]))
-            .is_err());
-        assert!(DIDDoc::builder(identity)
-            .with_service("svc", "Test", "https://example.com", HashMap::from([("n", Value::Null)]))
-            .is_err());
+        assert!(
+            DIDDoc::builder(identity.clone())
+                .with_service(
+                    "svc",
+                    "Test",
+                    "https://example.com",
+                    HashMap::from([("w", 1.25f64)])
+                )
+                .is_err()
+        );
+        assert!(
+            DIDDoc::builder(identity)
+                .with_service(
+                    "svc",
+                    "Test",
+                    "https://example.com",
+                    HashMap::from([("n", Value::Null)])
+                )
+                .is_err()
+        );
     }
 }

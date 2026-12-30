@@ -19,9 +19,9 @@
 // SOFTWARE.
 
 use boson::{
+    Id,
     director::{Client, Options, UserRegistration},
     signature::KeyPair,
-    Id,
 };
 
 fn assert_loaded(

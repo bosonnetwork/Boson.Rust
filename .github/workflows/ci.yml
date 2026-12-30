@@ -22,8 +22,6 @@ jobs:
     name: Format (cargo fmt --check)
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    # Advisory until the existing formatting debt is cleared.
-    continue-on-error: true
 
     steps:
       - name: Checkout
@@ -41,8 +39,6 @@ jobs:
     name: Clippy (cargo clippy -- -D warnings)
     runs-on: ubuntu-latest
     timeout-minutes: 45
-    # Advisory until the existing clippy warnings are cleared.
-    continue-on-error: true
 
     steps:
       - name: Checkout

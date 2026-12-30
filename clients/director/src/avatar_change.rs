@@ -18,8 +18,6 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
-
-
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct AvatarChange {
     uri: Option<String>,

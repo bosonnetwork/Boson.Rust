@@ -33,8 +33,8 @@ mod tests {
         let encoded = boson_api::cbor::to_vec(&req).expect("Serialization failed");
 
         println!("11encoded (hex): 0x{}", hex::encode(&encoded));
-        let decoded =
-            boson_api::cbor::from_slice::<FindNodeRequest>(&encoded).expect("Deserialization failed");
+        let decoded = boson_api::cbor::from_slice::<FindNodeRequest>(&encoded)
+            .expect("Deserialization failed");
 
         assert_eq!(decoded.target(), &nodeid);
         assert_eq!(decoded.want(), 0x05);
@@ -52,8 +52,8 @@ mod tests {
 
         let encoded = boson_api::cbor::to_vec(&req).expect("Serialization failed");
         println!("22encoded (hex): 0x{}", hex::encode(&encoded));
-        let decoded =
-            boson_api::cbor::from_slice::<FindNodeRequest>(&encoded).expect("Deserialization failed");
+        let decoded = boson_api::cbor::from_slice::<FindNodeRequest>(&encoded)
+            .expect("Deserialization failed");
 
         assert_eq!(decoded.target(), &nodeid);
         assert_eq!(decoded.want(), 0x03);

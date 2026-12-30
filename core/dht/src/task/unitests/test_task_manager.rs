@@ -26,7 +26,7 @@ use std::{
 
 use crate::{
     dht::DHT,
-    task::{task_listener::TaskListener, task_manager::TaskManager, Task, TaskData},
+    task::{Task, TaskData, task_listener::TaskListener, task_manager::TaskManager},
 };
 
 type TaskSlot = Rc<RefCell<Option<Rc<RefCell<Box<dyn Task>>>>>>;
@@ -38,10 +38,7 @@ struct PendingTask {
 }
 
 impl PendingTask {
-    fn new(
-        started: Rc<Cell<usize>>,
-        handle: TaskSlot,
-    ) -> Self {
+    fn new(started: Rc<Cell<usize>>, handle: TaskSlot) -> Self {
         Self {
             data: TaskData::new(),
             started,

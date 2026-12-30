@@ -22,11 +22,11 @@ use std::collections::HashMap;
 use std::time::{Duration, SystemTime};
 
 use boson::{
-    did::{
-        constants, w3c::VerifiableCredential as VC, w3c::VerifiablePresentation as VP, DIDUrl,
-        Vouch,
-    },
     CryptoIdentity, Identity,
+    did::{
+        DIDUrl, Vouch, constants, w3c::VerifiableCredential as VC,
+        w3c::VerifiablePresentation as VP,
+    },
 };
 
 #[cfg(test)]

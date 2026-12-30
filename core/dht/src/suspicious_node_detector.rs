@@ -160,9 +160,7 @@ impl DefaultSuspiciousNodeDetector {
             std::collections::hash_map::Entry::Vacant(entry) => {
                 trace!(
                     "New observation for {}: id={:?}, activity={:?}",
-                    addr,
-                    id,
-                    activity
+                    addr, id, activity
                 );
                 let record = ObservationRecord::new(id, activity, expires_at);
                 if record.hits >= self.observation_hit_threshold {
@@ -191,10 +189,7 @@ impl DefaultSuspiciousNodeDetector {
                     record.expires_at = expires_at;
                     trace!(
                         "Updated observation for address {}: id={:?}, state={:?}, hits={}",
-                        addr,
-                        record.last_id,
-                        record.last_activity,
-                        record.hits
+                        addr, record.last_id, record.last_activity, record.hits
                     );
                 }
             }
@@ -235,9 +230,7 @@ impl DefaultSuspiciousNodeDetector {
                     record.expires_at = expires_at;
                     trace!(
                         "Updated observation for host {}: state={:?}, hits={}",
-                        host,
-                        record.last_activity,
-                        record.hits
+                        host, record.last_activity, record.hits
                     );
                 }
             }
@@ -425,7 +418,6 @@ impl fmt::Display for DefaultSuspiciousNodeDetector {
         Ok(())
     }
 }
-
 
 /// A detector that never observes or bans anything.
 ///

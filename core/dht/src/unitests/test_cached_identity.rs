@@ -18,13 +18,8 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
-use boson_api::{
-    CryptoIdentity,
-    Identity,
-};
-use crate::{
-    cached_identity::CachedIdentity,
-};
+use crate::cached_identity::CachedIdentity;
+use boson_api::{CryptoIdentity, Identity};
 use std::sync::Arc;
 
 #[cfg(test)]

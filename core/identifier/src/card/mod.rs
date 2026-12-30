@@ -20,11 +20,11 @@
 
 //! Boson compact cards, services, and the card builder.
 
+pub(crate) mod builder;
 #[allow(clippy::module_inception)]
 mod card;
-pub(crate) mod builder;
 
 pub use {
-    card::{Card, Service},
     builder::CardBuilder,
+    card::{Card, Service},
 };

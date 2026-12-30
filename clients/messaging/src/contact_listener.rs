@@ -18,8 +18,8 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
-use boson_api::Id;
 use crate::Contact;
+use boson_api::Id;
 
 /// The listener to handle events related to the contact list change events.
 pub trait ContactListener: Send + Sync {

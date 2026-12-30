@@ -19,8 +19,9 @@
 // SOFTWARE.
 
 use boson::{
+    Id, Identity, Node, NodeInfo,
     dht::{KadNode, NodeOptions},
-    signature, Id, Identity, Node, NodeInfo,
+    signature,
 };
 use get_if_addrs::get_if_addrs;
 use std::{
@@ -28,7 +29,7 @@ use std::{
     net::{IpAddr, SocketAddr},
     path::{Path, PathBuf},
 };
-use tokio::time::{sleep, Duration};
+use tokio::time::{Duration, sleep};
 
 const DEFAULT_DATA_DIR: &str = ".sample_node";
 const DEFAULT_PORT: u16 = 39088;

@@ -21,19 +21,25 @@
 // Ported from Boson.Native.
 
 use crate::{
-    key_derivation::{
-        context_bytes, derive_key, derive_key_from_context, CONTEXT_BYTES, MASTER_KEY_BYTES,
-        MAX_SUBKEY_BYTES, MIN_SUBKEY_BYTES,
-    },
     Error,
+    key_derivation::{
+        CONTEXT_BYTES, MASTER_KEY_BYTES, MAX_SUBKEY_BYTES, MIN_SUBKEY_BYTES, context_bytes,
+        derive_key, derive_key_from_context,
+    },
 };
 
 #[test]
 fn derives_deterministically_and_enforces_inputs() {
     let key = [7u8; MASTER_KEY_BYTES];
     let context = *b"BosonKdf";
-    assert_eq!(derive_key(&key, 1, &context, 32).unwrap(), derive_key(&key, 1, &context, 32).unwrap());
-    assert_ne!(derive_key(&key, 1, &context, 32).unwrap(), derive_key(&key, 2, &context, 32).unwrap());
+    assert_eq!(
+        derive_key(&key, 1, &context, 32).unwrap(),
+        derive_key(&key, 1, &context, 32).unwrap()
+    );
+    assert_ne!(
+        derive_key(&key, 1, &context, 32).unwrap(),
+        derive_key(&key, 2, &context, 32).unwrap()
+    );
     assert_eq!(
         derive_key(&key[..31], 1, &context, 32),
         Err(Error::InvalidLength {
@@ -109,12 +115,18 @@ fn matches_java_and_libsodium_known_answer_vectors() {
         "53ea7c0e4328f827a6079c3db8ba9eae1b1f94d91f6eccf25c39b41fd2fcbb02"
     );
 
-    assert_eq!(hex::encode(context_bytes("Examples").unwrap()), "eb016430bdcb8dc6");
+    assert_eq!(
+        hex::encode(context_bytes("Examples").unwrap()),
+        "eb016430bdcb8dc6"
+    );
     assert_eq!(
         hex::encode(derive_key_from_context(&master_key, 1, "Examples", 32).unwrap()),
         "a6a00d076ad2ac30d383f45064a0072826775e70f1ea90d9a8cc68d2cfb616e3"
     );
-    assert_eq!(hex::encode(context_bytes("boson.kdf").unwrap()), "360aedb931bd498f");
+    assert_eq!(
+        hex::encode(context_bytes("boson.kdf").unwrap()),
+        "360aedb931bd498f"
+    );
     assert_eq!(
         hex::encode(derive_key_from_context(&master_key, 7, "boson.kdf", 32).unwrap()),
         "95197bd7e2af95d0bae701cc7469181dce25099cb4275737132fdcf7d8605bbe"

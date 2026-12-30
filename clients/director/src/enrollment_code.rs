@@ -120,7 +120,9 @@ fn check_url(url: &str) -> Result<()> {
     let parsed =
         Url::parse(url).map_err(|error| Error::invalid_input(format!("Invalid URL: {error}")))?;
     if !matches!(parsed.scheme(), "http" | "https") {
-        return Err(Error::invalid_input("Enrollment URL must use http or https"));
+        return Err(Error::invalid_input(
+            "Enrollment URL must use http or https",
+        ));
     }
     Ok(())
 }

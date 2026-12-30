@@ -18,7 +18,7 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
-use boson::{dht::KadNode, Id, NodeInfo};
+use boson::{Id, NodeInfo, dht::KadNode};
 use clap::{Arg, ArgMatches, Command};
 use serde::{Deserialize, Serialize};
 use std::{
@@ -62,14 +62,14 @@ pub(crate) fn command() -> Command {
                 .short('4')
                 .long("ipv4")
                 .help("Display only IPv4 (dht4) routing table")
-                .action(clap::ArgAction::SetTrue)
+                .action(clap::ArgAction::SetTrue),
         )
         .arg(
             Arg::new("ipv6")
                 .short('6')
                 .long("ipv6")
                 .help("Display only IPv6 (dht6) routing table")
-                .action(clap::ArgAction::SetTrue)
+                .action(clap::ArgAction::SetTrue),
         )
 }
 

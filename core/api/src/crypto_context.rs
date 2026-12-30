@@ -21,8 +21,8 @@
 use std::sync::Mutex;
 
 use crate::{
-    cryptobox::{self as crypto_box, CryptoBox, Nonce, PrivateKey},
     ApiError, ApiResult, Id,
+    cryptobox::{self as crypto_box, CryptoBox, Nonce, PrivateKey},
 };
 
 #[derive(Debug)]
@@ -56,11 +56,7 @@ impl CryptoContext {
         }
     }
 
-    pub fn from_keys(
-        id: Id,
-        pk: &crypto_box::PublicKey,
-        sk: &PrivateKey,
-    ) -> ApiResult<Self> {
+    pub fn from_keys(id: Id, pk: &crypto_box::PublicKey, sk: &PrivateKey) -> ApiResult<Self> {
         Ok(Self::new(id, CryptoBox::try_from((pk, sk))?))
     }
 
@@ -104,7 +100,7 @@ impl CryptoContext {
         let nonce = self.increment_nonce();
         cipher[..Nonce::BYTES].copy_from_slice(nonce.as_bytes());
 
-        let cipher  = &mut cipher[Nonce::BYTES..];
+        let cipher = &mut cipher[Nonce::BYTES..];
         let written = self.crypto_box.encrypt_into(plain, cipher, &nonce)?;
         Ok(Nonce::BYTES + written)
     }

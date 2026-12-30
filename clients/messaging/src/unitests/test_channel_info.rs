@@ -18,20 +18,20 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
-use boson_api::{
-    cbor::{self, from_value, Value},
-    Id,
-};
 use crate::{
     channel::{Permission, Role},
     internal::{ChannelInfo, PhotonChannelMember},
 };
+use boson_api::{
+    Id,
+    cbor::{self, Value, from_value},
+};
 
 #[test]
 fn test_serde() {
-    let channel_id  = Id::random();
-    let owner_id    = Id::random();
-    let session_id  = Id::random();
+    let channel_id = Id::random();
+    let owner_id = Id::random();
+    let session_id = Id::random();
     let member = PhotonChannelMember::new(owner_id, Role::Owner, 123);
     let origin = ChannelInfo::new(
         channel_id,
@@ -70,10 +70,19 @@ fn test_serde_missing_fields() {
     let owner_id = Id::random();
     let session_id = Id::random();
     let map = vec![
-        (Value::Text("id".into()),  Value::Bytes(channel_id.as_bytes().to_vec())),
-        (Value::Text("o".into()),   Value::Bytes(owner_id.as_bytes().to_vec())),
-        (Value::Text("sid".into()), Value::Bytes(session_id.as_bytes().to_vec())),
-        (Value::Text("p".into()),   Value::Integer(0i32.into())),
+        (
+            Value::Text("id".into()),
+            Value::Bytes(channel_id.as_bytes().to_vec()),
+        ),
+        (
+            Value::Text("o".into()),
+            Value::Bytes(owner_id.as_bytes().to_vec()),
+        ),
+        (
+            Value::Text("sid".into()),
+            Value::Bytes(session_id.as_bytes().to_vec()),
+        ),
+        (Value::Text("p".into()), Value::Integer(0i32.into())),
     ];
 
     for field in ["id", "o", "sid", "p"] {

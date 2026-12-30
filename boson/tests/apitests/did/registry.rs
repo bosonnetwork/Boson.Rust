@@ -25,9 +25,9 @@ use std::{
 };
 
 use boson::{
+    CryptoIdentity, Node,
     dht::{KadNode, NodeOptions},
     did::{DHTRegistry, Registry},
-    CryptoIdentity, Node,
 };
 use serial_test::serial;
 

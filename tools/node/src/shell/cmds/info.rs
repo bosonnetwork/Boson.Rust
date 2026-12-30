@@ -18,7 +18,7 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
-use boson::{dht::KadNode, Identity, Node};
+use boson::{Identity, Node, dht::KadNode};
 use clap::Command;
 
 pub(crate) fn command() -> Command {
@@ -33,10 +33,17 @@ pub(crate) fn run(node: &KadNode, connected: bool) {
     println!("|                   Boson DHT Node Info                      |");
     println!("+------------------------------------------------------------+");
     println!("Node ID:        {}", node.id());
-    println!("Running:        {}", if node.is_running() { "yes" } else { "no" });
+    println!(
+        "Running:        {}",
+        if node.is_running() { "yes" } else { "no" }
+    );
     println!(
         "DHT Connection: {}",
-        if connected { "connected" } else { "disconnected" }
+        if connected {
+            "connected"
+        } else {
+            "disconnected"
+        }
     );
     match node.node_info() {
         Some(node_info) => println!("Node Info:      {node_info}"),

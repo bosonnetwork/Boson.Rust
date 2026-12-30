@@ -51,16 +51,14 @@ type OutputHandler = Arc<dyn Fn(String) + Send + Sync>;
 
 static RESULT_OUTPUT: Mutex<Option<OutputHandler>> = Mutex::new(None);
 
-
-pub(crate) mod store_value;
 pub(crate) mod announce_peer;
 pub(crate) mod find_node;
 pub(crate) mod find_peer;
 pub(crate) mod find_value;
-pub(crate) mod rt;
 pub(crate) mod info;
 pub(crate) mod log;
-
+pub(crate) mod rt;
+pub(crate) mod store_value;
 
 pub(crate) fn set_result_output(handler: impl Fn(String) + Send + Sync + 'static) {
     *RESULT_OUTPUT.lock().unwrap() = Some(Arc::new(handler));

@@ -21,8 +21,8 @@
 use std::collections::HashMap;
 use std::time::{Duration, SystemTime};
 
-use boson::{did::Credential, CryptoIdentity, Id, Identity};
-use serde_json::{json, Value};
+use boson::{CryptoIdentity, Id, Identity, did::Credential};
+use serde_json::{Value, json};
 
 const DAY: u64 = 24 * 60 * 60;
 
@@ -263,7 +263,10 @@ mod tests {
 
         let assert_claims = |c: &Credential| {
             let subject = c.subject();
-            assert_eq!(subject.claim::<String>("caf\u{00e9}").as_deref(), Some("Caf\u{00e9}"));
+            assert_eq!(
+                subject.claim::<String>("caf\u{00e9}").as_deref(),
+                Some("Caf\u{00e9}")
+            );
             assert_eq!(subject.claim::<bool>("verified"), Some(true));
             assert_eq!(subject.claim::<i64>("level"), Some(42));
             assert_eq!(
@@ -290,20 +293,26 @@ mod tests {
         assert!(from_cbor.is_genuine());
         assert_claims(&from_cbor);
 
-        assert!(Credential::builder(issuer.clone())
-            .with_id("bad")
-            .with_claim("score", 3.25f64)
-            .build()
-            .is_err());
-        assert!(Credential::builder(issuer.clone())
-            .with_id("bad")
-            .with_claim("missing", Value::Null)
-            .build()
-            .is_err());
-        assert!(Credential::builder(issuer)
-            .with_id("bad")
-            .with_claim("big", u64::MAX)
-            .build()
-            .is_err());
+        assert!(
+            Credential::builder(issuer.clone())
+                .with_id("bad")
+                .with_claim("score", 3.25f64)
+                .build()
+                .is_err()
+        );
+        assert!(
+            Credential::builder(issuer.clone())
+                .with_id("bad")
+                .with_claim("missing", Value::Null)
+                .build()
+                .is_err()
+        );
+        assert!(
+            Credential::builder(issuer)
+                .with_id("bad")
+                .with_claim("big", u64::MAX)
+                .build()
+                .is_err()
+        );
     }
 }

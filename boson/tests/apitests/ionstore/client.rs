@@ -7,7 +7,7 @@ use tokio::{
 };
 
 use boson::ion_store::{IonStore, Options};
-use boson::{signature::KeyPair, Id};
+use boson::{Id, signature::KeyPair};
 
 async fn read_request(stream: &mut tokio::net::TcpStream) -> (String, Vec<u8>) {
     let mut bytes = Vec::new();
@@ -33,7 +33,10 @@ async fn read_request(stream: &mut tokio::net::TcpStream) -> (String, Vec<u8>) {
                 assert!(read > 0);
                 bytes.extend_from_slice(&buffer[..read]);
             }
-            return (headers, bytes[headers_end..headers_end + content_length].to_vec());
+            return (
+                headers,
+                bytes[headers_end..headers_end + content_length].to_vec(),
+            );
         }
     }
 }
@@ -74,7 +77,13 @@ async fn put_and_get_roundtrip() {
             "metadata": {},
             "uri": format!("ions://{peer_for_uri}/{object_id}")
         });
-        respond(&mut stream, "201 Created", "Content-Type: application/json\r\n", response.to_string().as_bytes()).await;
+        respond(
+            &mut stream,
+            "201 Created",
+            "Content-Type: application/json\r\n",
+            response.to_string().as_bytes(),
+        )
+        .await;
 
         let (mut stream, _) = listener.accept().await.unwrap();
         let (headers, _) = read_request(&mut stream).await;

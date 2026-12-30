@@ -18,68 +18,48 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
+use futures::stream::{FuturesUnordered, StreamExt};
+use log::{debug, error, info, trace, warn};
 use std::{
+    cell::{Cell, RefCell},
     collections::{HashMap, HashSet},
     future::Future,
     net::SocketAddr,
     path::PathBuf,
     rc::Rc,
-    cell::{Cell, RefCell},
-    time::SystemTime,
     sync::{Arc, Mutex},
+    time::SystemTime,
 };
-use futures::stream::{FuturesUnordered, StreamExt};
-use log::{debug, error, info, trace, warn};
 use tokio::task;
 
-use boson_api::{
-    AnnounceResult,
-    ConnectionStatus,
-    ConnectionStatusListener,
-    EasyHandler,
-    LocalBoxHandler,
-    LocalBoxTimerClient as TimerClient,
-    crypto_identity::CryptoIdentity,
-    identity::Identity,
-    Id, LookupOption, Network, NodeInfo, PeerInfo, Value,
-};
 use crate::{
+    Error, Promise, Result,
     dht_verticle::VerticleOptions,
     msg::{
+        LookupRequest, LookupResponse, Message,
         msg::{self, Body, Kind, Method, TxId},
-        LookupRequest,
-        LookupResponse,
-        Message,
     },
-    routing::{
-        routing_table::RoutingTable,
-        KBucket,
-        KBucketEntry,
-        KClosestNodes,
-        Prefix
-    },
+    routing::{KBucket, KBucketEntry, KClosestNodes, Prefix, routing_table::RoutingTable},
     rpc::{
-        listener::Listener as CallListener,
-        rpc_server::RpcServer,
+        RpcCall, TargetInfo, listener::Listener as CallListener, rpc_server::RpcServer,
         rpccall::State as CallState,
-        RpcCall, TargetInfo,
     },
     storage::data_storage::DataStorage,
     suspicious_node_detector::{DefaultSuspiciousNodeDetector, SuspiciousNodeDetector},
     task::{
+        LookupTask, NodeLookupTask, PeerAnnounceTask, PeerLookupTask, PingRefreshTask,
+        ValueAnnounceTask, ValueLookupTask,
         task::{State, Task},
         task_listener::TaskListener,
         task_manager::TaskManager,
-        LookupTask, NodeLookupTask,
-        PeerAnnounceTask,
-        PeerLookupTask,
-        PingRefreshTask,
-        ValueAnnounceTask,
-        ValueLookupTask,
     },
     token_manager::TokenManager,
     utils::{is_any_unicast, is_bogon},
-    Error, Promise, Result,
+};
+use boson_api::{
+    AnnounceResult, ConnectionStatus, ConnectionStatusListener, EasyHandler, Id, LocalBoxHandler,
+    LocalBoxTimerClient as TimerClient, LookupOption, Network, NodeInfo, PeerInfo, Value,
+    crypto_identity::CryptoIdentity, identity::Identity,
 };
 
 /// Who a request came from, detached from the message so replies can be sent later.
@@ -162,10 +142,7 @@ impl DHT {
         timer_client: Rc<TimerClient>,
     ) -> Rc<Self> {
         let ip = host.parse().expect("DHT host should be a valid IP address");
-        let ni = NodeInfo::new(
-            *options.identity.id(),
-            SocketAddr::new(ip, port),
-        );
+        let ni = NodeInfo::new(*options.identity.id(), SocketAddr::new(ip, port));
 
         Rc::new(Self {
             ni,
@@ -190,10 +167,10 @@ impl DHT {
             maintenance_tasks: Rc::new(RefCell::new(HashSet::new())),
             bootstrapping: Cell::new(false),
             timer_client,
-            suspicious_detector: RefCell::new(Some(
-                Rc::new(RefCell::new(DefaultSuspiciousNodeDetector::default()))
-                    as Rc<RefCell<dyn SuspiciousNodeDetector>>,
-            )),
+            suspicious_detector: RefCell::new(Some(Rc::new(RefCell::new(
+                DefaultSuspiciousNodeDetector::default(),
+            ))
+                as Rc<RefCell<dyn SuspiciousNodeDetector>>)),
             rpc_server: RefCell::new(None),
             developer_mode: options.developer_mode,
         })
@@ -240,7 +217,10 @@ impl DHT {
         let _ = self
             .rs()
             .send_msg(&msg)
-            .map_err(|e| {error!("{e}"); e})
+            .map_err(|e| {
+                error!("{e}");
+                e
+            })
             .map(|_| ());
     }
 
@@ -248,7 +228,10 @@ impl DHT {
         let _ = self
             .rs()
             .send_call(call)
-            .map_err(|e| {error!("{e}"); e})
+            .map_err(|e| {
+                error!("{e}");
+                e
+            })
             .map(|_| ());
     }
 
@@ -477,10 +460,10 @@ impl DHT {
         *self.rt.borrow_mut() = Some(rt);
 
         if self.suspicious_detector.borrow().is_none() {
-            *self.suspicious_detector.borrow_mut() = Some(
-                Rc::new(RefCell::new(DefaultSuspiciousNodeDetector::default()))
-                    as Rc<RefCell<dyn SuspiciousNodeDetector>>,
-            );
+            *self.suspicious_detector.borrow_mut() = Some(Rc::new(RefCell::new(
+                DefaultSuspiciousNodeDetector::default(),
+            ))
+                as Rc<RefCell<dyn SuspiciousNodeDetector>>);
         }
 
         // initialize RPC server
@@ -762,9 +745,11 @@ impl DHT {
         let prefix = *bucket.borrow().prefix();
         let expected_prefix = Prefix::from(known_id, prefix.depth());
         if expected_prefix != prefix {
-            error!("The prefix {} of the known ID {} is expected to be {},
+            error!(
+                "The prefix {} of the known ID {} is expected to be {},
                 but the bucket prefix is {}, this might indicate a routing table corruption",
-                prefix, known_id, expected_prefix, prefix);
+                prefix, known_id, expected_prefix, prefix
+            );
         }
 
         info!("Checking bucket {} after ID change was detected", prefix);
@@ -800,40 +785,49 @@ impl DHT {
             // so apply a stricter check here
             let borrowed = call.borrow();
             if borrowed.nodeid_mismatched() || borrowed.addr_mismatched() {
-                warn!("Received a message from inconsistent node {}@{}, ignored the potential routing table update",
-                    remote_id, remote_addr);
+                warn!(
+                    "Received a message from inconsistent node {}@{}, ignored the potential routing table update",
+                    remote_id, remote_addr
+                );
                 self.suspicious_inconsistent(remote_addr, remote_id);
                 return;
             }
         }
 
         if let Some(known_id) = self.suspicious_last_known_id(remote_addr)
-            && &known_id != msg.nodeid() {
-                // We already know a node with that address but with a different ID.
-                // This might happen if one node changes its ID.
-                // Force remove from the routing table to prevent suspicious behavior
-                warn!("Received a message from suspicious node {}@{}, force-removing routing table entries because ID-change was detected; new ID {}",
-                    remote_id, remote_addr, known_id);
+            && &known_id != msg.nodeid()
+        {
+            // We already know a node with that address but with a different ID.
+            // This might happen if one node changes its ID.
+            // Force remove from the routing table to prevent suspicious behavior
+            warn!(
+                "Received a message from suspicious node {}@{}, force-removing routing table entries because ID-change was detected; new ID {}",
+                remote_id, remote_addr, known_id
+            );
 
-                self.evict_and_recheck(&known_id, &known_id);
-                self.evict_and_recheck(msg.nodeid(), &known_id);
+            self.evict_and_recheck(&known_id, &known_id);
+            self.evict_and_recheck(msg.nodeid(), &known_id);
 
-                warn!("Received a message from inconsistent node {}@{}, ignored the potential routing table update",
-                    remote_id, remote_addr);
-                self.suspicious_inconsistent(remote_addr, remote_id);
-                return;
-            }
+            warn!(
+                "Received a message from inconsistent node {}@{}, ignored the potential routing table update",
+                remote_id, remote_addr
+            );
+            self.suspicious_inconsistent(remote_addr, remote_id);
+            return;
+        }
 
         let existing_opt = self.rt().bucket_entry(&remote_id);
         if let Some(existing) = existing_opt.as_ref()
             && (existing.socket_addr() != &remote_addr
                 || existing.socket_addr().port() != remote_port)
-            {
-                warn!("Received a message from inconsistent node {}@{}, ignored the potential routing table update",
-                    remote_id, remote_addr);
-                self.suspicious_inconsistent(remote_addr, remote_id);
-                return;
-            }
+        {
+            warn!(
+                "Received a message from inconsistent node {}@{}, ignored the potential routing table update",
+                remote_id, remote_addr
+            );
+            self.suspicious_inconsistent(remote_addr, remote_id);
+            return;
+        }
 
         self.suspicious_observe(remote_addr, remote_id);
 
@@ -921,7 +915,7 @@ impl DHT {
         outcome: Option<StoreOutcome>,
         method: Method,
         to: &Requester,
-        rsp: Message
+        rsp: Message,
     ) {
         if !self.accepts_incoming_messages() {
             return;
@@ -1050,17 +1044,12 @@ impl DHT {
 
         let from = Requester::from(req);
         let target = *body.target();
-        let (expected_seq, want4, want6) = (
-            body.expected_seq(),
-            body.want4(),
-            body.want6()
-        );
+        let (expected_seq, want4, want6) = (body.expected_seq(), body.want4(), body.want6());
 
         let dht = self.clone();
         task::spawn_local(async move {
             let result = dht
-                .with_storage(move |s| s.get_value(&target)
-                .map_err(|e| e.to_string()))
+                .with_storage(move |s| s.get_value(&target).map_err(|e| e.to_string()))
                 .await;
             let existing = match result {
                 Some(Ok(v)) => v,
@@ -1075,9 +1064,7 @@ impl DHT {
             }
 
             let value = existing.filter(|v| {
-                v.is_mutable() ||
-                expected_seq < 0 ||
-                v.sequence_number() >= expected_seq
+                v.is_mutable() || expected_seq < 0 || v.sequence_number() >= expected_seq
             });
             let rsp = match value {
                 Some(value) => msg::find_value_response(from.txid, value),
@@ -1099,7 +1086,8 @@ impl DHT {
         let value_id = value.id();
         let remote_addr = *req.remote_addr();
 
-        if !self.tokenman
+        if !self
+            .tokenman
             .verify_token(body.token(), req.nodeid(), &remote_addr, &value_id)
         {
             warn!("Invalid token for store value request from {}", remote_addr);
@@ -1173,7 +1161,12 @@ impl DHT {
                 StoreOutcome::Stored
             })
             .await;
-            dht.finish_store(outcome, Method::StoreValue, &from, msg::store_value_response(from.txid));
+            dht.finish_store(
+                outcome,
+                Method::StoreValue,
+                &from,
+                msg::store_value_response(from.txid),
+            );
         });
     }
 
@@ -1232,7 +1225,8 @@ impl DHT {
             );
             return;
         }
-        if !self.tokenman
+        if !self
+            .tokenman
             .verify_token(body.token(), req.nodeid(), &remote_addr, peer.id())
         {
             warn!(
@@ -1303,7 +1297,12 @@ impl DHT {
                 StoreOutcome::Stored
             })
             .await;
-            dht.finish_store(outcome, Method::AnnouncePeer, &from, msg::announce_peer_response(from.txid));
+            dht.finish_store(
+                outcome,
+                Method::AnnouncePeer,
+                &from,
+                msg::announce_peer_response(from.txid),
+            );
         });
     }
 

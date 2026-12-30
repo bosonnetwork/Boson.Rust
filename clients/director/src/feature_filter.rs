@@ -18,8 +18,6 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
-
-
 #[derive(Clone, Debug, Default)]
 pub struct FeatureFilter {
     plan_id: Option<i32>,

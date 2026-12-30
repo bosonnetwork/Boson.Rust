@@ -21,11 +21,11 @@
 use std::sync::Arc;
 
 use boson::{
+    HiggsNode, Id, Identity, Node,
     cryptobox::{CryptoBox, Nonce},
     did::{DHTRegistry, DHTResolver},
     higgs::Options,
     signature::{KeyPair, Signature},
-    HiggsNode, Id, Identity, Node,
 };
 
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error + Send + Sync>>;

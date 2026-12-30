@@ -18,25 +18,15 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
+use boson::messaging::{
+    ChannelListener, ConnectionListener, ContactListener, FriendRequestListener, Message,
+    MessageListener, Options, OptionsBuilder, SessionInfo, SessionListener,
+};
+use boson::{Id, PeerInfo, signature::KeyPair};
 use std::{
     env, fmt, fs,
-    process,
     path::{Path, PathBuf},
-};
-use boson::{
-    signature::KeyPair,
-    Id, PeerInfo,
-};
-use boson::messaging::{
-    ChannelListener,
-    ConnectionListener,
-    ContactListener,
-    FriendRequestListener,
-    MessageListener,
-    Message,
-    Options, OptionsBuilder,
-    SessionListener,
-    SessionInfo,
+    process,
 };
 
 use serial_test::serial;
@@ -98,11 +88,7 @@ struct ConfigYaml {
 }
 
 impl ConfigYaml {
-    fn new(
-        peer_id: impl fmt::Display,
-        user_key: &KeyPair,
-        device_key: &KeyPair
-    ) -> Self {
+    fn new(peer_id: impl fmt::Display, user_key: &KeyPair, device_key: &KeyPair) -> Self {
         Self {
             peer_id: peer_id.to_string(),
             endpoint: Some("mqtts://10.0.0.1:8883".to_string()),
@@ -153,7 +139,12 @@ impl ConfigYaml {
         self
     }
 
-    fn database(mut self, uri: impl fmt::Display, pool_size: usize, schema: impl fmt::Display) -> Self {
+    fn database(
+        mut self,
+        uri: impl fmt::Display,
+        pool_size: usize,
+        schema: impl fmt::Display,
+    ) -> Self {
         self.database = Some(DatabaseYaml::new(uri, pool_size, schema));
         self
     }
@@ -195,7 +186,10 @@ impl ConfigYaml {
         if let Some(device_id) = &self.device_id {
             lines.push(format!("  deviceId: {device_id}"));
         }
-        lines.push(format!("  devicePrivateKey: \"{}\"", self.device_private_key));
+        lines.push(format!(
+            "  devicePrivateKey: \"{}\"",
+            self.device_private_key
+        ));
 
         if let Some(data_dir) = &self.data_dir {
             lines.push(format!("dataDir: \"{data_dir}\""));
@@ -365,14 +359,18 @@ mod builder {
 
         let mut from_default = OptionsBuilder::default();
         from_default.with_peer_id(peer_id);
-        from_default.with_peer_endpoint("mqtts://10.0.0.1:8883").unwrap();
+        from_default
+            .with_peer_endpoint("mqtts://10.0.0.1:8883")
+            .unwrap();
         from_default.with_user_keypair(user_key.clone());
         from_default.with_device_keypair(device_key.clone());
         let from_default = from_default.build().unwrap();
 
         let mut from_options = Options::builder();
         from_options.with_peer_id(peer_id);
-        from_options.with_peer_endpoint("mqtts://10.0.0.1:8883").unwrap();
+        from_options
+            .with_peer_endpoint("mqtts://10.0.0.1:8883")
+            .unwrap();
         from_options.with_user_keypair(user_key.clone());
         from_options.with_device_keypair(device_key.clone());
         let from_options = from_options.build().unwrap();
@@ -661,8 +659,7 @@ mod parse {
     fn test_parse_mismatched_userid() {
         let user_key = KeyPair::random();
         let device_key = KeyPair::random();
-        let config = ConfigYaml::new(Id::random(), &user_key, &device_key)
-            .user_id(Id::random());
+        let config = ConfigYaml::new(Id::random(), &user_key, &device_key).user_id(Id::random());
 
         let error = Options::parse(config.render()).err().unwrap().to_string();
         assert!(error.contains("userId does not match userPrivateKey"));
@@ -672,8 +669,7 @@ mod parse {
     fn test_parse_mismatched_deviceid() {
         let user_key = KeyPair::random();
         let device_key = KeyPair::random();
-        let config = ConfigYaml::new(Id::random(), &user_key, &device_key)
-            .device_id(Id::random());
+        let config = ConfigYaml::new(Id::random(), &user_key, &device_key).device_id(Id::random());
 
         let error = Options::parse(config.render()).err().unwrap().to_string();
         assert!(error.contains("deviceId does not match devicePrivateKey"));
@@ -699,18 +695,17 @@ mod parse {
         let user_key = KeyPair::random();
         let device_key = KeyPair::random();
 
-        let config = ConfigYaml::new(Id::random(), &user_key, &device_key)
-            .without_endpoint();
+        let config = ConfigYaml::new(Id::random(), &user_key, &device_key).without_endpoint();
         let error = Options::parse(config.render()).err().unwrap().to_string();
         assert!(error.contains("service peer endpoint is required"));
 
-        let config = ConfigYaml::new(Id::random(), &user_key, &device_key)
-            .endpoint("tcp://10.0.0.1:8883");
+        let config =
+            ConfigYaml::new(Id::random(), &user_key, &device_key).endpoint("tcp://10.0.0.1:8883");
         let error = Options::parse(config.render()).err().unwrap().to_string();
         assert!(error.contains("Invalid endpoint scheme"));
 
-        let config = ConfigYaml::new(Id::random(), &user_key, &device_key)
-            .endpoint("mqtts://10.0.0.1");
+        let config =
+            ConfigYaml::new(Id::random(), &user_key, &device_key).endpoint("mqtts://10.0.0.1");
         let error = Options::parse(config.render()).err().unwrap().to_string();
         assert!(error.contains("port"));
     }
@@ -758,8 +753,8 @@ mod parse {
     fn test_parse_empty_database_uri() {
         let user_key = KeyPair::random();
         let device_key = KeyPair::random();
-        let config = ConfigYaml::new(Id::random(), &user_key, &device_key)
-            .database("", 1, "public");
+        let config =
+            ConfigYaml::new(Id::random(), &user_key, &device_key).database("", 1, "public");
 
         let error = Options::parse(config.render()).err().unwrap().to_string();
         assert!(error.contains("Database URI is empty"));
@@ -769,8 +764,7 @@ mod parse {
     fn test_parse_invalid_log_level() {
         let user_key = KeyPair::random();
         let device_key = KeyPair::random();
-        let config = ConfigYaml::new(Id::random(), &user_key, &device_key)
-            .log_level("verbose");
+        let config = ConfigYaml::new(Id::random(), &user_key, &device_key).log_level("verbose");
 
         let error = Options::parse(config.render()).err().unwrap().to_string();
         assert!(error.contains("invalid logLevel"));
@@ -784,13 +778,12 @@ mod parse {
             .map(PathBuf::from)
             .unwrap_or_else(|| PathBuf::from("."));
 
-        let config = ConfigYaml::new(Id::random(), &user_key, &device_key)
-            .data_dir("~/boson-options-home");
+        let config =
+            ConfigYaml::new(Id::random(), &user_key, &device_key).data_dir("~/boson-options-home");
         let options = Options::parse(config.render()).unwrap();
         assert_eq!(options.data_dir(), home.join("boson-options-home"));
 
-        let config = ConfigYaml::new(Id::random(), &user_key, &device_key)
-            .data_dir("~");
+        let config = ConfigYaml::new(Id::random(), &user_key, &device_key).data_dir("~");
         let options = Options::parse(config.render()).unwrap();
         assert_eq!(options.data_dir(), home);
     }

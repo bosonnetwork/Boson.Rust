@@ -27,8 +27,8 @@ use std::{
 };
 
 use crate::task::{
-    task::{State, TaskId},
     Task,
+    task::{State, TaskId},
 };
 use boson_api::EasyHandler;
 

@@ -18,12 +18,8 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
-use std::{
-    fmt,
-    hash,
-    time::SystemTime,
-};
-use serde::{Serialize, Deserialize};
+use serde::{Deserialize, Serialize};
+use std::{fmt, hash, time::SystemTime};
 
 use boson_api::{Id, utils};
 
@@ -44,11 +40,7 @@ pub struct SessionInfo {
     last_active_ms: u64,
 
     /// Last known network address (IP:port string), if available.
-    #[serde(
-        rename = "la",
-        default,
-        skip_serializing_if = "utils::is_default"
-    )]
+    #[serde(rename = "la", default, skip_serializing_if = "utils::is_default")]
     last_address: Option<String>,
 }
 
@@ -105,7 +97,9 @@ impl hash::Hash for SessionInfo {
 
 impl fmt::Display for SessionInfo {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "SessionInfo[deviceId={}, online={}, lastActive={}, lastAddress={}]",
+        write!(
+            f,
+            "SessionInfo[deviceId={}, online={}, lastActive={}, lastAddress={}]",
             self.device_id,
             self.online,
             self.last_active_ms,

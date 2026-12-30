@@ -18,15 +18,9 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
-use futures::{stream::FuturesUnordered, FutureExt, StreamExt};
+use futures::{FutureExt, StreamExt, stream::FuturesUnordered};
 use log::debug;
-use std::{
-    future::Future,
-    net::SocketAddr,
-    pin::Pin,
-    rc::Rc,
-    thread::JoinHandle,
-};
+use std::{future::Future, net::SocketAddr, pin::Pin, rc::Rc, thread::JoinHandle};
 use tokio::{
     runtime,
     sync::{mpsc, oneshot},
@@ -36,15 +30,11 @@ use tokio::{
 type Pending = FuturesUnordered<Pin<Box<dyn Future<Output = ()>>>>;
 
 use super::{
-    options::AnnouncePeerHandler,
+    Error, LocalBoxTimerClient as TimerClient, LocalBoxTimerCmd as TimerCmd,
+    LocalBoxTimerManager as TimerManager, Result, options::AnnouncePeerHandler,
     session::ProxySession,
-    Error,
-    LocalBoxTimerClient as TimerClient,
-    LocalBoxTimerCmd as TimerCmd,
-    LocalBoxTimerManager as TimerManager,
-    Result,
 };
-use boson_api::{signature, Id};
+use boson_api::{Id, signature};
 
 pub(crate) struct VerticleClient {
     event_tx: mpsc::UnboundedSender<Event>,

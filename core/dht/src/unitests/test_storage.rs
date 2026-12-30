@@ -24,8 +24,8 @@ use std::time::Duration;
 
 use crate::storage::{data_storage::DataStorage, sqlite_storage::SqliteStorage};
 use boson_api::{
-    random_bytes, signature::KeyPair, CryptoIdentity, EncryptedBuilder, Id, Identity,
-    ImmutableBuilder as ValueBuilder, PeerInfo, SignedBuilder, Value,
+    CryptoIdentity, EncryptedBuilder, Id, Identity, ImmutableBuilder as ValueBuilder, PeerInfo,
+    SignedBuilder, Value, random_bytes, signature::KeyPair,
 };
 
 fn open_storage(path: &str) -> SqliteStorage {
@@ -131,9 +131,10 @@ mod tests {
 
         let mut s = SqliteStorage::new();
         assert!(s.open(&path).is_ok());
-        assert!(s
-            .initialize(Duration::from_secs(3600), Duration::from_secs(7200))
-            .is_ok());
+        assert!(
+            s.initialize(Duration::from_secs(3600), Duration::from_secs(7200))
+                .is_ok()
+        );
 
         s.close();
         remove_db(&path);
@@ -349,9 +350,10 @@ mod tests {
         let peers = rc.unwrap();
         assert!(peers.is_empty());
 
-        assert!(s
-            .update_peer_announced_time(peer.id(), peer.fingerprint())
-            .is_ok());
+        assert!(
+            s.update_peer_announced_time(peer.id(), peer.fingerprint())
+                .is_ok()
+        );
         assert!(s.remove_peer(peer.id(), peer.fingerprint()).unwrap());
         assert!(!s.remove_peer(peer.id(), peer.fingerprint()).unwrap());
         let rc = s.get_peer(peer.id(), peer.fingerprint());

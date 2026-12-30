@@ -20,15 +20,8 @@
 
 use std::sync::Arc;
 
-use clap::{
-    Arg,
-    ArgMatches,
-    Command,
-};
-use boson::messaging::{
-    Client,
-    ContactType,
-};
+use boson::messaging::{Client, ContactType};
+use clap::{Arg, ArgMatches, Command};
 
 use super::parse_id;
 
@@ -130,7 +123,8 @@ async fn friend_request(client: &Arc<Client>, user_idstr: &str, greeting: Option
     }
     if let Err(e) = client
         .friend_request(userid, greeting.map(ToString::to_string))
-        .await {
+        .await
+    {
         println!("Sending friend request failed: {e}");
         return;
     }
@@ -163,8 +157,7 @@ async fn list_friends(client: &Arc<Client>) {
 
     let mut count = 0;
     for contact in contacts.iter().filter(|c| {
-        c.contact_type() == ContactType::Friend ||
-        c.contact_type() == ContactType::Auto
+        c.contact_type() == ContactType::Friend || c.contact_type() == ContactType::Auto
     }) {
         println!("{}", contact.id());
         count += 1;

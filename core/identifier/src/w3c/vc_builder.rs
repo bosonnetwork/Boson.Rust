@@ -26,10 +26,9 @@ use unicode_normalization::UnicodeNormalization;
 use boson_api::{CryptoIdentity, Id, Identity};
 
 use crate::{
-    constants,
+    BosonIdentityObjectBuilder, DIDUrl, Error, Proof, Result, VerificationMethod, constants,
     proof::{ProofPurpose, ProofType},
     w3c::VerifiableCredential,
-    BosonIdentityObjectBuilder, DIDUrl, Error, Proof, Result, VerificationMethod,
 };
 
 pub struct VerifiableCredentialBuilder {
@@ -53,9 +52,11 @@ impl VerifiableCredentialBuilder {
             .map(|s| s.nfc().collect::<String>())
             .collect();
 
-        let contexts: Vec<String> = [constants::W3C_VC_CONTEXT,
+        let contexts: Vec<String> = [
+            constants::W3C_VC_CONTEXT,
             constants::BOSON_VC_CONTEXT,
-            constants::W3C_ED25519_CONTEXT]
+            constants::W3C_ED25519_CONTEXT,
+        ]
         .iter()
         .map(|s| s.nfc().collect::<String>())
         .collect();

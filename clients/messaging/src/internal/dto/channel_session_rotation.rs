@@ -18,9 +18,9 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
-use serde::{Serialize, Deserialize};
+use serde::{Deserialize, Serialize};
 
-use boson_api::{utils, Id};
+use boson_api::{Id, utils};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) struct SessionKeyRotation {

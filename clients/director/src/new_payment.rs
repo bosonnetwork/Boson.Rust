@@ -158,10 +158,7 @@ impl NewPayment {
             ("token", self.token.as_deref()),
             ("walletTo", self.wallet_to.as_deref()),
             ("walletFrom", self.wallet_from.as_deref()),
-            (
-                "transactionId",
-                self.transaction_id.as_deref(),
-            ),
+            ("transactionId", self.transaction_id.as_deref()),
         ] {
             if let Some(value) = value {
                 body.insert(key.into(), Value::String(value.to_owned()));

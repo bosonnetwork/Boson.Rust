@@ -21,12 +21,17 @@
 // Ported from the Java SDK's SecretStreamTests, plus tampering, ordering and truncation.
 
 use crate::{
-    random::secure_bytes,
-    secret_stream::{decryption_stream, encryption_stream, ABYTES, HEADER_BYTES, KEY_BYTES},
     Error,
+    random::secure_bytes,
+    secret_stream::{ABYTES, HEADER_BYTES, KEY_BYTES, decryption_stream, encryption_stream},
 };
 
-fn encrypt(key: &[u8], data: &[u8], chunk: usize, additional: Option<&[u8]>) -> (Vec<u8>, Vec<Vec<u8>>) {
+fn encrypt(
+    key: &[u8],
+    data: &[u8],
+    chunk: usize,
+    additional: Option<&[u8]>,
+) -> (Vec<u8>, Vec<Vec<u8>>) {
     let mut stream = encryption_stream(key).unwrap();
     let header = stream.header().to_vec();
     assert_eq!(header.len(), HEADER_BYTES);
@@ -101,10 +106,7 @@ fn a_completed_stream_takes_no_more() {
     let mut enc = encryption_stream(&key).unwrap();
     let cipher = enc.push_last(b"Hello World", None).unwrap();
     assert!(enc.is_complete());
-    assert_eq!(
-        enc.push(b"Hello World", None),
-        Err(Error::StreamComplete)
-    );
+    assert_eq!(enc.push(b"Hello World", None), Err(Error::StreamComplete));
 
     let mut dec = decryption_stream(enc.header(), &key).unwrap();
     assert_eq!(dec.pull(&cipher, None).unwrap(), b"Hello World");
@@ -119,7 +121,9 @@ fn tampering_reordering_and_wrong_data_are_detected() {
     let (header, ciphers) = encrypt(&key, &data, 100, Some(b"ad"));
 
     let pull_first = |cipher: &[u8], additional: Option<&[u8]>, key: &[u8]| {
-        decryption_stream(&header, key).unwrap().pull(cipher, additional)
+        decryption_stream(&header, key)
+            .unwrap()
+            .pull(cipher, additional)
     };
     assert!(pull_first(&ciphers[0], Some(b"ad"), &key).is_ok());
     assert!(pull_first(&ciphers[0], Some(b"other"), &key).is_err());

@@ -18,27 +18,18 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
-use std::{
-    any::Any,
-    time::SystemTime
-};
-use serde::{Serialize, Deserialize};
+use serde::{Deserialize, Serialize};
+use std::{any::Any, time::SystemTime};
 
+use super::photon_content::PhotonContent;
+use crate::{
+    Error, Message, MessageContentHandler, MessageHandler, MessageOriginated, MessageType, Result,
+};
 use boson_api::{
+    Id,
     cbor::{self, Value},
     utils,
-    Id,
 };
-use crate::{
-    Error,
-    Message,
-    MessageHandler,
-    MessageContentHandler,
-    MessageOriginated,
-    MessageType,
-    Result,
-};
-use super::photon_content::PhotonContent;
 
 // ---------------------------------------------------------------------------
 // Message
@@ -57,18 +48,10 @@ pub(crate) struct PhotonMessage {
     #[serde(rename = "y")]
     message_type: i32,
 
-    #[serde(
-        rename = "f",
-        default,
-        with = "utils::id_opt",
-    )]
+    #[serde(rename = "f", default, with = "utils::id_opt")]
     from: Option<Id>,
 
-    #[serde(
-        rename = "c",
-        default,
-        skip_serializing_if = "utils::is_default"
-    )]
+    #[serde(rename = "c", default, skip_serializing_if = "utils::is_default")]
     created_at: i64,
 
     #[serde(rename = "p")]
@@ -113,12 +96,7 @@ impl PhotonMessage {
         }
     }
 
-    pub(crate) fn content(
-        id: Id,
-        recipient: Id,
-        created_at: i64,
-        content: PhotonContent,
-    ) -> Self {
+    pub(crate) fn content(id: Id, recipient: Id, created_at: i64, content: PhotonContent) -> Self {
         let encoded = content.serialize();
         let mut message = Self::bytes(
             id,
@@ -146,27 +124,29 @@ impl PhotonMessage {
         received_at: i64,
     ) -> Result<Self> {
         if version != Self::VERSION {
-            return Err(Error::encoding(
-                format!("Unsupported message version: {version}")
-            ));
+            return Err(Error::encoding(format!(
+                "Unsupported message version: {version}"
+            )));
         }
 
-        Ok(
-            Self {
-                rid,
-                version,
-                id,
-                recipient,
-                message_type: message_type as i32,
-                from,
-                created_at,
-                payload,
-                sent_at: if sent_at > 0 { Some(sent_at) } else { None },
-                received_at: if received_at > 0 { Some(received_at) } else { None },
-                content: None,
-                conversation_id,
-            }
-        )
+        Ok(Self {
+            rid,
+            version,
+            id,
+            recipient,
+            message_type: message_type as i32,
+            from,
+            created_at,
+            payload,
+            sent_at: if sent_at > 0 { Some(sent_at) } else { None },
+            received_at: if received_at > 0 {
+                Some(received_at)
+            } else {
+                None
+            },
+            content: None,
+            conversation_id,
+        })
     }
 
     pub(crate) fn set_payload(&mut self, payload: Vec<u8>) {
@@ -200,9 +180,9 @@ impl PhotonMessage {
 
     #[allow(clippy::wrong_self_convention)]
     pub(crate) fn from_or_throw(&self) -> Result<&Id> {
-        self.from.as_ref().ok_or_else(|| {
-            Error::invalid_state("Message sender is not set")
-        })
+        self.from
+            .as_ref()
+            .ok_or_else(|| Error::invalid_state("Message sender is not set"))
     }
 
     pub(crate) fn set_content(&mut self, content: PhotonContent) {
@@ -286,7 +266,9 @@ impl MessageHandler for PhotonMessage {
     }
 
     fn payload_as_content(&self) -> Option<Box<dyn MessageContentHandler>> {
-        self.content.clone().map(|content| Box::new(content) as Box<dyn MessageContentHandler>)
+        self.content
+            .clone()
+            .map(|content| Box::new(content) as Box<dyn MessageContentHandler>)
     }
 }
 

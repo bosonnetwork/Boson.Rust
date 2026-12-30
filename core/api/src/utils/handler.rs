@@ -37,8 +37,8 @@ impl<T: 'static> LocalHandler<T> {
     }
 }
 
-pub struct FactoryHandler<T,R> {
-    cb: Box<dyn Fn(&T) -> R>
+pub struct FactoryHandler<T, R> {
+    cb: Box<dyn Fn(&T) -> R>,
 }
 
 impl<T: 'static, R: 'static> FactoryHandler<T, R> {

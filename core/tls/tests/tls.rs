@@ -28,7 +28,10 @@ use std::sync::{
 use base64::{Engine as _, engine::general_purpose::URL_SAFE_NO_PAD};
 use boson_api::{Id, signature::KeyPair as IdentityKey};
 use boson_tls::{self as tls, HybridTrustManager, IdentityBinding};
-use rcgen::{CertificateParams, CustomExtension, DistinguishedName, DnType, KeyPair, PKCS_ECDSA_P256_SHA256, PublicKeyData};
+use rcgen::{
+    CertificateParams, CustomExtension, DistinguishedName, DnType, KeyPair, PKCS_ECDSA_P256_SHA256,
+    PublicKeyData,
+};
 use rustls::{
     CertificateError, DigitallySignedStruct, Error, SignatureScheme,
     client::danger::{HandshakeSignatureValid, ServerCertVerified, ServerCertVerifier},
@@ -41,14 +44,31 @@ use rustls::{
 struct Rejecting(AtomicBool);
 
 impl ServerCertVerifier for Rejecting {
-    fn verify_server_cert(&self, _: &CertificateDer<'_>, _: &[CertificateDer<'_>], _: &ServerName<'_>, _: &[u8], _: UnixTime) -> Result<ServerCertVerified, Error> {
+    fn verify_server_cert(
+        &self,
+        _: &CertificateDer<'_>,
+        _: &[CertificateDer<'_>],
+        _: &ServerName<'_>,
+        _: &[u8],
+        _: UnixTime,
+    ) -> Result<ServerCertVerified, Error> {
         self.0.store(true, Ordering::SeqCst);
         Err(Error::InvalidCertificate(CertificateError::UnknownIssuer))
     }
-    fn verify_tls12_signature(&self, _: &[u8], _: &CertificateDer<'_>, _: &DigitallySignedStruct) -> Result<HandshakeSignatureValid, Error> {
+    fn verify_tls12_signature(
+        &self,
+        _: &[u8],
+        _: &CertificateDer<'_>,
+        _: &DigitallySignedStruct,
+    ) -> Result<HandshakeSignatureValid, Error> {
         unreachable!()
     }
-    fn verify_tls13_signature(&self, _: &[u8], _: &CertificateDer<'_>, _: &DigitallySignedStruct) -> Result<HandshakeSignatureValid, Error> {
+    fn verify_tls13_signature(
+        &self,
+        _: &[u8],
+        _: &CertificateDer<'_>,
+        _: &DigitallySignedStruct,
+    ) -> Result<HandshakeSignatureValid, Error> {
         unreachable!()
     }
     fn supported_verify_schemes(&self) -> Vec<SignatureScheme> {
@@ -58,11 +78,18 @@ impl ServerCertVerifier for Rejecting {
 
 fn verifier(expected: &Id) -> (HybridTrustManager, Arc<Rejecting>) {
     let default = Arc::new(Rejecting::default());
-    let manager = HybridTrustManager::with_default_verifier(expected, default.clone(), Arc::new(aws_lc_rs::default_provider()));
+    let manager = HybridTrustManager::with_default_verifier(
+        expected,
+        default.clone(),
+        Arc::new(aws_lc_rs::default_provider()),
+    );
     (manager, default)
 }
 
-fn verify(manager: &HybridTrustManager, cert: &CertificateDer<'_>) -> Result<ServerCertVerified, Error> {
+fn verify(
+    manager: &HybridTrustManager,
+    cert: &CertificateDer<'_>,
+) -> Result<ServerCertVerified, Error> {
     let name = ServerName::try_from("node.example").unwrap();
     manager.verify_server_cert(cert, &[], &name, &[], UnixTime::now())
 }
@@ -86,18 +113,32 @@ fn issuer_alt_names(uris: &[String]) -> Vec<u8> {
         out.extend_from_slice(content);
         out
     }
-    let names: Vec<u8> = uris.iter().flat_map(|uri| tlv(0x86, uri.as_bytes())).collect();
+    let names: Vec<u8> = uris
+        .iter()
+        .flat_map(|uri| tlv(0x86, uri.as_bytes()))
+        .collect();
     tlv(0x30, &names)
 }
 
 fn current_binding(identity: &IdentityKey, spki: &[u8]) -> String {
-    let signature = identity.private_key().sign(&tls::cert_binding_message(spki)).unwrap();
-    format!("boson:certbind:1:{}:{}", identity.public_key().to_base58(), URL_SAFE_NO_PAD.encode(signature))
+    let signature = identity
+        .private_key()
+        .sign(&tls::cert_binding_message(spki))
+        .unwrap();
+    format!(
+        "boson:certbind:1:{}:{}",
+        identity.public_key().to_base58(),
+        URL_SAFE_NO_PAD.encode(signature)
+    )
 }
 
 fn legacy_binding(identity: &IdentityKey, spki: &[u8]) -> String {
     let signature = identity.private_key().sign(spki).unwrap();
-    format!("boson:ed25519:{}:{}", identity.public_key().to_base58(), URL_SAFE_NO_PAD.encode(signature))
+    format!(
+        "boson:ed25519:{}:{}",
+        identity.public_key().to_base58(),
+        URL_SAFE_NO_PAD.encode(signature)
+    )
 }
 
 // A self-signed ECDSA P-256 certificate carrying the bindings that make_uris returns for its SPKI.
@@ -108,7 +149,12 @@ fn ecdsa_cert(make_uris: impl FnOnce(&[u8]) -> Vec<String>) -> CertificateDer<'s
     params.not_before = rcgen::date_time_ymd(2020, 1, 1);
     params.not_after = rcgen::date_time_ymd(2100, 1, 1);
     if !uris.is_empty() {
-        params.custom_extensions.push(CustomExtension::from_oid_content(&[2, 5, 29, 18], issuer_alt_names(&uris)));
+        params
+            .custom_extensions
+            .push(CustomExtension::from_oid_content(
+                &[2, 5, 29, 18],
+                issuer_alt_names(&uris),
+            ));
     }
     params.self_signed(&key).unwrap().der().clone()
 }
@@ -126,7 +172,10 @@ fn ed25519_cert(identity: &IdentityKey, cn: &str) -> CertificateDer<'static> {
 }
 
 fn hex_literal(text: &str) -> Vec<u8> {
-    (0..text.len()).step_by(2).map(|i| u8::from_str_radix(&text[i..i + 2], 16).unwrap()).collect()
+    (0..text.len())
+        .step_by(2)
+        .map(|i| u8::from_str_radix(&text[i..i + 2], 16).unwrap())
+        .collect()
 }
 
 fn is_rejection(result: Result<ServerCertVerified, Error>) -> bool {
@@ -139,7 +188,10 @@ fn current_binding_by_the_expected_identity_is_trusted() {
     let cert = ecdsa_cert(|spki| vec![current_binding(&identity, spki)]);
     let (manager, default) = verifier(&id_of(&identity));
     assert!(verify(&manager, &cert).is_ok());
-    assert!(!default.0.load(Ordering::SeqCst), "a self-signed certificate is not delegated");
+    assert!(
+        !default.0.load(Ordering::SeqCst),
+        "a self-signed certificate is not delegated"
+    );
 }
 
 #[test]
@@ -154,10 +206,15 @@ fn binding_by_another_identity_is_rejected() {
 fn binding_over_another_key_is_rejected() {
     let identity = IdentityKey::random();
     // Signed for a different SubjectPublicKeyInfo: a binding copied onto another certificate.
-    let other = KeyPair::generate_for(&PKCS_ECDSA_P256_SHA256).unwrap().subject_public_key_info();
+    let other = KeyPair::generate_for(&PKCS_ECDSA_P256_SHA256)
+        .unwrap()
+        .subject_public_key_info();
     let cert = ecdsa_cert(|_| vec![current_binding(&identity, &other)]);
     let (manager, _) = verifier(&id_of(&identity));
-    assert!(matches!(verify(&manager, &cert), Err(Error::InvalidCertificate(CertificateError::BadSignature))));
+    assert!(matches!(
+        verify(&manager, &cert),
+        Err(Error::InvalidCertificate(CertificateError::BadSignature))
+    ));
 }
 
 #[test]
@@ -168,11 +225,23 @@ fn legacy_binding_is_ignored() {
     let legacy_only = ecdsa_cert(|spki| vec![legacy_binding(&identity, spki)]);
     assert!(is_rejection(verify(&manager, &legacy_only)));
 
-    let dual = ecdsa_cert(|spki| vec![legacy_binding(&identity, spki), current_binding(&identity, spki)]);
+    let dual = ecdsa_cert(|spki| {
+        vec![
+            legacy_binding(&identity, spki),
+            current_binding(&identity, spki),
+        ]
+    });
     assert!(verify(&manager, &dual).is_ok());
 
-    let other = KeyPair::generate_for(&PKCS_ECDSA_P256_SHA256).unwrap().subject_public_key_info();
-    let mixed = ecdsa_cert(|spki| vec![legacy_binding(&identity, spki), current_binding(&identity, &other)]);
+    let other = KeyPair::generate_for(&PKCS_ECDSA_P256_SHA256)
+        .unwrap()
+        .subject_public_key_info();
+    let mixed = ecdsa_cert(|spki| {
+        vec![
+            legacy_binding(&identity, spki),
+            current_binding(&identity, &other),
+        ]
+    });
     assert!(is_rejection(verify(&manager, &mixed)));
 }
 
@@ -189,7 +258,12 @@ fn malformed_binding_is_rejected() {
 #[test]
 fn other_uris_are_ignored() {
     let identity = IdentityKey::random();
-    let cert = ecdsa_cert(|spki| vec!["https://example.com/".to_string(), current_binding(&identity, spki)]);
+    let cert = ecdsa_cert(|spki| {
+        vec![
+            "https://example.com/".to_string(),
+            current_binding(&identity, spki),
+        ]
+    });
     let (manager, _) = verifier(&id_of(&identity));
     assert!(verify(&manager, &cert).is_ok());
 }
@@ -200,11 +274,17 @@ fn legacy_ed25519_certificate_is_pinned_by_cn_and_key() {
     let id = id_of(&identity);
     let (manager, _) = verifier(&id);
     assert!(verify(&manager, &ed25519_cert(&identity, &id.to_base58())).is_ok());
-    assert!(is_rejection(verify(&manager, &ed25519_cert(&identity, "someone-else"))));
+    assert!(is_rejection(verify(
+        &manager,
+        &ed25519_cert(&identity, "someone-else")
+    )));
 
     // The expected CN on a different key.
     let other = IdentityKey::random();
-    assert!(is_rejection(verify(&manager, &ed25519_cert(&other, &id.to_base58()))));
+    assert!(is_rejection(verify(
+        &manager,
+        &ed25519_cert(&other, &id.to_base58())
+    )));
 }
 
 #[test]
@@ -222,32 +302,54 @@ fn validity_is_checked() {
     let name = ServerName::try_from("node.example").unwrap();
     let far_future = UnixTime::since_unix_epoch(std::time::Duration::from_secs(32_503_680_000)); // year 3000, past 2100
     let long_ago = UnixTime::since_unix_epoch(std::time::Duration::from_secs(0)); // 1970, before 2020
-    assert!(matches!(manager.verify_server_cert(&cert, &[], &name, &[], far_future), Err(Error::InvalidCertificate(CertificateError::Expired))));
-    assert!(matches!(manager.verify_server_cert(&cert, &[], &name, &[], long_ago), Err(Error::InvalidCertificate(CertificateError::NotValidYet))));
+    assert!(matches!(
+        manager.verify_server_cert(&cert, &[], &name, &[], far_future),
+        Err(Error::InvalidCertificate(CertificateError::Expired))
+    ));
+    assert!(matches!(
+        manager.verify_server_cert(&cert, &[], &name, &[], long_ago),
+        Err(Error::InvalidCertificate(CertificateError::NotValidYet))
+    ));
 }
 
 #[test]
 fn ca_issued_chains_go_to_the_default_verifier() {
     let ca_key = KeyPair::generate_for(&PKCS_ECDSA_P256_SHA256).unwrap();
     let mut ca_params = CertificateParams::new(Vec::<String>::new()).unwrap();
-    ca_params.distinguished_name.push(DnType::CommonName, "Test CA");
+    ca_params
+        .distinguished_name
+        .push(DnType::CommonName, "Test CA");
     ca_params.is_ca = rcgen::IsCa::Ca(rcgen::BasicConstraints::Unconstrained);
     let ca = ca_params.self_signed(&ca_key).unwrap();
     let issuer = rcgen::Issuer::new(ca_params, ca_key);
 
     let leaf_key = KeyPair::generate_for(&PKCS_ECDSA_P256_SHA256).unwrap();
-    let leaf = CertificateParams::new(vec!["node.example".to_string()]).unwrap().signed_by(&leaf_key, &issuer).unwrap();
+    let leaf = CertificateParams::new(vec!["node.example".to_string()])
+        .unwrap()
+        .signed_by(&leaf_key, &issuer)
+        .unwrap();
     let _ = ca;
 
     let (manager, default) = verifier(&id_of(&IdentityKey::random()));
-    assert!(matches!(verify(&manager, leaf.der()), Err(Error::InvalidCertificate(CertificateError::UnknownIssuer))));
-    assert!(default.0.load(Ordering::SeqCst), "a CA-issued chain is the default verifier's to judge");
+    assert!(matches!(
+        verify(&manager, leaf.der()),
+        Err(Error::InvalidCertificate(CertificateError::UnknownIssuer))
+    ));
+    assert!(
+        default.0.load(Ordering::SeqCst),
+        "a CA-issued chain is the default verifier's to judge"
+    );
 }
 
 #[test]
 fn binding_uris_parse_as_in_the_java_sdk() {
-    assert_eq!(tls::parse_identity_binding("https://example.com/").unwrap(), None);
-    let parsed = tls::parse_identity_binding("boson:certbind:1:2g:AQID").unwrap().unwrap();
+    assert_eq!(
+        tls::parse_identity_binding("https://example.com/").unwrap(),
+        None
+    );
+    let parsed = tls::parse_identity_binding("boson:certbind:1:2g:AQID")
+        .unwrap()
+        .unwrap();
     assert_eq!(
         parsed,
         IdentityBinding {
@@ -256,19 +358,32 @@ fn binding_uris_parse_as_in_the_java_sdk() {
         }
     );
     assert_eq!(parsed.signed_message(b"spki"), b"boson:certbind:1spki");
-    assert_eq!(tls::parse_identity_binding("boson:ed25519:2g:AQID").unwrap(), None);
+    assert_eq!(
+        tls::parse_identity_binding("boson:ed25519:2g:AQID").unwrap(),
+        None
+    );
     assert!(tls::parse_identity_binding("boson:certbind:1:2g").is_err());
     assert!(tls::parse_identity_binding("boson:certbind:1:2g?:AQID").is_err());
     assert!(tls::parse_identity_binding("boson:certbind:01:2g:AQID").is_err());
 }
 
-fn self_signed_ecdsa_pair(identity: &IdentityKey) -> (CertificateDer<'static>, rustls::pki_types::PrivateKeyDer<'static>) {
+fn self_signed_ecdsa_pair(
+    identity: &IdentityKey,
+) -> (
+    CertificateDer<'static>,
+    rustls::pki_types::PrivateKeyDer<'static>,
+) {
     let key = KeyPair::generate_for(&PKCS_ECDSA_P256_SHA256).unwrap();
     let uris = vec![current_binding(identity, &key.subject_public_key_info())];
     let mut params = CertificateParams::new(vec!["node.example".to_string()]).unwrap();
     params.not_before = rcgen::date_time_ymd(2020, 1, 1);
     params.not_after = rcgen::date_time_ymd(2100, 1, 1);
-    params.custom_extensions.push(CustomExtension::from_oid_content(&[2, 5, 29, 18], issuer_alt_names(&uris)));
+    params
+        .custom_extensions
+        .push(CustomExtension::from_oid_content(
+            &[2, 5, 29, 18],
+            issuer_alt_names(&uris),
+        ));
     let cert = params.self_signed(&key).unwrap().der().clone();
     let key_der = rustls::pki_types::PrivateKeyDer::Pkcs8(key.serialize_der().into());
     (cert, key_der)
@@ -287,7 +402,10 @@ fn handshake_in_memory(
             .with_single_cert(vec![server_cert], server_key)?,
     );
 
-    let mut client = rustls::ClientConnection::new(client_config, ServerName::try_from("node.example").unwrap())?;
+    let mut client = rustls::ClientConnection::new(
+        client_config,
+        ServerName::try_from("node.example").unwrap(),
+    )?;
     let mut server = rustls::ServerConnection::new(server_config)?;
     let mut buf = Vec::new();
 
@@ -317,7 +435,10 @@ fn client_config_has_no_alpn_and_http_client_config_sets_http_alpn() {
     assert!(generic.alpn_protocols.is_empty());
 
     let http = tls::http_client_config(&id).unwrap();
-    assert_eq!(http.alpn_protocols, vec![b"h2".to_vec(), b"http/1.1".to_vec()]);
+    assert_eq!(
+        http.alpn_protocols,
+        vec![b"h2".to_vec(), b"http/1.1".to_vec()]
+    );
 }
 
 #[test]
@@ -331,5 +452,8 @@ fn client_config_handshakes_with_bound_self_signed_cert_and_rejects_wrong_peer()
 
     let wrong_cfg = Arc::new(tls::client_config(&Id::random()).unwrap());
     let err = handshake_in_memory(wrong_cfg, cert, key).unwrap_err();
-    assert!(matches!(err, Error::InvalidCertificate(_)), "unexpected error: {err:?}");
+    assert!(
+        matches!(err, Error::InvalidCertificate(_)),
+        "unexpected error: {err:?}"
+    );
 }

@@ -18,27 +18,18 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
+use base64::{Engine, engine::general_purpose::STANDARD};
+use serde::{Deserialize, Serialize, Serializer, ser::SerializeMap};
+use sha2::{Digest, Sha256};
 use std::{
     fmt,
-    str::FromStr,
-    time::{SystemTime, Duration},
     result::Result as StdResult,
+    str::FromStr,
+    time::{Duration, SystemTime},
 };
-use serde::{
-    Serialize,
-    Serializer,
-    Deserialize,
-    ser::SerializeMap
-};
-use base64::{engine::general_purpose::STANDARD, Engine};
-use sha2::{Digest,Sha256};
 
-use boson_api::{
-    utils,
-    Id,
-    Identity,
-};
 use crate::{Error, Result};
+use boson_api::{Id, Identity, utils};
 
 /// Default ticket lifetime: seven days in milliseconds.
 pub const DEFAULT_EXPIRATION_MS: u64 = 7 * 24 * 60 * 60 * 1000;
@@ -108,8 +99,7 @@ impl InviteTicket {
         session_key: Vec<u8>,
     ) -> Result<Self> {
         let expiration = boson_api::as_ms!(
-            SystemTime::now() +
-            Duration::from_millis(InviteTicket::DEFAULT_EXPIRATION_MS)
+            SystemTime::now() + Duration::from_millis(InviteTicket::DEFAULT_EXPIRATION_MS)
         ) as i64;
         let digest = Self::generate_digest(
             &channel_id,
@@ -195,7 +185,9 @@ impl InviteTicket {
         sha.update(channel_id);
         sha.update(session_id);
         sha.update(inviter);
-        if let Some(v) = invitee { sha.update(v) }
+        if let Some(v) = invitee {
+            sha.update(v)
+        }
         sha.update(expiration.to_be_bytes());
         sha.finalize().to_vec()
     }
@@ -205,9 +197,8 @@ impl TryFrom<&[u8]> for InviteTicket {
     type Error = Error;
 
     fn try_from(value: &[u8]) -> Result<Self> {
-        serde_json::from_slice(value).map_err(|e| {
-            Error::encoding(format!("Decoding invite ticket error: {e}"))
-        })
+        serde_json::from_slice(value)
+            .map_err(|e| Error::encoding(format!("Decoding invite ticket error: {e}")))
     }
 }
 
@@ -216,9 +207,7 @@ impl FromStr for InviteTicket {
 
     fn from_str(value: &str) -> Result<Self> {
         serde_json::from_str(value)
-            .map_err(|e| {
-                Error::encoding(format!("Decoding invite ticket error: {e}"))
-            })
+            .map_err(|e| Error::encoding(format!("Decoding invite ticket error: {e}")))
     }
 }
 
@@ -230,9 +219,9 @@ impl fmt::Display for InviteTicket {
 }
 
 mod bytes_in_bas64 {
-    use std::result::Result as StdResult;
-    use base64::{engine::general_purpose::STANDARD, Engine};
+    use base64::{Engine, engine::general_purpose::STANDARD};
     use serde::{Deserialize, Deserializer, Serializer};
+    use std::result::Result as StdResult;
 
     pub(super) fn _serialize<S>(bytes: &[u8], se: S) -> StdResult<S::Ok, S::Error>
     where

@@ -20,7 +20,6 @@
 
 use serde_json::{Map, Value};
 
-
 #[derive(Clone, Debug)]
 pub struct NewPlan {
     name: String,

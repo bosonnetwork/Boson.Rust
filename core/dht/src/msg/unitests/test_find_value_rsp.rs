@@ -18,16 +18,8 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
-use boson_api::{
-    ImmutableBuilder as ValueBuilder,
-    Id,
-    Network,
-    NodeInfo,
-    Value,
-};
-use crate::{
-    msg::{find_value_rsp::FindValueResponse, lookup_rsp::LookupResponse},
-};
+use crate::msg::{find_value_rsp::FindValueResponse, lookup_rsp::LookupResponse};
+use boson_api::{Id, ImmutableBuilder as ValueBuilder, Network, NodeInfo, Value};
 use std::net::SocketAddr;
 
 fn make_node_info4() -> NodeInfo {

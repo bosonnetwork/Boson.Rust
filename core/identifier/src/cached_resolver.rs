@@ -61,16 +61,16 @@ impl<R: Resolver> Resolver for CachedResolver<R> {
             }
             if let Some(p) = &self.persistent
                 && let Some(v) = p.get(id)?
-                    && (opts.valid_ttl == 0
-                        || v.metadata
-                            .as_ref()
-                            .and_then(|m| m.resolved.elapsed().ok())
-                            .map(|d| d.as_secs() < opts.valid_ttl)
-                            .unwrap_or(false))
-                    {
-                        self.cache.lock().unwrap().insert(*id, v.clone());
-                        return Ok(v);
-                    }
+                && (opts.valid_ttl == 0
+                    || v.metadata
+                        .as_ref()
+                        .and_then(|m| m.resolved.elapsed().ok())
+                        .map(|d| d.as_secs() < opts.valid_ttl)
+                        .unwrap_or(false))
+            {
+                self.cache.lock().unwrap().insert(*id, v.clone());
+                return Ok(v);
+            }
         }
         let result = self.inner.resolve(id, Some(opts)).await?;
         if result.succeeded() {

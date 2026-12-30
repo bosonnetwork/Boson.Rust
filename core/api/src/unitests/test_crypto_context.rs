@@ -18,12 +18,7 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
-use crate::{
-    cryptobox,
-    signature,
-    CryptoContext,
-    Id,
-};
+use crate::{CryptoContext, Id, cryptobox, signature};
 /*
 Testcases for critical methods:
 - new(..)
@@ -54,14 +49,10 @@ fn create_contexts_from_cryptobox() -> (CryptoContext, CryptoContext) {
     let id1 = Id::from(sig_key1.public_key());
     let id2 = Id::from(sig_key2.public_key());
 
-    let box1 = cryptobox::CryptoBox::try_from((
-        box_kp2.public_key(),
-        box_kp1.private_key()
-    )).unwrap();
-    let box2 = cryptobox::CryptoBox::try_from((
-        box_kp1.public_key(),
-        box_kp2.private_key()
-    )).unwrap();
+    let box1 =
+        cryptobox::CryptoBox::try_from((box_kp2.public_key(), box_kp1.private_key())).unwrap();
+    let box2 =
+        cryptobox::CryptoBox::try_from((box_kp1.public_key(), box_kp2.private_key())).unwrap();
 
     let ctx1 = CryptoContext::new(id2, box1);
     let ctx2 = CryptoContext::new(id1, box2);
@@ -158,7 +149,9 @@ fn test_decrypt_tampered_ciphertext() {
     let result = ctx1.decrypt(&cipher);
     assert!(matches!(
         result,
-        Err(crate::ApiError::Crypto(boson_crypto::Error::DecryptionFailed))
+        Err(crate::ApiError::Crypto(
+            boson_crypto::Error::DecryptionFailed
+        ))
     ));
 }
 
@@ -169,20 +162,27 @@ fn test_decrypt_short_ciphertext() {
     for short in [&[][..], &[0u8; 10], &[0u8; 39]] {
         assert!(matches!(
             ctx1.decrypt(short),
-            Err(crate::ApiError::Crypto(boson_crypto::Error::DecryptionFailed))
+            Err(crate::ApiError::Crypto(
+                boson_crypto::Error::DecryptionFailed
+            ))
         ));
     }
 
     let mut out = [0u8; 10];
     assert!(matches!(
         ctx1.decrypt_into(&[0u8; 20], &mut out),
-        Err(crate::ApiError::Crypto(boson_crypto::Error::DecryptionFailed))
+        Err(crate::ApiError::Crypto(
+            boson_crypto::Error::DecryptionFailed
+        ))
     ));
 
     let cipher = ctx2.encrypt(b"Hello, World!").unwrap();
     assert!(matches!(
         ctx1.decrypt_into(&cipher, &mut [0u8; 4]),
-        Err(crate::ApiError::BufferTooSmall { required: 13, actual: 4 })
+        Err(crate::ApiError::BufferTooSmall {
+            required: 13,
+            actual: 4
+        })
     ));
     assert_eq!(ctx1.decrypt(&cipher).unwrap(), b"Hello, World!");
     assert!(matches!(

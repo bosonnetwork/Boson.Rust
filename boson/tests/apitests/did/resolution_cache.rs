@@ -24,8 +24,8 @@ use std::{
 };
 
 use boson::{
-    did::{Card, ResolutionResult},
     CryptoIdentity, Id,
+    did::{Card, ResolutionResult},
 };
 
 fn temporary_directory() -> std::path::PathBuf {

@@ -25,11 +25,11 @@ use serde::{Deserialize, Serialize};
 use boson_api::Id;
 
 use crate::{
-    date::{date, date_opt},
     Error, Result,
+    date::{date, date_opt},
 };
 
-use super::{w3c::DIDDocument, Card};
+use super::{Card, w3c::DIDDocument};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[repr(i32)]

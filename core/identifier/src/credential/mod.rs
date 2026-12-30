@@ -20,9 +20,9 @@
 
 //! Boson compact credentials and their builder.
 
+pub(crate) mod builder;
 #[allow(clippy::module_inception)]
 mod credential;
-pub(crate) mod builder;
 
-pub use credential::{Credential, Subject};
 pub use builder::CredentialBuilder;
+pub use credential::{Credential, Subject};

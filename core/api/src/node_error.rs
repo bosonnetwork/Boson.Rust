@@ -231,7 +231,10 @@ mod tests {
         assert_eq!(wrapped.message(), None);
         assert_eq!(wrapped.to_string(), "timed out");
         assert!(wrapped.is::<SampleError>());
-        assert_eq!(wrapped.downcast_ref::<SampleError>().unwrap().0, "timed out");
+        assert_eq!(
+            wrapped.downcast_ref::<SampleError>().unwrap().0,
+            "timed out"
+        );
         assert!(wrapped.source().is_some());
 
         let with_ctx =

@@ -19,13 +19,11 @@
 // SOFTWARE.
 
 use crate::{
-    msg::lookup_rsp::{Data, LookupResponse},
     Error, Result,
+    msg::lookup_rsp::{Data, LookupResponse},
 };
-use boson_api::{utils, NodeInfo, PeerInfo};
-use serde::{
-    Deserialize, Serialize,
-};
+use boson_api::{NodeInfo, PeerInfo, utils};
+use serde::{Deserialize, Serialize};
 use std::fmt;
 
 #[derive(Clone, Serialize, Deserialize)]
@@ -64,24 +62,13 @@ impl LookupResponse for FindPeerResponse {
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct FindPeerResponseRaw {
-    #[serde(
-        rename = "n4",
-        skip_serializing_if = "utils::is_default"
-    )]
+    #[serde(rename = "n4", skip_serializing_if = "utils::is_default")]
     nodes4: Option<Vec<NodeInfo>>,
 
-    #[serde(
-        rename = "n6",
-        default,
-        skip_serializing_if = "utils::is_default"
-    )]
+    #[serde(rename = "n6", default, skip_serializing_if = "utils::is_default")]
     nodes6: Option<Vec<NodeInfo>>,
 
-    #[serde(
-        rename = "tok",
-        default,
-        skip_serializing_if = "utils::is_default"
-    )]
+    #[serde(rename = "tok", default, skip_serializing_if = "utils::is_default")]
     token: i32,
 
     #[serde(

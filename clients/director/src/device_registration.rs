@@ -21,11 +21,7 @@
 use std::fmt;
 
 use crate::*;
-use boson_api::{
-    cryptobox,
-    signature::KeyPair as SignKeyPair,
-    Id,
-};
+use boson_api::{Id, cryptobox, signature::KeyPair as SignKeyPair};
 
 /// Stateful result of `request_device_registration`.
 ///

@@ -18,63 +18,41 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
+use futures::{FutureExt, stream::FuturesUnordered};
+use log::{debug, error, info, trace, warn};
+use rumqttc::Publish;
+use serde::Deserialize;
 use std::{
     collections::{HashMap, HashSet},
     future::Future,
     pin::Pin,
     rc::Rc,
-    time::{SystemTime},
     slice,
+    time::SystemTime,
 };
-use futures::{
-    stream::FuturesUnordered,
-    FutureExt,
-};
-use serde::Deserialize;
-use log::{debug, error, info, warn, trace};
-use rumqttc::Publish;
 
 use boson_api::{
+    CryptoIdentity, Id, Identity,
     cbor::{self, Value},
     signature,
-    CryptoIdentity,
-    Id,
-    Identity,
 };
 
-use crate::{
-    ChannelHandler,
-    ChannelMember,
-    ChannelMemberHandler,
-    Error,
-    FriendRequestHandler,
-    MessageHandler,
-    MessageOriginated,
-    Result,
-    channel::{Permission, Role},
-    contact::{ContactHandler, ContactType},
-    MessageType,
-};
+use super::ClientEngine;
+use super::mqtt::MAX_INCOMING_PACKET_SIZE;
 use crate::internal::{
-    ContactMutation,
-    ContactSync,
-    PhotonFriendRequest,
-    PhotonContent,
-    MutationData,
-    OpaqueContact,
-    PhotonChannel,
-    PhotonChannelMember,
-    PhotonContact,
-    PhotonMessage,
-    SyncType,
-    Topic,
+    ContactMutation, ContactSync, MutationData, OpaqueContact, PhotonChannel, PhotonChannelMember,
+    PhotonContact, PhotonContent, PhotonFriendRequest, PhotonMessage, SyncType, Topic,
     handshake::{self, Handshake},
     notification::{self, Notification},
     rpc::request::RPCRequest,
     rpc::response,
 };
-use super::ClientEngine;
-use super::mqtt::MAX_INCOMING_PACKET_SIZE;
+use crate::{
+    ChannelHandler, ChannelMember, ChannelMemberHandler, Error, FriendRequestHandler,
+    MessageHandler, MessageOriginated, MessageType, Result,
+    channel::{Permission, Role},
+    contact::{ContactHandler, ContactType},
+};
 
 const MESSAGE_VERSION: u8 = 2;
 
@@ -130,9 +108,9 @@ impl ClientEngine {
         // cannot clear `pending_calls` before the already-received reply runs.
         if topic == Topic::DeviceInbox
             && message.message_type() == MessageType::Control
-            && message.from().is_some_and(|from| {
-                from == self.peer_id() || message.recipient() == self.user_id()
-            })
+            && message
+                .from()
+                .is_some_and(|from| from == self.peer_id() || message.recipient() == self.user_id())
         {
             self.dispatch_device_inbox_sync(message);
             return;
@@ -142,7 +120,8 @@ impl ClientEngine {
         pending.push(
             async move {
                 cloned_server.dispatch(topic, message).await;
-            }.boxed_local()
+            }
+            .boxed_local(),
         );
     }
 
@@ -178,28 +157,27 @@ impl ClientEngine {
         self.on_device_inbox_message(message, &from);
     }
 
-    fn try_on_publish(
-        self: &Rc<Self>,
-        publish: Publish,
-    ) -> Result<(Topic, PhotonMessage)> {
+    fn try_on_publish(self: &Rc<Self>, publish: Publish) -> Result<(Topic, PhotonMessage)> {
         let topic_name = std::str::from_utf8(&publish.topic)
             .map_err(|_| Error::encoding("MQTT topic is not UTF-8"))?;
         if publish.payload.len() > MAX_INCOMING_PACKET_SIZE {
-            error!("Ignored MQTT message on '{}': payload {} exceeds incoming packet size limit {}",
-                 topic_name, publish.payload.len(), MAX_INCOMING_PACKET_SIZE);
+            error!(
+                "Ignored MQTT message on '{}': payload {} exceeds incoming packet size limit {}",
+                topic_name,
+                publish.payload.len(),
+                MAX_INCOMING_PACKET_SIZE
+            );
             return Err(Error::encoding(format!(
                 "Ignored MQTT message on '{}': payload exceeds incoming packet size limit",
                 topic_name
             )));
         }
-        let topic = topic_name
-            .parse::<Topic>()
-            .map_err(|_| {
-                Error::encoding(format!(
-                    "Ignored MQTT message on '{}': unexpected topic",
-                    topic_name
-                ))
-            })?;
+        let topic = topic_name.parse::<Topic>().map_err(|_| {
+            Error::encoding(format!(
+                "Ignored MQTT message on '{}': unexpected topic",
+                topic_name
+            ))
+        })?;
 
         let payload = self
             .service_context
@@ -212,11 +190,12 @@ impl ClientEngine {
                 ))
             })?;
 
-        let message: PhotonMessage = cbor::from_slice(&payload)
-            .map_err(|_| Error::encoding(format!(
+        let message: PhotonMessage = cbor::from_slice(&payload).map_err(|_| {
+            Error::encoding(format!(
                 "Ignored MQTT message on '{}': deserialization of Photon message failed",
                 topic_name
-            )))?;
+            ))
+        })?;
 
         if message.version() != MESSAGE_VERSION as i32 {
             return Err(Error::encoding(format!(
@@ -228,11 +207,7 @@ impl ClientEngine {
         Ok((topic, message))
     }
 
-    pub(super) async fn dispatch(
-        &self,
-        topic: Topic,
-        mut message: PhotonMessage
-    ) {
+    pub(super) async fn dispatch(&self, topic: Topic, mut message: PhotonMessage) {
         message.set_received();
 
         let Some(from) = message.from().copied() else {
@@ -240,7 +215,7 @@ impl ClientEngine {
             return;
         };
         let recipient = message.recipient();
-        let msg_type  = message.message_type();
+        let msg_type = message.message_type();
 
         match topic {
             Topic::UserInbox => {
@@ -282,13 +257,17 @@ impl ClientEngine {
 
         let _ = match topic {
             Topic::UserInbox => self.process_inbox_message(message, &from).await,
-            Topic::DeviceInbox => { self.on_device_inbox_message(message, &from); Ok(()) },
+            Topic::DeviceInbox => {
+                self.on_device_inbox_message(message, &from);
+                Ok(())
+            }
             Topic::UserOutbox => self.process_outbox_message(message, &from).await,
             Topic::DeviceOutbox => {
                 warn!("Ignoring message from device outbox");
                 return;
             }
-        }.map_err(|error| warn!("{error}"));
+        }
+        .map_err(|error| warn!("{error}"));
     }
 
     async fn check_and_decrypt_message(&self, message: &mut PhotonMessage) -> Result<()> {
@@ -328,11 +307,10 @@ impl ClientEngine {
                 }
 
                 // A blocked user's messages in a channel are still delivered: the channel is a shared
-				// conversation, and dropping one member's messages would leave holes (replies without
-				// what they answer) and a view that differs from the other members'. The channel's own
-				// crypto context (looked up below via `conversation_id`, the channel id) already handles
-				// per-sender decryption through `rx_crypto_context_for`.
-
+                // conversation, and dropping one member's messages would leave holes (replies without
+                // what they answer) and a view that differs from the other members'. The channel's own
+                // crypto context (looked up below via `conversation_id`, the channel id) already handles
+                // per-sender decryption through `rx_crypto_context_for`.
 
                 let conversation = self.conversation_or_create(conversation_id).await?;
                 let mut conversation = conversation.borrow_mut();
@@ -347,15 +325,23 @@ impl ClientEngine {
                 if from == *self.peer_id() {
                     payload
                 } else if recipient == *self.user_id() {
-                    self.user_identity.decrypt(&from, &payload).map_err(|error| {
-                        Error::authentication(format!("Decrypting {message_type:?} failed: {error}"))
-                    })?
+                    self.user_identity
+                        .decrypt(&from, &payload)
+                        .map_err(|error| {
+                            Error::authentication(format!(
+                                "Decrypting {message_type:?} failed: {error}"
+                            ))
+                        })?
                 } else {
                     let channel = self.get_channel(&recipient).ok_or_else(|| {
-                        Error::invalid_state(format!("Received a {message_type:?} from unknown channel {recipient}"))
+                        Error::invalid_state(format!(
+                            "Received a {message_type:?} from unknown channel {recipient}"
+                        ))
                     })?;
                     if channel.is_blocked() {
-                        return Err(Error::invalid_state("Received a message from a blocked channel"));
+                        return Err(Error::invalid_state(
+                            "Received a message from a blocked channel",
+                        ));
                     }
                     let conversation = self.conversation_or_create(&recipient).await?;
                     let mut conversation = conversation.borrow_mut();
@@ -364,10 +350,16 @@ impl ClientEngine {
                 }
             }
             MessageType::Handshake => {
-                let friend_id = if from == *self.user_id() { &recipient } else { &from };
-                self.user_identity.decrypt(friend_id, &payload).map_err(|error| {
-                    Error::authentication(format!("Decrypting handshake failed: {error}"))
-                })?
+                let friend_id = if from == *self.user_id() {
+                    &recipient
+                } else {
+                    &from
+                };
+                self.user_identity
+                    .decrypt(friend_id, &payload)
+                    .map_err(|error| {
+                        Error::authentication(format!("Decrypting handshake failed: {error}"))
+                    })?
             }
         };
 
@@ -383,17 +375,13 @@ impl ClientEngine {
 
     async fn process_inbox_message(&self, message: PhotonMessage, from: &Id) -> Result<()> {
         match message.message_type() {
-            MessageType::Content  => {
-                self.process_incoming_content_message(message, from).await
-            }
-            MessageType::State  => {
-                self.process_state_message(message, from).await
-            }
-            MessageType::Handshake  => {
+            MessageType::Content => self.process_incoming_content_message(message, from).await,
+            MessageType::State => self.process_state_message(message, from).await,
+            MessageType::Handshake => {
                 self.process_incoming_handshake(&message, from).await;
                 Ok(())
             }
-            MessageType::Control  => {
+            MessageType::Control => {
                 warn!("Ignoring control message from user inbox");
                 Ok(())
             }
@@ -428,19 +416,17 @@ impl ClientEngine {
     fn try_on_device_inbox_message(&self, message: PhotonMessage, from: &Id) -> Result<()> {
         if message.message_type() != MessageType::Control {
             return Err(Error::encoding(
-                "Ignoring non-control message from device inbox"
+                "Ignoring non-control message from device inbox",
             ));
         }
-        if message.recipient() != self.user_id()
-            && message.recipient() != self.device_id()
-        {
+        if message.recipient() != self.user_id() && message.recipient() != self.device_id() {
             return Err(Error::encoding(
-                "Ignoring device RPC response for another device"
+                "Ignoring device RPC response for another device",
             ));
         }
         let Value::Bytes(payload) = message.payload else {
             return Err(Error::encoding(
-                "Rpc response payload is not binary, ignoring message"
+                "Rpc response payload is not binary, ignoring message",
             ));
         };
 
@@ -468,9 +454,7 @@ impl ClientEngine {
         };
 
         // Step 2: Suppress notifications echoed by this device.
-        if notification.source() == self.user_id()
-            && notification.is_originated(self.device_id())
-        {
+        if notification.source() == self.user_id() && notification.is_originated(self.device_id()) {
             trace!("The notification originated by this device, ignored");
             return Ok(());
         }
@@ -492,7 +476,9 @@ impl ClientEngine {
                     return Ok(());
                 };
                 if info.session_key().is_none() {
-                    warn!("Received a channel join notification without a session key from {from}, ignored");
+                    warn!(
+                        "Received a channel join notification without a session key from {from}, ignored"
+                    );
                     return Ok(());
                 }
                 let channel = PhotonChannel::from(info);
@@ -512,7 +498,10 @@ impl ClientEngine {
         };
 
         // Step 5: Apply the channel notification.
-        if let Err(error) = self.process_channel_notification(notification, channel).await {
+        if let Err(error) = self
+            .process_channel_notification(notification, channel)
+            .await
+        {
             warn!("Failed to process channel notification from {from}: {error}");
         }
         Ok(())
@@ -547,7 +536,8 @@ impl ClientEngine {
                     Some(existing) => existing,
                     None => {
                         self.self_context.borrow_mut().reset_nonce();
-                        let session_sk = match self.self_context
+                        let session_sk = match self
+                            .self_context
                             .borrow_mut()
                             .decrypt(new_channel.session_key())
                         {
@@ -557,7 +547,8 @@ impl ClientEngine {
                                 return Ok(());
                             }
                         };
-                        let session_identity = match CryptoIdentity::try_from(session_sk.as_slice()) {
+                        let session_identity = match CryptoIdentity::try_from(session_sk.as_slice())
+                        {
                             Ok(identity) => identity,
                             Err(error) => {
                                 warn!("Invalid created channel session key: {error}");
@@ -566,7 +557,9 @@ impl ClientEngine {
                             }
                         };
                         if info.session_id() != session_identity.id() {
-                            warn!("Created channel session ID does not match its session key, ignored");
+                            warn!(
+                                "Created channel session ID does not match its session key, ignored"
+                            );
                             self.contact_sync_needed.set(true);
                             return Ok(());
                         }
@@ -592,7 +585,7 @@ impl ClientEngine {
     async fn process_channel_notification(
         &self,
         notification: Notification,
-        mut channel: PhotonChannel
+        mut channel: PhotonChannel,
     ) -> Result<()> {
         // Step 1: Classify the channel event.
         let channel_id = *channel.id();
@@ -601,7 +594,8 @@ impl ClientEngine {
                 trace!("Channel {} deleted", channel_id);
 
                 // Step 2: Apply local cleanup; failures are recoverable by resync.
-                if let Err(error) = self.repository
+                if let Err(error) = self
+                    .repository
                     .borrow_mut()
                     .remove_contact_locally(&channel_id)
                 {
@@ -621,21 +615,20 @@ impl ClientEngine {
 
                 // Step 2: Save the joined channel and its members.
                 if self.get_channel(&channel_id).is_none()
-                    && let Err(error) = self.repository
-                        .borrow_mut()
-                        .put_channel_locally(&channel)
-                    {
-                        warn!("Failed to cache joined channel {channel_id}: {error}");
-                        self.contact_sync_needed.set(true);
-                    }
+                    && let Err(error) = self.repository.borrow_mut().put_channel_locally(&channel)
+                {
+                    warn!("Failed to cache joined channel {channel_id}: {error}");
+                    self.contact_sync_needed.set(true);
+                }
                 if !info.members().is_empty()
-                    && let Err(error) = self.repository
+                    && let Err(error) = self
+                        .repository
                         .borrow_mut()
                         .put_channel_members(&channel_id, info.members())
-                    {
-                        warn!("Failed to cache members for joined channel {channel_id}: {error}");
-                        self.contact_sync_needed.set(true);
-                    }
+                {
+                    warn!("Failed to cache members for joined channel {channel_id}: {error}");
+                    self.contact_sync_needed.set(true);
+                }
 
                 // Step 3: Notify listeners.
                 self.listeners.on_joined_channel(channel);
@@ -644,7 +637,8 @@ impl ClientEngine {
                 trace!("Channel {} left", channel_id);
 
                 // Step 2: Remove the local channel.
-                if let Err(error) = self.repository
+                if let Err(error) = self
+                    .repository
                     .borrow_mut()
                     .remove_channel_locally(&channel_id)
                 {
@@ -656,7 +650,10 @@ impl ClientEngine {
                 self.listeners.on_left_channel(channel);
             }
             notification::Body::ChannelOwnershipTransfer(new_owner_id) => {
-                trace!("Channel {} ownership transfer to {}", channel_id, new_owner_id);
+                trace!(
+                    "Channel {} ownership transfer to {}",
+                    channel_id, new_owner_id
+                );
 
                 // Step 2: Refresh the channel if its member snapshot is stale.
                 if let Err(error) = channel.try_load_members() {
@@ -678,9 +675,11 @@ impl ClientEngine {
                         }
                     }
                 } else {
-                    let result = self.repository
-                        .borrow_mut()
-                        .update_channel_ownership(&channel_id, &old_owner_id, new_owner_id);
+                    let result = self.repository.borrow_mut().update_channel_ownership(
+                        &channel_id,
+                        &old_owner_id,
+                        new_owner_id,
+                    );
                     if let Err(error) = result {
                         warn!("Failed to update ownership for channel {channel_id}: {error}");
                         match self.refresh_channel(&channel).await {
@@ -692,13 +691,9 @@ impl ClientEngine {
                             }
                         }
                     } else {
-                        let mut updated = channel
-                            .edit_channel()
-                            .set_owner(*new_owner_id)
-                            .build();
-                        if let Err(error) = self.repository
-                            .borrow_mut()
-                            .put_channel_locally(&updated)
+                        let mut updated = channel.edit_channel().set_owner(*new_owner_id).build();
+                        if let Err(error) =
+                            self.repository.borrow_mut().put_channel_locally(&updated)
                         {
                             warn!("Failed to cache ownership for channel {channel_id}: {error}");
                             self.contact_sync_needed.set(true);
@@ -736,21 +731,14 @@ impl ClientEngine {
                     warn!("Invalid rotated session key for {channel_id}: {error}");
                     return Ok(());
                 }
-                let updated = channel
-                    .edit_channel()
-                    .set_session_key(Some(key))
-                    .build();
-                if let Err(error) = self.repository
-                    .borrow_mut()
-                    .put_channel_locally(&updated)
-                {
+                let updated = channel.edit_channel().set_session_key(Some(key)).build();
+                if let Err(error) = self.repository.borrow_mut().put_channel_locally(&updated) {
                     warn!("Failed to cache rotated session for {channel_id}: {error}");
                     self.contact_sync_needed.set(true);
                 }
 
                 // Step 3: Notify listeners.
-                self.listeners
-                    .on_channel_session_key_rotated(updated);
+                self.listeners.on_channel_session_key_rotated(updated);
             }
             notification::Body::ChannelInfoUpdate(changes) => {
                 trace!("Channel {} info updated: {}", channel_id, changes);
@@ -760,14 +748,8 @@ impl ClientEngine {
                 }
 
                 // Step 2: Patch and commit the channel metadata.
-                let updated = channel
-                    .edit_channel()
-                    .patch(changes)
-                    .build();
-                if let Err(error) = self.repository
-                    .borrow_mut()
-                    .put_channel_locally(&updated)
-                {
+                let updated = channel.edit_channel().patch(changes).build();
+                if let Err(error) = self.repository.borrow_mut().put_channel_locally(&updated) {
                     warn!("Failed to cache updated channel {channel_id}: {error}");
                     self.contact_sync_needed.set(true);
                     return Ok(());
@@ -777,8 +759,12 @@ impl ClientEngine {
                 self.listeners.on_channel_updated(updated);
             }
             notification::Body::ChannelMembersRoleUpdate(update) => {
-                trace!("Channel {} members role updated: {} - {:?}",
-                    channel_id, update.role(), update.member_ids());
+                trace!(
+                    "Channel {} members role updated: {} - {:?}",
+                    channel_id,
+                    update.role(),
+                    update.member_ids()
+                );
 
                 // Step 2: Apply and reload the affected members.
                 let members = match self.apply_channel_member_role(
@@ -813,8 +799,7 @@ impl ClientEngine {
                         return Ok(());
                     }
                 };
-                self.listeners
-                    .on_channel_members_banned(channel, members);
+                self.listeners.on_channel_members_banned(channel, members);
             }
             notification::Body::ChannelMembersUnban(ids) => {
                 trace!("Channel {} members unbanned: {:?}", channel_id, ids);
@@ -831,8 +816,7 @@ impl ClientEngine {
                         return Ok(());
                     }
                 };
-                self.listeners
-                    .on_channel_members_unbanned(channel, members);
+                self.listeners.on_channel_members_unbanned(channel, members);
             }
             notification::Body::ChannelMembersRemove(ids) => {
                 trace!("Channel {} members removed: {:?}", channel_id, ids);
@@ -849,14 +833,14 @@ impl ClientEngine {
                 }
 
                 // Step 3: Notify listeners.
-                self.listeners
-                    .on_channel_members_removed(channel, removed);
+                self.listeners.on_channel_members_removed(channel, removed);
             }
             notification::Body::ChannelMemberJoin(member) => {
                 trace!("Channel {} member joined: {:?}", channel_id, member);
 
                 // Step 2: Cache the new member.
-                if let Err(error) = self.repository
+                if let Err(error) = self
+                    .repository
                     .borrow_mut()
                     .put_channel_members(channel.id(), slice::from_ref(member))
                 {
@@ -867,21 +851,21 @@ impl ClientEngine {
                 channel.invalidate_members();
 
                 // Step 3: Notify listeners.
-                self.listeners.on_channel_member_joined(
-                    channel,
-                    Box::new(member.clone()),
-                );
+                self.listeners
+                    .on_channel_member_joined(channel, Box::new(member.clone()));
             }
             notification::Body::ChannelMemberLeave(id) => {
                 trace!("Channel {} member left: {:?}", channel_id, id);
 
                 // Step 2: Look up and remove the member locally.
-                let lookup = self.repository
+                let lookup = self
+                    .repository
                     .borrow_mut()
                     .load_channel_member(&channel_id, id);
                 let member = match lookup {
                     Ok(Some(member)) => {
-                        if let Err(error) = self.repository
+                        if let Err(error) = self
+                            .repository
                             .borrow_mut()
                             .remove_channel_members(&channel_id, &[*member.id()])
                         {
@@ -902,10 +886,8 @@ impl ClientEngine {
                 channel.invalidate_members();
 
                 // Step 3: Notify listeners.
-                self.listeners.on_channel_member_left(
-                    channel,
-                    Box::new(member),
-                );
+                self.listeners
+                    .on_channel_member_left(channel, Box::new(member));
             }
             body => warn!("Unsupported channel notification: {body:?}"),
         }
@@ -923,37 +905,34 @@ impl ClientEngine {
         self.repository
             .borrow_mut()
             .update_channel_members_role(channel_id, ids, role as i32)
-            .map_err(|error| Error::database(
-                format!("Persist channel member role error: {error}")))?;
+            .map_err(|error| {
+                Error::database(format!("Persist channel member role error: {error}"))
+            })?;
         channel.invalidate_members();
 
-        let members = self.repository
+        let members = self
+            .repository
             .borrow_mut()
             .load_channel_members(channel_id, ids)
-            .map_err(|error| Error::database(
-                format!("Load channel members error: {error}")))?
+            .map_err(|error| Error::database(format!("Load channel members error: {error}")))?
             .into_iter()
             .map(|member| Box::new(member) as ChannelMember)
             .collect();
         Ok(members)
     }
 
-    async fn remove_contacts_internal(&self, contact_ids: &[Id]) -> Result<()>{
-        let mutation = ContactMutation::remove(
-            self.contacts_revision.get(),
-            contact_ids.to_vec()
-        );
+    async fn remove_contacts_internal(&self, contact_ids: &[Id]) -> Result<()> {
+        let mutation = ContactMutation::remove(self.contacts_revision.get(), contact_ids.to_vec());
         let request = RPCRequest::contact_mutate(0, mutation);
         let result = self.send_rpccall(&Id::default(), request).await?;
         let response::Value::ContactMutate(revision) = result else {
             return Err(Error::encoding("RPC result is not contact mutate"));
         };
 
-        self.repository.borrow_mut()
+        self.repository
+            .borrow_mut()
             .remove_contacts(revision, contact_ids)
-            .map_err(|e| Error::database(
-                format!("Removing contacts error: {e}"))
-            )?;
+            .map_err(|e| Error::database(format!("Removing contacts error: {e}")))?;
 
         self.advance_contacts_revision(revision);
         Ok(())
@@ -991,7 +970,8 @@ impl ClientEngine {
         let (contact, plaintext) = opaque.decode(&self.user_identity)?;
         let channel = match contact.contact_type() {
             ContactType::Channel => {
-                let info: ChannelContactInfo = cbor::from_slice(&plaintext).map_err(|e| Error::encoding(format!("Malformed channel contact: {e}")))?;
+                let info: ChannelContactInfo = cbor::from_slice(&plaintext)
+                    .map_err(|e| Error::encoding(format!("Malformed channel contact: {e}")))?;
                 Some(PhotonChannel::new(
                     contact.clone(),
                     info.owner,
@@ -1002,10 +982,7 @@ impl ClientEngine {
             }
             _ => None,
         };
-        Ok(DecodedContact {
-            contact,
-            channel,
-        })
+        Ok(DecodedContact { contact, channel })
     }
 
     async fn apply_contact_sync(&self, sync: &ContactSync) -> Result<()> {
@@ -1050,7 +1027,11 @@ impl ClientEngine {
         self.commit_contact_state(previous, state)
     }
 
-    pub(super) fn apply_snapshot(&self, sync: &ContactSync, state: &mut ContactState) -> Result<()> {
+    pub(super) fn apply_snapshot(
+        &self,
+        sync: &ContactSync,
+        state: &mut ContactState,
+    ) -> Result<()> {
         if sync.revision() < state.revision {
             return Err(Error::invalid_state("Invalid or outdated contact snapshot"));
         }
@@ -1062,10 +1043,7 @@ impl ClientEngine {
                     "Contact revision exceeds snapshot revision",
                 ));
             }
-            let DecodedContact {
-                contact,
-                channel,
-            } = match self.decode_contact(opaque) {
+            let DecodedContact { contact, channel } = match self.decode_contact(opaque) {
                 Ok(contact) => contact,
                 Err(error) => {
                     warn!("Skipping invalid contact {}: {error}", opaque.id());
@@ -1123,18 +1101,13 @@ impl ClientEngine {
             match mutation.data() {
                 Some(MutationData::Add(opaque) | MutationData::Update(opaque)) => {
                     if opaque.revision() != next {
-                        return Err(Error::encoding(
-                            "Contact mutation revision is inconsistent",
-                        ));
+                        return Err(Error::encoding("Contact mutation revision is inconsistent"));
                     }
                     if superseded[index] {
                         state.revision = next;
                         continue;
                     }
-                    let DecodedContact {
-                        contact,
-                        channel,
-                    } = match self.decode_contact(opaque) {
+                    let DecodedContact { contact, channel } = match self.decode_contact(opaque) {
                         Ok(contact) => contact,
                         Err(error) => {
                             warn!("Skipping invalid contact {}: {error}", opaque.id());
@@ -1147,7 +1120,7 @@ impl ClientEngine {
                     if let Some(channel) = channel {
                         state.channels.insert(id, channel);
                     }
-                    state.contacts.insert(id,contact);
+                    state.contacts.insert(id, contact);
                 }
                 Some(MutationData::Remove(ids)) => {
                     for id in ids {
@@ -1189,12 +1162,14 @@ impl ClientEngine {
         let added: Vec<PhotonContact> = state
             .contacts
             .values()
-            .filter(|contact| !previous.contains_key(contact.id())).cloned()
+            .filter(|contact| !previous.contains_key(contact.id()))
+            .cloned()
             .collect();
         let updated: Vec<PhotonContact> = state
             .contacts
             .values()
-            .filter(|contact| Self::contact_changed(previous.get(contact.id()), contact)).cloned()
+            .filter(|contact| Self::contact_changed(previous.get(contact.id()), contact))
+            .cloned()
             .collect();
 
         for id in &removed {
@@ -1257,7 +1232,11 @@ impl ClientEngine {
         for id in &removed {
             self.repository.borrow_mut().remove_conversation_cache(id);
         }
-        for id in added.iter().chain(updated.iter()).map(|contact| contact.id()) {
+        for id in added
+            .iter()
+            .chain(updated.iter())
+            .map(|contact| contact.id())
+        {
             self.repository.borrow_mut().refresh_conversation(id);
         }
 
@@ -1335,19 +1314,14 @@ impl ClientEngine {
                 }
 
                 // Step 5: Notify listeners after the request was committed.
-                self.listeners.on_friend_request(
-                    *request.user_id(),
-                    hello.clone(),
-                );
+                self.listeners
+                    .on_friend_request(*request.user_id(), hello.clone());
             }
             handshake::Body::FriendRequestAccept(session_key) => {
                 trace!("Received friend request acceptance from {from}");
 
                 // Step 2: Load the matching pending request.
-                let mut request = match self.repository
-                    .borrow_mut()
-                    .load_friend_request(from)
-                {
+                let mut request = match self.repository.borrow_mut().load_friend_request(from) {
                     Ok(Some(request)) => request,
                     Ok(None) => {
                         warn!("No matched pending friend request found from {from}, ignored");
@@ -1361,19 +1335,27 @@ impl ClientEngine {
 
                 // Step 3: Validate the request, key and contact state.
                 if !request.is_outgoing() {
-                    warn!("Received friend request acceptance from {from} without a matched outgoing request, ignored");
+                    warn!(
+                        "Received friend request acceptance from {from} without a matched outgoing request, ignored"
+                    );
                     return;
                 }
                 if request.is_accepted() {
-                    warn!("Received friend request acceptance from {from} for an already accepted request, ignored");
+                    warn!(
+                        "Received friend request acceptance from {from} for an already accepted request, ignored"
+                    );
                     return;
                 }
                 if request.is_expired_on_accept(handshake.timestamp()) {
-                    warn!("Received friend request acceptance from {from} for an expired request, ignored");
+                    warn!(
+                        "Received friend request acceptance from {from} for an expired request, ignored"
+                    );
                     return;
                 }
                 if session_key.len() != signature::PrivateKey::BYTES {
-                    warn!("Received friend request acceptance from {from} with invalid key length, ignored");
+                    warn!(
+                        "Received friend request acceptance from {from} with invalid key length, ignored"
+                    );
                     return;
                 }
 
@@ -1383,7 +1365,9 @@ impl ClientEngine {
                         return;
                     }
                     if contact.is_blocked() {
-                        warn!("Received friend request acceptance from blocked user {from}, ignored");
+                        warn!(
+                            "Received friend request acceptance from blocked user {from}, ignored"
+                        );
                         return;
                     }
                     contact.contact_type() == ContactType::Friend
@@ -1404,17 +1388,17 @@ impl ClientEngine {
                 }
 
                 // Step 5: Prepare the encrypted session key before syncing the friend.
-                let encrypted_session_key = match self.self_context
-                    .borrow_mut()
-                    .encrypt(session_key)
-                {
-                    Ok(key) => key,
-                    Err(error) => {
-                        warn!("Failed to encrypt accepted friend session key for {from}: {error}");
-                        self.contact_sync_needed.set(true);
-                        return;
-                    }
-                };
+                let encrypted_session_key =
+                    match self.self_context.borrow_mut().encrypt(session_key) {
+                        Ok(key) => key,
+                        Err(error) => {
+                            warn!(
+                                "Failed to encrypt accepted friend session key for {from}: {error}"
+                            );
+                            self.contact_sync_needed.set(true);
+                            return;
+                        }
+                    };
 
                 if let Err(error) = self
                     .add_friend_internal(*from, encrypted_session_key, None)
@@ -1487,7 +1471,8 @@ impl ClientEngine {
                 );
 
                 // Step 3: Load the matching incoming request.
-                let mut request = match self.repository
+                let mut request = match self
+                    .repository
                     .borrow_mut()
                     .load_friend_request(message.recipient())
                 {
@@ -1512,7 +1497,9 @@ impl ClientEngine {
                     return;
                 }
                 if session_key.len() != signature::PrivateKey::BYTES {
-                    warn!("Outgoing friend request acceptance from {from} has invalid key length, ignored");
+                    warn!(
+                        "Outgoing friend request acceptance from {from} has invalid key length, ignored"
+                    );
                     return;
                 }
 
@@ -1572,7 +1559,10 @@ impl ClientEngine {
     }
 
     fn process_outgoing_content_message(&self, mut message: PhotonMessage, from: Id) {
-        let contact_id = message.conversation_id().copied().unwrap_or(*message.recipient());
+        let contact_id = message
+            .conversation_id()
+            .copied()
+            .unwrap_or(*message.recipient());
 
         let content = match PhotonContent::parse(message.payload_as_bytes()) {
             Ok(content) => content,

@@ -18,14 +18,8 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
-use boson_api::{
-    signature::KeyPair,
-    SignedBuilder,
-    Value,
-};
-use crate::msg::{
-    store_value_req::StoreValueRequest,
-};
+use crate::msg::store_value_req::StoreValueRequest;
+use boson_api::{SignedBuilder, Value, signature::KeyPair};
 
 fn make_value() -> Value {
     let data = [1, 2, 3, 4];
@@ -77,4 +71,3 @@ mod tests {
         assert_eq!(decoded.value(), &value);
     }
 }
-

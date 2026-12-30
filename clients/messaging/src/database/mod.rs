@@ -20,18 +20,14 @@
 
 use std::path::Path;
 
-mod sqlite;
 mod dialect;
+mod sqlite;
 
-use boson_api::Id;
 use crate::Result;
+use boson_api::Id;
 pub(crate) use sqlite::{
+    RecordChannelMember, RecordContact, RecordConversation, RecordFriendRequest, RecordMessage,
     SqliteStore,
-    RecordChannelMember,
-    RecordContact,
-    RecordConversation,
-    RecordFriendRequest,
-    RecordMessage,
 };
 
 #[allow(dead_code)]
@@ -67,11 +63,7 @@ pub(crate) trait MessagingStore {
         old_owner_id: &Id,
         new_owner_id: &Id,
     ) -> Result<()>;
-    fn put_channel_member(
-        &mut self,
-        channel_id: &Id,
-        member: RecordChannelMember
-    ) -> Result<()> {
+    fn put_channel_member(&mut self, channel_id: &Id, member: RecordChannelMember) -> Result<()> {
         self.put_channel_members(channel_id, vec![member])
     }
     fn put_channel_members(
@@ -94,50 +86,26 @@ pub(crate) trait MessagingStore {
         channel_id: &Id,
         member_ids: &[Id],
     ) -> Result<Vec<RecordChannelMember>>;
-    fn get_all_channel_members(
-        &mut self,
-        channel_id: &Id
-    ) -> Result<Vec<RecordChannelMember>>;
+    fn get_all_channel_members(&mut self, channel_id: &Id) -> Result<Vec<RecordChannelMember>>;
     fn update_channel_members_role(
         &mut self,
         channel_id: &Id,
         member_ids: &[Id],
         role: i32,
     ) -> Result<bool>;
-    fn remove_channel_member(
-        &mut self,
-        channel_id: &Id,
-        member_id: &Id
-    ) -> Result<bool> {
+    fn remove_channel_member(&mut self, channel_id: &Id, member_id: &Id) -> Result<bool> {
         self.remove_channel_members(channel_id, &[*member_id])
     }
-    fn remove_channel_members(
-        &mut self,
-        channel_id: &Id,
-        member_ids: &[Id]
-    ) -> Result<bool>;
-    fn get_conversation(
-        &mut self,
-        conversation_id: &Id
-    ) -> Result<Option<RecordConversation>>;
+    fn remove_channel_members(&mut self, channel_id: &Id, member_ids: &[Id]) -> Result<bool>;
+    fn get_conversation(&mut self, conversation_id: &Id) -> Result<Option<RecordConversation>>;
     fn get_all_conversations(&mut self) -> Result<Vec<RecordConversation>>;
-    fn remove_conversation(
-        &mut self,
-        conversation_id: &Id
-    ) -> Result<bool> {
+    fn remove_conversation(&mut self, conversation_id: &Id) -> Result<bool> {
         self.remove_messages_by_conversation(conversation_id)
     }
-    fn remove_conversations(
-        &mut self,
-        conversation_ids: &[Id]
-    ) -> Result<bool>;
+    fn remove_conversations(&mut self, conversation_ids: &[Id]) -> Result<bool>;
 
     fn put_message(&mut self, message: RecordMessage) -> Result<i64>;
-    fn update_message_sent_time(
-        &mut self,
-        message_id: &Id,
-        sent_at: i64
-    ) -> Result<()>;
+    fn update_message_sent_time(&mut self, message_id: &Id, sent_at: i64) -> Result<()>;
     fn get_messages_in_range(
         &mut self,
         conversation_id: &Id,

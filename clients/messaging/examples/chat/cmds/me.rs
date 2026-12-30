@@ -20,11 +20,8 @@
 
 use std::sync::Arc;
 
-use clap::{
-    ArgMatches,
-    Command,
-};
 use boson::messaging::Client;
+use clap::{ArgMatches, Command};
 
 pub(crate) fn cli() -> Command {
     Command::new("me")
@@ -48,9 +45,6 @@ pub(crate) async fn execute(_: &ArgMatches, client: &Arc<Client>) {
     println!("User Id:            {}", client.user_id());
     println!("Device Id:          {}", client.device_id());
     println!("Messaging Peer Id:  {}", client.peer_id());
-    println!(
-        "Messaging endpoint: {}",
-        client.peer_endpoint().as_str()
-    );
+    println!("Messaging endpoint: {}", client.peer_endpoint().as_str());
     println!("Connection Status:  {}", connection_status(client));
 }

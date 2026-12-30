@@ -21,14 +21,10 @@
 use std::{fs, net::SocketAddr, path::PathBuf, rc::Rc, time::SystemTime};
 
 use crate::{
-    {
-        routing::{kbucket::KBucket, kbucket_entry::KBucketEntry, routing_table::RoutingTable},
-        rpc::TargetInfo,
-    },
+    routing::{kbucket::KBucket, kbucket_entry::KBucketEntry, routing_table::RoutingTable},
+    rpc::TargetInfo,
 };
-use boson_api::{
-    Id,
-};
+use boson_api::Id;
 
 fn make_id(first_byte: u8, last_byte: u8) -> Id {
     let mut bytes = [0u8; Id::BYTES];
@@ -124,12 +120,8 @@ mod tests {
 
         assert_eq!(low_idx, 0);
         assert_eq!(high_idx, 1);
-        assert!(
-            buckets[low_idx].borrow().prefix().is_prefix_of(&low_id)
-        );
-        assert!(
-            buckets[high_idx].borrow().prefix().is_prefix_of(&high_id)
-        );
+        assert!(buckets[low_idx].borrow().prefix().is_prefix_of(&low_id));
+        assert!(buckets[high_idx].borrow().prefix().is_prefix_of(&high_id));
     }
 
     #[test]

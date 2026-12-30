@@ -21,7 +21,6 @@
 use serde_json::{Map, Value};
 use std::collections::HashMap;
 
-
 #[derive(Clone, Debug, Default)]
 pub struct FeatureUpdate {
     fields: Map<String, Value>,

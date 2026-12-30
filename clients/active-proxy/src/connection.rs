@@ -26,16 +26,16 @@ use std::{
     rc::Rc,
     time::{Duration, SystemTime},
 };
-use tokio::io::{split, AsyncReadExt, AsyncWriteExt, ReadHalf, WriteHalf};
+use tokio::io::{AsyncReadExt, AsyncWriteExt, ReadHalf, WriteHalf, split};
 use tokio::net::TcpStream;
 use tokio::sync::Notify;
 use tokio::time::{self, Instant};
 
-use boson_api::{cryptobox, elapsed_ms, CryptoContext, Id};
+use boson_api::{CryptoContext, Id, cryptobox, elapsed_ms};
 
 use super::{
-    connection_handler::ConnectionHandler, packet, packet_type::PacketType, random_timeshift,
-    state::State, Error, Result,
+    Error, Result, connection_handler::ConnectionHandler, packet, packet_type::PacketType,
+    random_timeshift, state::State,
 };
 
 // packet size (2 bytes) + packet type (1 byte)
@@ -43,8 +43,8 @@ const PACKET_HEADER_BYTES: usize = mem::size_of::<u16>() + mem::size_of::<u8>();
 const KEEPALIVE_INTERVAL: u128 = 60000; // 60 seconds
 const MAX_KEEP_ALIVE_RETRY: u128 = 3;
 const HEALTH_CHECK_INTERVAL: u64 = 10 * 1000; // 10 seconds, drives the run() loop's keepalive ticks
-                                              // A relayed connection is fully torn down only after three disconnect confirmations:
-                                              // the local upstream end, the server DISCONNECT, and the matching DISCONNECT_ACK.
+// A relayed connection is fully torn down only after three disconnect confirmations:
+// the local upstream end, the server DISCONNECT, and the matching DISCONNECT_ACK.
 const DISCONNECT_CONFIRMS: i32 = 3;
 
 fn get_packet_type(packet: &[u8]) -> Result<PacketType> {
@@ -317,7 +317,10 @@ impl ProxyConnection {
                 u16::from_be_bytes([stickybuf[0], stickybuf[1]]) as usize
             };
             if packet_size < PACKET_HEADER_BYTES {
-                error!("Connection {} got malformed packet (declared size {packet_size}) from proxy socket", self.cid());
+                error!(
+                    "Connection {} got malformed packet (declared size {packet_size}) from proxy socket",
+                    self.cid()
+                );
                 return self.close().await;
             }
 
@@ -353,7 +356,10 @@ impl ProxyConnection {
 
             let packet_size = u16::from_be_bytes([input[pos], input[pos + 1]]) as usize;
             if packet_size < PACKET_HEADER_BYTES {
-                error!("Connection {} got malformed packet (declared size {packet_size}) from proxy socket", self.cid());
+                error!(
+                    "Connection {} got malformed packet (declared size {packet_size}) from proxy socket",
+                    self.cid()
+                );
                 return self.close().await;
             }
 
@@ -594,8 +600,10 @@ impl ProxyConnection {
 
     async fn handle_data(self: &Rc<Self>, data: packet::Data) -> Result<()> {
         if *self.state.borrow() != State::Relaying {
-            trace!("Connection {} dropping DATA packet because the connection is not in the relaying state",
-                self.cid());
+            trace!(
+                "Connection {} dropping DATA packet because the connection is not in the relaying state",
+                self.cid()
+            );
             return Ok(());
         }
 
@@ -684,7 +692,10 @@ impl ProxyConnection {
 
     pub(crate) async fn on_upstream_data(self: &Rc<Self>, data: &[u8]) -> Result<()> {
         if *self.state.borrow() != State::Relaying {
-            trace!("Connection {} dropping data from upstream because the connection is not in the relaying state", self.cid());
+            trace!(
+                "Connection {} dropping data from upstream because the connection is not in the relaying state",
+                self.cid()
+            );
             return Ok(());
         }
         self.send_data(data.to_vec()).await
@@ -915,11 +926,8 @@ mod tests {
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let addr = listener.local_addr().unwrap();
 
-        let (client_stream, (mut peer_stream, _)) = tokio::try_join!(
-            TcpStream::connect(addr),
-            listener.accept(),
-        )
-        .unwrap();
+        let (client_stream, (mut peer_stream, _)) =
+            tokio::try_join!(TcpStream::connect(addr), listener.accept(),).unwrap();
 
         let local_id = CryptoIdentity::random();
         let remote_id = CryptoIdentity::random();

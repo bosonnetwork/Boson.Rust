@@ -20,7 +20,6 @@
 
 use serde::{Deserialize, Serialize};
 
-
 /// Registration policy returned by `get_registration_options`.
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]

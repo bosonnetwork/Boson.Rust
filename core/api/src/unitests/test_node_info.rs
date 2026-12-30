@@ -18,17 +18,9 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
-use std::net::{
-    IpAddr,
-    Ipv4Addr,
-    SocketAddr
-};
 use crate::cbor::{self, Value};
-use crate::{
-    Id,
-    NodeInfo,
-    Network
-};
+use crate::{Id, Network, NodeInfo};
+use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 
 #[test]
 fn test_serialize_node_info() {
@@ -36,10 +28,8 @@ fn test_serialize_node_info() {
     let addr = SocketAddr::new(IpAddr::V4(Ipv4Addr::new(127, 0, 0, 1)), 12345);
     let ni = NodeInfo::new(id, addr);
 
-    let encoded = cbor::to_vec(&ni)
-        .expect("Failed to serialize NodeInfo");
-    let decoded = cbor::from_slice::<NodeInfo>(&encoded)
-        .expect("Failed to deserialize NodeInfo");
+    let encoded = cbor::to_vec(&ni).expect("Failed to serialize NodeInfo");
+    let decoded = cbor::from_slice::<NodeInfo>(&encoded).expect("Failed to deserialize NodeInfo");
 
     assert_eq!(decoded, ni);
     assert_eq!(decoded.id(), &id);
@@ -52,8 +42,7 @@ fn test_serialize_invalid_length_address() {
         Value::Bytes(vec![127, 0, 0]),
         Value::Integer(12345.into()),
     ]);
-    let encoded = cbor::to_vec(&values)
-        .expect("Failed to serialize malformed node info");
+    let encoded = cbor::to_vec(&values).expect("Failed to serialize malformed node info");
     let decoded = cbor::from_slice::<NodeInfo>(&encoded);
     assert!(decoded.is_err());
 }
@@ -64,10 +53,9 @@ fn test_serialize_byte_string_address() {
     let values = &Value::Array(vec![
         Value::Bytes(id.as_bytes().to_vec()),
         Value::Bytes(vec![45, 32, 138, 246]),
-        Value::Integer(39001.into())
+        Value::Integer(39001.into()),
     ]);
-    let encoded = cbor::to_vec(values)
-        .expect("Failed to serialize byte string node info");
+    let encoded = cbor::to_vec(values).expect("Failed to serialize byte string node info");
     let decoded = cbor::from_slice::<NodeInfo>(&encoded)
         .expect("Failed to deserialize byte string node info");
 
@@ -88,10 +76,9 @@ fn test_serialize_sequence_address() {
         ]),
         Value::Integer(39001.into()),
     ]);
-    let encoded = cbor::to_vec(&values)
-        .expect("Failed to serialize sequence node info");
-    let decoded = cbor::from_slice::<NodeInfo>(&encoded)
-        .expect("Failed to deserialize sequence node info");
+    let encoded = cbor::to_vec(&values).expect("Failed to serialize sequence node info");
+    let decoded =
+        cbor::from_slice::<NodeInfo>(&encoded).expect("Failed to deserialize sequence node info");
 
     assert_eq!(decoded.id(), &id);
     assert_eq!(decoded.address().to_string(), "45.32.138.246:39001");
@@ -109,7 +96,7 @@ fn test_narrow_down() {
     let rc = NodeInfo::with_addresses(id, Some(v4), Some(v6));
     assert!(rc.is_ok());
 
-    let node  = rc.unwrap();
+    let node = rc.unwrap();
     let node4 = node.narrow_down(Network::IPv4).unwrap();
     let node6 = node.narrow_down(Network::IPv6).unwrap();
 

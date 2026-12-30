@@ -20,7 +20,7 @@
 
 use crate::create_random_bytes;
 use boson::{
-    cryptobox, signature, value, EncryptedBuilder, Id, ImmutableBuilder, SignedBuilder, Value,
+    EncryptedBuilder, Id, ImmutableBuilder, SignedBuilder, Value, cryptobox, signature, value,
 };
 
 /* Value methods:

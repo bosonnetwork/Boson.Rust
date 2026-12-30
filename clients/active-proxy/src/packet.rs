@@ -21,22 +21,10 @@
 use std::mem;
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 
-use boson_api::{
-    cryptobox,
-    signature, Signature,
-    CryptoContext,
-    Id, Identity,
-};
+use boson_api::{CryptoContext, Id, Identity, Signature, cryptobox, signature};
 
 use super::packet_type::{
-    AttachType,
-    AuthType,
-    ConnType,
-    DataType,
-    DisconnType,
-    ErrType,
-    PacketType,
-    PingType,
+    AttachType, AuthType, ConnType, DataType, DisconnType, ErrType, PacketType, PingType,
 };
 use crate::{Error as ProxyError, Result};
 
@@ -672,7 +660,7 @@ impl Connect {
             _ => {
                 return Err(ProxyError::malformed(format!(
                     "invalid address length: {addr_len}"
-                )))
+                )));
             }
         };
 

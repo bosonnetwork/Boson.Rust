@@ -19,13 +19,9 @@
 // SOFTWARE.
 
 use crate::msg::lookup_req::{
-    Data as LookupData,
-    LookupRequest,
-    WANT4_MASK,
-    WANT6_MASK,
-    WANT_TOKEN_MASK,
+    Data as LookupData, LookupRequest, WANT_TOKEN_MASK, WANT4_MASK, WANT6_MASK,
 };
-use boson_api::{utils, Id};
+use boson_api::{Id, utils};
 use serde::{Deserialize, Serialize};
 use std::fmt;
 

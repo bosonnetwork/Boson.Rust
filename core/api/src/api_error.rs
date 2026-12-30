@@ -122,7 +122,10 @@ mod tests {
             required: 64,
             actual: 12,
         };
-        assert_eq!(buf.to_string(), "output buffer too small: need 64 bytes, got 12");
+        assert_eq!(
+            buf.to_string(),
+            "output buffer too small: need 64 bytes, got 12"
+        );
 
         let crypto = ApiError::from(boson_crypto::Error::DecryptionFailed);
         assert!(matches!(

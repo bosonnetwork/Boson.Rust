@@ -19,8 +19,9 @@
 // SOFTWARE.
 
 use crate::{
+    CryptoIdentity, Id, Identity,
     cryptobox::{CryptoBox, Nonce},
-    signature, CryptoIdentity, Id, Identity,
+    signature,
 };
 /*
 Testcases for critical methods:
@@ -136,9 +137,7 @@ fn test_from_sk_bytes() {
     assert_eq!(identity.signature_key().public_key(), kp.public_key());
     assert_eq!(
         identity.encryption_key().public_key().as_bytes(),
-        crate::cryptobox::KeyPair::from(&kp)
-            .public_key()
-            .as_bytes()
+        crate::cryptobox::KeyPair::from(&kp).public_key().as_bytes()
     );
 }
 
@@ -188,12 +187,12 @@ fn test_verify_message_signed_from_other_identity() {
 
 #[test]
 fn test_decrypt_data_with_wrong_sender() {
-    let sender  = CryptoIdentity::new();
-    let recver  = CryptoIdentity::new();
-    let other   = CryptoIdentity::new();
+    let sender = CryptoIdentity::new();
+    let recver = CryptoIdentity::new();
+    let other = CryptoIdentity::new();
 
-    let plain   = b"Hello, World!";
-    let result  = sender.encrypt(recver.id(), plain);
+    let plain = b"Hello, World!";
+    let result = sender.encrypt(recver.id(), plain);
     assert!(result.is_ok());
 
     let cipher = result.unwrap();
@@ -224,7 +223,10 @@ fn test_encrypt_prepends_nonce() {
     let plain = b"Hello, explicit nonce!";
 
     let cipher = sender.encrypt(recver.id(), plain).unwrap();
-    assert_eq!(cipher.len(), plain.len() + CryptoBox::MAC_BYTES + Nonce::BYTES);
+    assert_eq!(
+        cipher.len(),
+        plain.len() + CryptoBox::MAC_BYTES + Nonce::BYTES
+    );
     assert_eq!(recver.decrypt(sender.id(), &cipher).unwrap(), plain);
 }
 
@@ -247,9 +249,11 @@ fn test_encrypt_with_nonce_is_raw_ciphertext() {
     );
 
     let wrong_nonce = Nonce::random();
-    assert!(recver
-        .decrypt_with_nonce(sender.id(), wrong_nonce.as_bytes(), &cipher)
-        .is_err());
+    assert!(
+        recver
+            .decrypt_with_nonce(sender.id(), wrong_nonce.as_bytes(), &cipher)
+            .is_err()
+    );
 }
 
 #[test]
@@ -262,5 +266,9 @@ fn test_decrypt_short_ciphertext() {
     assert!(recver.decrypt(sender.id(), &[0u8; 39]).is_err());
 
     let mut out = [0u8; 10];
-    assert!(recver.decrypt_into(sender.id(), &[0u8; 20], &mut out).is_err());
+    assert!(
+        recver
+            .decrypt_into(sender.id(), &[0u8; 20], &mut out)
+            .is_err()
+    );
 }

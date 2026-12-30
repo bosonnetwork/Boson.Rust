@@ -18,18 +18,15 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
-
+use boson_api::{
+    BoxHandler, BoxTimerClient as TimerClient, BoxTimerCmd as TimerCmd,
+    BoxTimerManager as TimerManager,
+};
 use std::{sync::Mutex, thread};
 use tokio::{
     runtime,
     sync::mpsc::{self, UnboundedSender},
     task,
-};
-use boson_api::{
-    BoxHandler,
-    BoxTimerClient as TimerClient,
-    BoxTimerCmd as TimerCmd,
-    BoxTimerManager as TimerManager,
 };
 
 use crate::Result;
@@ -42,10 +39,7 @@ pub(crate) struct VerticleClient {
 }
 
 impl VerticleClient {
-    pub(crate) fn new(
-        sender: UnboundedSender<TimerCmd>,
-        handle: thread::JoinHandle<()>
-    ) -> Self {
+    pub(crate) fn new(sender: UnboundedSender<TimerCmd>, handle: thread::JoinHandle<()>) -> Self {
         Self {
             timerc: TimerClient::new(sender),
             handle: Mutex::new(Some(handle)),
@@ -87,7 +81,12 @@ impl Verticle {
 
     fn handle_commands(&mut self, cmd: TimerCmd) -> bool {
         match cmd {
-            TimerCmd::Add {timer_id, delay, interval, cb }=> {
+            TimerCmd::Add {
+                timer_id,
+                delay,
+                interval,
+                cb,
+            } => {
                 self.timerman.add_timer(timer_id, delay, interval, cb);
             }
             TimerCmd::Cancel { timer_id } => {

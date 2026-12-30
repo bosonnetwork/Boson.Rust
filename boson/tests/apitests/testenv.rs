@@ -28,12 +28,12 @@ use std::{
 use tokio::sync::OnceCell;
 
 use boson::{
+    Id,
     director::{
         Client as DirectorClient, Error as DirectorError, Options as DirectorOptions,
         UserRegistration,
     },
     signature::KeyPair,
-    Id,
 };
 
 pub const DEFAULT_DIRECTOR_SCHEME: &str = "https";
@@ -142,8 +142,8 @@ pub fn var(name: &str) -> Option<String> {
 }
 
 pub fn director_url() -> String {
-    let host = var("BOSON_TEST_SUPER_NODE_HOST")
-        .unwrap_or_else(|| DEFAULT_DIRECTOR_HOST.to_string());
+    let host =
+        var("BOSON_TEST_SUPER_NODE_HOST").unwrap_or_else(|| DEFAULT_DIRECTOR_HOST.to_string());
     let port = var("BOSON_TEST_DIRECTOR_PORT")
         .and_then(|value| value.parse::<u16>().ok())
         .unwrap_or(DEFAULT_DIRECTOR_PORT);
@@ -313,7 +313,7 @@ mod tests {
     use std::time::Duration;
 
     use base64::Engine as _;
-    use serde_json::{json, Value};
+    use serde_json::{Value, json};
     use tokio::{
         io::{AsyncReadExt, AsyncWriteExt},
         net::{TcpListener, TcpStream},
@@ -444,7 +444,12 @@ mod tests {
 
             let (mut stream, req) = read_request(&listener).await;
             assert!(req.starts_with("POST /api/v1/client/auth HTTP/1.1"));
-            respond_json(&mut stream, "201 Created", &json!({ "token": "session-jwt" })).await;
+            respond_json(
+                &mut stream,
+                "201 Created",
+                &json!({ "token": "session-jwt" }),
+            )
+            .await;
 
             let (mut stream, req) = read_request(&listener).await;
             assert!(req.starts_with(&format!(
@@ -489,7 +494,12 @@ mod tests {
 
             let (mut stream, req) = read_request(&listener).await;
             assert!(req.starts_with("POST /api/v1/client/auth HTTP/1.1"));
-            respond_json(&mut stream, "201 Created", &json!({ "token": "session-jwt" })).await;
+            respond_json(
+                &mut stream,
+                "201 Created",
+                &json!({ "token": "session-jwt" }),
+            )
+            .await;
 
             let (mut stream, req) = read_request(&listener).await;
             assert!(req.starts_with(&format!(
@@ -504,7 +514,12 @@ mod tests {
             assert_eq!(body["deviceId"], device_id.to_base58());
             assert_eq!(body["deviceName"], TEST_DEVICE_NAME);
             assert_eq!(body["appName"], TEST_APP_NAME);
-            respond_json(&mut stream, "201 Created", &json!({ "token": "device-jwt" })).await;
+            respond_json(
+                &mut stream,
+                "201 Created",
+                &json!({ "token": "device-jwt" }),
+            )
+            .await;
         });
 
         ensure_user_and_device(&url, None, "Alice", &user_key, Some(&device_key))
@@ -590,7 +605,12 @@ mod tests {
 
             let (mut stream, req) = read_request(&listener).await;
             assert!(req.starts_with("POST /api/v1/client/auth HTTP/1.1"));
-            respond_json(&mut stream, "201 Created", &json!({ "token": "session-jwt" })).await;
+            respond_json(
+                &mut stream,
+                "201 Created",
+                &json!({ "token": "session-jwt" }),
+            )
+            .await;
 
             let (mut stream, req) = read_request(&listener).await;
             assert!(req.starts_with("GET /api/v1/client/profile HTTP/1.1"));

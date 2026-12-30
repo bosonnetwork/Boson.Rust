@@ -65,7 +65,10 @@ impl fmt::Display for Error {
             Self::Deserialize(err) => fmt::Display::fmt(err, f),
             Self::Value(err) => fmt::Display::fmt(err, f),
             Self::TrailingBytes(remaining) => {
-                write!(f, "trailing data ({remaining} unread byte(s)) after CBOR item")
+                write!(
+                    f,
+                    "trailing data ({remaining} unread byte(s)) after CBOR item"
+                )
             }
         }
     }

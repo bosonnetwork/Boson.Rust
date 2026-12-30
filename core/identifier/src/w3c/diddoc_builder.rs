@@ -24,13 +24,13 @@ use indexmap::IndexMap;
 use serde::Serialize;
 use unicode_normalization::UnicodeNormalization;
 
-use boson_api::{unwrap, CryptoIdentity, Identity};
+use boson_api::{CryptoIdentity, Identity, unwrap};
 
 use crate::{
+    BosonIdentityObjectBuilder, Card, Error, Result, VerificationMethod as VM,
     did_constants as constants,
     proof::{Proof, ProofPurpose, ProofType},
-    w3c::{diddoc::Service, DIDDocument, VerifiableCredential as VC},
-    BosonIdentityObjectBuilder, Card, Error, Result, VerificationMethod as VM,
+    w3c::{DIDDocument, VerifiableCredential as VC, diddoc::Service},
 };
 
 pub struct DIDDocumentBuilder {
@@ -47,9 +47,11 @@ pub struct DIDDocumentBuilder {
 
 impl DIDDocumentBuilder {
     pub(crate) fn new(identity: CryptoIdentity) -> Self {
-        let contexts: Vec<String> = [constants::W3C_DID_CONTEXT,
+        let contexts: Vec<String> = [
+            constants::W3C_DID_CONTEXT,
             constants::BOSON_DID_CONTEXT,
-            constants::W3C_ED25519_CONTEXT]
+            constants::W3C_ED25519_CONTEXT,
+        ]
         .iter()
         .map(|s| s.to_string())
         .collect();
@@ -118,7 +120,8 @@ impl DIDDocumentBuilder {
             self.authentications.insert(vm.id().to_string(), vm);
         } else {
             self.with_verification_method(vm.clone());
-            self.authentications.insert(vm.id().to_string(), vm.to_reference());
+            self.authentications
+                .insert(vm.id().to_string(), vm.to_reference());
         }
         self
     }
@@ -132,7 +135,8 @@ impl DIDDocumentBuilder {
             self.assertions.insert(vm.id().to_string(), vm);
         } else {
             self.with_verification_method(vm.clone());
-            self.assertions.insert(vm.id().to_string(), vm.to_reference());
+            self.assertions
+                .insert(vm.id().to_string(), vm.to_reference());
         }
         self
     }

@@ -19,8 +19,8 @@
 // SOFTWARE.
 
 use boson_api::{
-    signature::{KeyPair, PrivateKey},
     NodeInfo,
+    signature::{KeyPair, PrivateKey},
 };
 use log::LevelFilter;
 use serde::Deserialize;

@@ -18,14 +18,8 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
-use crate::{
-    msg::{FindNodeResponse, LookupResponse},
-};
-use boson_api::{
-    Id,
-    Network,
-    NodeInfo,
-};
+use crate::msg::{FindNodeResponse, LookupResponse};
+use boson_api::{Id, Network, NodeInfo};
 use std::net::SocketAddr;
 
 fn make_node_info4_with_port(port: u16) -> NodeInfo {
@@ -86,8 +80,8 @@ mod tests {
             FindNodeResponse::new(Some(vec![node4.clone()]), Some(vec![node6.clone()]), token);
 
         let necoded = boson_api::cbor::to_vec(&rsp).expect("Serialization failed");
-        let decoded =
-            boson_api::cbor::from_slice::<FindNodeResponse>(&necoded).expect("Deserialization failed");
+        let decoded = boson_api::cbor::from_slice::<FindNodeResponse>(&necoded)
+            .expect("Deserialization failed");
 
         assert_eq!(decoded.token(), token);
         assert!(decoded.nodes4().is_some());
@@ -110,8 +104,8 @@ mod tests {
         let rsp = FindNodeResponse::new(Some(vec![node1.clone(), node2.clone()]), None, token);
 
         let necoded = boson_api::cbor::to_vec(&rsp).expect("Serialization failed");
-        let decoded =
-            boson_api::cbor::from_slice::<FindNodeResponse>(&necoded).expect("Deserialization failed");
+        let decoded = boson_api::cbor::from_slice::<FindNodeResponse>(&necoded)
+            .expect("Deserialization failed");
 
         assert_eq!(decoded.token(), token);
         assert!(decoded.nodes4().is_some());

@@ -18,30 +18,26 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
-
 use std::{
     any::Any,
-    time::{Duration, SystemTime}
+    time::{Duration, SystemTime},
 };
 
+use crate::{FriendRequest, FriendRequestHandler};
 use boson_api::Id;
-use crate::{
-    FriendRequest,
-    FriendRequestHandler,
-};
 
 const EXPIRATION: i64 = Duration::from_secs(60 * 60 * 24 * 7).as_millis() as i64; // 1 week
 
 #[derive(Debug, Clone)]
 pub(crate) struct PhotonFriendRequest {
-    user_id     : Id,
+    user_id: Id,
     initiator_id: Id,
-    hello       : Option<String>,
-    accepted    : bool,
+    hello: Option<String>,
+    accepted: bool,
 
-    created_at  : i64,
-    accepted_at : Option<i64>,
-    updated_at  : i64,
+    created_at: i64,
+    accepted_at: Option<i64>,
+    updated_at: i64,
 }
 
 impl PhotonFriendRequest {
@@ -74,7 +70,11 @@ impl PhotonFriendRequest {
         accepted_at: Option<i64>,
         updated_at: i64,
     ) -> Self {
-        let updated_at = if updated_at != 0 { updated_at } else { created_at };
+        let updated_at = if updated_at != 0 {
+            updated_at
+        } else {
+            created_at
+        };
         let created_at = not_in_the_future(created_at, updated_at);
         Self {
             user_id,
@@ -100,10 +100,7 @@ impl PhotonFriendRequest {
 
     pub(crate) fn is_expired_on_accept(&self, timestamp: i64) -> bool {
         let now = boson_api::as_ms!(SystemTime::now()) as i64;
-        self.is_expired_ms(not_in_the_future(
-            timestamp,
-            now,
-        ))
+        self.is_expired_ms(not_in_the_future(timestamp, now))
     }
 
     pub(crate) fn is_expired_ms(&self, timestamp: i64) -> bool {
@@ -156,7 +153,8 @@ impl FriendRequestHandler for PhotonFriendRequest {
     }
 
     fn accepted(&self) -> Option<SystemTime> {
-        self.accepted_at.map(|value| boson_api::from_ms!(value as u64))
+        self.accepted_at
+            .map(|value| boson_api::from_ms!(value as u64))
     }
 
     fn updated(&self) -> SystemTime {

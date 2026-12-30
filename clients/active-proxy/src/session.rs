@@ -19,8 +19,8 @@
 // SOFTWARE.
 
 use futures::future::LocalBoxFuture;
-use log::{debug, error, info, warn};
 use futures::future::join_all;
+use log::{debug, error, info, warn};
 use std::{
     cell::{Cell, RefCell},
     collections::HashMap,
@@ -31,14 +31,14 @@ use std::{
 use tokio::{net::TcpStream, task, time};
 
 use super::{
+    Error, LocalBoxHandler, LocalBoxTimerClient as TimerClient, Result,
     connection::ProxyConnection, connection_handler::ConnectionHandler,
     connection_registry::ConnectionRegistry, options::AnnouncePeerHandler,
-    verticle::VerticleOptions, Error, LocalBoxHandler, LocalBoxTimerClient as TimerClient, Result,
+    verticle::VerticleOptions,
 };
 use boson_api::{
-    cryptobox, elapsed_ms,
-    crypto_identity::CryptoIdentity,
-    signature, CryptoContext, Id, Identity, PeerBuilder, PeerInfo,
+    CryptoContext, Id, Identity, PeerBuilder, PeerInfo, crypto_identity::CryptoIdentity, cryptobox,
+    elapsed_ms, signature,
 };
 
 const PERIODIC_CHECK_INTERVAL: u64 = 15 * 1000; // 15 seconds
@@ -195,11 +195,16 @@ impl ProxySession {
     }
 
     pub(crate) async fn start(self: &Rc<Self>) -> Result<()> {
-
-        info!("Proxy session {} is connecting to {}", self.peer_id(), self.service_addr);
+        info!(
+            "Proxy session {} is connecting to {}",
+            self.peer_id(),
+            self.service_addr
+        );
         if let Err(e) = self.connect().await {
-            warn!("Proxy session {} failed to make its initial connection: {e}; retrying with backoff",
-                self.peer_id());
+            warn!(
+                "Proxy session {} failed to make its initial connection: {e}; retrying with backoff",
+                self.peer_id()
+            );
             self.schedule_reconnect();
         }
 
@@ -230,14 +235,20 @@ impl ProxySession {
         self.running.set(false);
 
         // Detach everything first, then close all connections concurrently.
-        let conns: Vec<_> = self.connection_map.borrow_mut().drain().map(|(_, c)| c).collect();
+        let conns: Vec<_> = self
+            .connection_map
+            .borrow_mut()
+            .drain()
+            .map(|(_, c)| c)
+            .collect();
         self.connections.borrow_mut().clear();
         join_all(conns.iter().map(|conn| conn.close())).await;
 
         if self.connected.replace(false)
-            && let Some(listener) = self.connection_status_listener.borrow().as_ref() {
-                listener.disconnected();
-            }
+            && let Some(listener) = self.connection_status_listener.borrow().as_ref()
+        {
+            listener.disconnected();
+        }
 
         info!("Proxy session {} stopped", self.peer_id());
     }
@@ -487,7 +498,9 @@ impl ProxySession {
         } else {
             let borrowed_kp = self.client_session_keypair.borrow();
             let Some(kp) = borrowed_kp.as_ref() else {
-                error!("Session INTERNAL ERROR: inconsistent state - client session keypair not initialized");
+                error!(
+                    "Session INTERNAL ERROR: inconsistent state - client session keypair not initialized"
+                );
                 return None;
             };
 
@@ -511,7 +524,9 @@ impl ProxySession {
     ) -> Result<()> {
         let borrowed_kp = self.client_session_keypair.borrow();
         let Some(kp) = borrowed_kp.as_ref() else {
-            error!("Session INTERNAL ERROR: inconsistent state - client session keypair not initialized");
+            error!(
+                "Session INTERNAL ERROR: inconsistent state - client session keypair not initialized"
+            );
             return Err(Error::invalid_state("Session not initialized"));
         };
 
@@ -521,15 +536,15 @@ impl ProxySession {
         //*self.named_endpoint.borrow_mut() = named_endpoint.map(|s| s.to_string());
 
         let crypto_box = cryptobox::CryptoBox::try_from((server_session_pk, kp.private_key()))?;
-        *self.session_context.borrow_mut() =
-            Some(CryptoContext::new(*self.peer_id(), crypto_box));
+        *self.session_context.borrow_mut() = Some(CryptoContext::new(*self.peer_id(), crypto_box));
         self.connected.set(true);
 
         let endpoint = public_endpoint(endpoint, self.service_addr);
         let advertised = named_endpoint.unwrap_or(&endpoint);
         let access_endpoint = with_upstream_scheme(advertised, &self.upstream_endpoint);
 
-        info!("Proxy session {} authenticated, max connections: {max_connections}, endpoint: {}, named endpoint: {}",
+        info!(
+            "Proxy session {} authenticated, max connections: {max_connections}, endpoint: {}, named endpoint: {}",
             self.peer_id(),
             endpoint,
             named_endpoint.unwrap_or("N/A")
@@ -761,7 +776,7 @@ impl ConnectionHandler for SessionConnectionHandler {
 
 #[cfg(test)]
 mod tests {
-    use super::{public_endpoint, reconnect_delay, with_upstream_scheme, MAX_RECONNECT_FAILURES};
+    use super::{MAX_RECONNECT_FAILURES, public_endpoint, reconnect_delay, with_upstream_scheme};
     use std::{
         net::{IpAddr, Ipv4Addr, SocketAddr},
         time::Duration,
@@ -781,10 +796,7 @@ mod tests {
     fn unspecified_mapping_uses_service_address() {
         let service = SocketAddr::new(IpAddr::V4(Ipv4Addr::new(192, 0, 2, 1)), 9090);
 
-        assert_eq!(
-            public_endpoint("0.0.0.0:10000", service),
-            "192.0.2.1:10000"
-        );
+        assert_eq!(public_endpoint("0.0.0.0:10000", service), "192.0.2.1:10000");
         assert_eq!(
             with_upstream_scheme("192.0.2.1:10000", "http://127.0.0.1:8888"),
             "http://192.0.2.1:10000"

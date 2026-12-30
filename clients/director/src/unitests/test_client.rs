@@ -20,8 +20,8 @@
 
 use crate::{self as director, Client};
 use base64::Engine;
-use boson_api::{signature::KeyPair, Id};
-use serde_json::{json, Value};
+use boson_api::{Id, signature::KeyPair};
+use serde_json::{Value, json};
 use tokio::{
     io::{AsyncReadExt, AsyncWriteExt},
     net::{TcpListener, TcpStream},
@@ -109,12 +109,14 @@ async fn test_register_user() {
         signing_message.extend_from_slice(&[7; 32]);
         signing_message.extend_from_slice(&pow_nonce);
         signing_message.extend_from_slice(&0u32.to_be_bytes());
-        assert!(expected_user_key.public_key().verify(
-            &signing_message,
-            &base64::engine::general_purpose::URL_SAFE_NO_PAD
-                .decode(user_sig)
-                .unwrap(),
-        ));
+        assert!(
+            expected_user_key.public_key().verify(
+                &signing_message,
+                &base64::engine::general_purpose::URL_SAFE_NO_PAD
+                    .decode(user_sig)
+                    .unwrap(),
+            )
+        );
         respond(&mut stream, &json!({ "token": "new-access-token" })).await;
 
         let (mut stream, request) = accept_request(&listener).await;
@@ -156,9 +158,11 @@ async fn test_register_device() {
 
         let (mut stream, request) = accept_request(&listener).await;
         assert!(request.starts_with("POST /api/v1/client/auth HTTP/1.1"));
-        assert!(request
-            .lines()
-            .any(|line| line.starts_with("authorization: Bearer ")));
+        assert!(
+            request
+                .lines()
+                .any(|line| line.starts_with("authorization: Bearer "))
+        );
         respond(&mut stream, &json!({ "token": "device-test-token" })).await;
 
         let (mut stream, request) = accept_request(&listener).await;
@@ -167,9 +171,11 @@ async fn test_register_device() {
             "Expected path to start with /api/v1/client/devices, but got: {}",
             request.lines().next().unwrap_or_default()
         );
-        assert!(request
-            .lines()
-            .any(|line| line == "authorization: Bearer device-test-token"));
+        assert!(
+            request
+                .lines()
+                .any(|line| line == "authorization: Bearer device-test-token")
+        );
 
         let body: Value = serde_json::from_str(request.split("\r\n\r\n").nth(1).unwrap()).unwrap();
         assert_eq!(body["deviceId"], expected_device_id.to_base58());
@@ -274,7 +280,8 @@ async fn test_client_close_state() {
     let result = client.fetch_node_id().await;
     assert!(matches!(result, Err(crate::Error::InvalidState(_))));
 
-    let open = Client::new(director::Options::new("https://director.example.com").unwrap()).unwrap();
+    let open =
+        Client::new(director::Options::new("https://director.example.com").unwrap()).unwrap();
     let invalid = open.list_security_events_limit(0).await.unwrap_err();
     assert!(matches!(invalid, crate::Error::InvalidInput(_)));
     assert_eq!(invalid.status(), None);
@@ -293,16 +300,20 @@ async fn test_get_avatar() {
 
         let (mut stream, request) = accept_request(&listener).await;
         assert!(request.starts_with("POST /api/v1/client/auth HTTP/1.1"));
-        assert!(request
-            .lines()
-            .any(|line| line.starts_with("authorization: Bearer ")));
+        assert!(
+            request
+                .lines()
+                .any(|line| line.starts_with("authorization: Bearer "))
+        );
         respond(&mut stream, &json!({ "token": "avatar-token" })).await;
 
         let (mut stream, request) = accept_request(&listener).await;
         assert!(request.starts_with("GET /api/v1/client/avatar HTTP/1.1"));
-        assert!(request
-            .lines()
-            .any(|line| line == "authorization: Bearer avatar-token"));
+        assert!(
+            request
+                .lines()
+                .any(|line| line == "authorization: Bearer avatar-token")
+        );
         stream
             .write_all(b"HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")
             .await
@@ -334,9 +345,11 @@ async fn test_parse_error_message() {
 
         let (mut stream, request) = accept_request(&listener).await;
         assert!(request.starts_with("POST /api/v1/client/auth HTTP/1.1"));
-        assert!(request
-            .lines()
-            .any(|line| line.starts_with("authorization: Bearer ")));
+        assert!(
+            request
+                .lines()
+                .any(|line| line.starts_with("authorization: Bearer "))
+        );
         let err_body =
             serde_json::to_vec(&json!({ "error": "Invalid signature credentials" })).unwrap();
         stream
@@ -509,9 +522,11 @@ async fn test_oauth_session_bind_and_refresh() {
     let server = tokio::spawn(async move {
         let (mut stream, request) = accept_request(&listener).await;
         assert!(request.starts_with("GET /api/v1/auth/me HTTP/1.1"));
-        assert!(request
-            .lines()
-            .any(|line| line == "authorization: Bearer initial-token"));
+        assert!(
+            request
+                .lines()
+                .any(|line| line == "authorization: Bearer initial-token")
+        );
         respond(
             &mut stream,
             &json!({
@@ -551,9 +566,11 @@ async fn test_oauth_session_bind_and_refresh() {
 
         let (mut stream, request) = accept_request(&listener).await;
         assert!(request.starts_with("POST /api/v1/auth/refresh HTTP/1.1"));
-        assert!(request
-            .lines()
-            .any(|line| line == "authorization: Bearer bound-token"));
+        assert!(
+            request
+                .lines()
+                .any(|line| line == "authorization: Bearer bound-token")
+        );
         respond(&mut stream, &json!({ "token": "refreshed-token" })).await;
     });
 

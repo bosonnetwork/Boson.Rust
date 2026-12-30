@@ -23,9 +23,9 @@
 use rand::SeedableRng;
 
 use crate::{
+    Error,
     key_backup::{self, Challenge},
     signature::KeyPair,
-    Error,
 };
 
 struct Fixture {
@@ -38,7 +38,11 @@ fn fixture() -> Fixture {
     let keypair = KeyPair::random();
     let base58 = key_backup::encode(keypair.private_key());
     let user_id = keypair.public_key().to_base58();
-    Fixture { keypair, base58, user_id }
+    Fixture {
+        keypair,
+        base58,
+        user_id,
+    }
 }
 
 #[test]
@@ -80,10 +84,18 @@ fn key_typed_from_its_rows_reads_with_or_without_their_numbers() {
     let lines = key_backup::grid_lines(&f.base58);
     assert_eq!(&key_backup::parse(&lines.join("\n")).unwrap(), key);
     assert_eq!(&key_backup::parse(&lines.join(" ")).unwrap(), key);
-    assert_eq!(&key_backup::parse(&key_backup::groups(&f.base58).join(" ")).unwrap(), key);
-    let rows_without_numbers: Vec<String> =
-        key_backup::rows(&f.base58).iter().map(|r| r.groups().concat()).collect();
-    assert_eq!(&key_backup::parse(&rows_without_numbers.join("\r\n")).unwrap(), key);
+    assert_eq!(
+        &key_backup::parse(&key_backup::groups(&f.base58).join(" ")).unwrap(),
+        key
+    );
+    let rows_without_numbers: Vec<String> = key_backup::rows(&f.base58)
+        .iter()
+        .map(|r| r.groups().concat())
+        .collect();
+    assert_eq!(
+        &key_backup::parse(&rows_without_numbers.join("\r\n")).unwrap(),
+        key
+    );
 }
 
 #[test]
@@ -93,7 +105,10 @@ fn row_number_is_dropped_only_where_the_rows_put_one() {
     let f = fixture();
     let mut words = key_backup::groups(&f.base58);
     words.insert(5, "6".to_string());
-    assert_eq!(&key_backup::parse(&words.join(" ")).unwrap(), f.keypair.private_key());
+    assert_eq!(
+        &key_backup::parse(&words.join(" ")).unwrap(),
+        f.keypair.private_key()
+    );
     words.insert(3, "4".to_string());
     assert!(key_backup::parse(&words.join(" ")).is_err());
 }
@@ -123,7 +138,10 @@ fn non_canonical_row_number_tokens_are_not_stripped() {
 fn bare_key_reads_in_base58_and_in_hex() {
     let f = fixture();
     let key = f.keypair.private_key();
-    assert_eq!(&key_backup::parse(&format!("  {}\n", f.base58)).unwrap(), key);
+    assert_eq!(
+        &key_backup::parse(&format!("  {}\n", f.base58)).unwrap(),
+        key
+    );
     assert_eq!(&key_backup::parse(&key.to_hexstr()).unwrap(), key);
     assert_eq!(&key_backup::parse(&key.to_hexstr()[2..]).unwrap(), key);
 }
@@ -183,11 +201,22 @@ fn right_groups_verify_spaces_ignored_case_kept() {
     let c = Challenge::new(2, 9);
     let groups = key_backup::groups(&f.base58);
     let split = format!("{} {}", &groups[9][..2], &groups[9][2..]);
-    assert!(key_backup::verify(&f.base58, &c, &format!(" {} ", groups[2]), &split));
+    assert!(key_backup::verify(
+        &f.base58,
+        &c,
+        &format!(" {} ", groups[2]),
+        &split
+    ));
     assert!(!key_backup::verify(&f.base58, &c, &groups[9], &groups[2]));
     let swapped: String = groups[2]
         .chars()
-        .map(|ch| if ch.is_uppercase() { ch.to_ascii_lowercase() } else { ch.to_ascii_uppercase() })
+        .map(|ch| {
+            if ch.is_uppercase() {
+                ch.to_ascii_lowercase()
+            } else {
+                ch.to_ascii_uppercase()
+            }
+        })
         .collect();
     if swapped != groups[2] {
         assert!(!key_backup::verify(&f.base58, &c, &swapped, &groups[9]));
@@ -200,6 +229,9 @@ fn groups_are_numbered_from_one_as_the_rows_show_them() {
     let c = Challenge::new(3, 15);
     assert_eq!(Challenge::number(c.first()), 4);
     assert_eq!(Challenge::number(c.second()), 16);
-    assert_eq!(key_backup::groups(&f.base58)[5], key_backup::rows(&f.base58)[1].groups()[0]);
+    assert_eq!(
+        key_backup::groups(&f.base58)[5],
+        key_backup::rows(&f.base58)[1].groups()[0]
+    );
     assert_eq!(Challenge::new(3, 15), c);
 }

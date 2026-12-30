@@ -233,8 +233,8 @@ impl TokenSource {
         }
         let device_id = self.device.id();
         let issued_at = cbor::Integer::try_from(now - BACKDATE_SECS).map_err(auth_err)?;
-        let expiration =
-            cbor::Integer::try_from(now + i128::from(TOKEN_LIFETIME.as_secs())).map_err(auth_err)?;
+        let expiration = cbor::Integer::try_from(now + i128::from(TOKEN_LIFETIME.as_secs()))
+            .map_err(auth_err)?;
         let protected = cbor::to_vec(&BTreeMap::from([(1, -8i64)])).map_err(auth_err)?;
         let payload = cbor::to_vec(&BTreeMap::from([
             (1i64, Cbor::Bytes(device_id.as_bytes().to_vec())),

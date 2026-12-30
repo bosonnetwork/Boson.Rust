@@ -20,8 +20,8 @@
 
 use std::{net::SocketAddr, thread, time::Duration};
 
-use crate::{token_manager::TokenManager};
-use boson_api::{Id};
+use crate::token_manager::TokenManager;
+use boson_api::Id;
 
 #[cfg(test)]
 mod tests {

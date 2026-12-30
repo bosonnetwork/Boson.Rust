@@ -18,8 +18,8 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
-use clap::{arg, ArgMatches, Command};
-use boson::{dht::KadNode, AnnounceCause, AnnounceResult, ImmutableBuilder, Node};
+use boson::{AnnounceCause, AnnounceResult, ImmutableBuilder, Node, dht::KadNode};
+use clap::{ArgMatches, Command, arg};
 
 pub(crate) fn command() -> Command {
     Command::new("value")

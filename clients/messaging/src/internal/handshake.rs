@@ -18,12 +18,9 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
-use boson_api::{
-    utils,
-    Id,
-};
-use serde::{Deserialize, Serialize};
 use crate::{Error, Result};
+use boson_api::{Id, utils};
+use serde::{Deserialize, Serialize};
 
 /// Friend-request handshake payload.
 #[derive(Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -32,7 +29,7 @@ pub(crate) enum Body {
     #[serde(rename = "fr")]
     FriendRequest(Option<String>),
     #[serde(rename = "fra")]
-    FriendRequestAccept(#[serde(with="utils::bytes")] Vec<u8>),
+    FriendRequestAccept(#[serde(with = "utils::bytes")] Vec<u8>),
 }
 
 #[derive(Debug, Serialize, Deserialize)]
@@ -78,9 +75,8 @@ impl Handshake {
     }
 
     pub(crate) fn parse(payload: &[u8]) -> Result<Self> {
-        boson_api::cbor::from_slice(payload).map_err(|e|
-            Error::encoding(format!("Deserialize handshake error: {e}"))
-        )
+        boson_api::cbor::from_slice(payload)
+            .map_err(|e| Error::encoding(format!("Deserialize handshake error: {e}")))
     }
 }
 

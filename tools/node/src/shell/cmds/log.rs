@@ -19,7 +19,7 @@
 // SOFTWARE.
 
 use boson::core::logger;
-use clap::{arg, ArgMatches, Command};
+use clap::{ArgMatches, Command, arg};
 
 pub(crate) fn command() -> Command {
     Command::new("log")

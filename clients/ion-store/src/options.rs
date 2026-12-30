@@ -23,8 +23,8 @@ use std::fmt;
 use url::Url;
 
 use boson_api::{
-    signature::{KeyPair, PrivateKey},
     Id,
+    signature::{KeyPair, PrivateKey},
 };
 
 use crate::{Error, Result};
@@ -53,9 +53,7 @@ impl Options {
         let url = Url::parse(service_url.as_ref())
             .map_err(|error| Error::invalid_input(format!("Invalid Ion Store URL: {error}")))?;
         if !matches!(url.scheme(), "http" | "https") {
-            return Err(Error::invalid_input(
-                "Ion Store URL must use http or https",
-            ));
+            return Err(Error::invalid_input("Ion Store URL must use http or https"));
         }
         Ok(Self {
             service_url: url,
@@ -125,7 +123,9 @@ impl Options {
     }
 
     pub fn device_id(&self) -> Option<Id> {
-        self.device_key.as_ref().map(|key| Id::from(key.public_key()))
+        self.device_key
+            .as_ref()
+            .map(|key| Id::from(key.public_key()))
     }
 
     pub fn device_key(&self) -> Option<&KeyPair> {

@@ -20,9 +20,9 @@
 
 use std::fmt;
 
-use std::time::SystemTime;
-use boson_api::Id;
 use crate::{ContactHandler, Error, Result};
+use boson_api::Id;
+use std::time::SystemTime;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 #[repr(i32)]
@@ -52,7 +52,10 @@ impl TryFrom<i32> for Permission {
             1 => Ok(Permission::MemberInvite),
             2 => Ok(Permission::ModeratorInvite),
             3 => Ok(Permission::OwnerInvite),
-            _ => Err(Error::invalid_input(format!("Invalid Permission {}", value))),
+            _ => Err(Error::invalid_input(format!(
+                "Invalid Permission {}",
+                value
+            ))),
         }
     }
 }
@@ -130,7 +133,6 @@ impl fmt::Display for Role {
         })
     }
 }
-
 
 /// A channel contact – a group conversation on the boson network.
 ///

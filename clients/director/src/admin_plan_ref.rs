@@ -20,7 +20,6 @@
 
 use serde_json::Value;
 
-
 #[derive(Clone, Debug)]
 pub enum AdminPlanRef {
     Id(i32),

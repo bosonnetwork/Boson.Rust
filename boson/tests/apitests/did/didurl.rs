@@ -19,8 +19,8 @@
 // SOFTWARE.
 
 use boson::{
-    did::{DIDUrl, DID_METHOD, DID_SCHEME},
     Id,
+    did::{DID_METHOD, DID_SCHEME, DIDUrl},
 };
 
 /*  APIs for testcase

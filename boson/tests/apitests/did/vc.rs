@@ -19,8 +19,8 @@
 // SOFTWARE.
 
 use boson::{
-    did::{constants, w3c::VerifiableCredential as VC, Credential, DIDUrl},
     CryptoIdentity, Id, Identity,
+    did::{Credential, DIDUrl, constants, w3c::VerifiableCredential as VC},
 };
 use serde_json::Value;
 use std::collections::HashMap;
@@ -301,7 +301,10 @@ mod tests {
 
         let assert_vc_claims = |v: &VC| {
             let subject = v.subject();
-            assert_eq!(subject.claim::<String>("caf\u{00e9}").as_deref(), Some("Caf\u{00e9}"));
+            assert_eq!(
+                subject.claim::<String>("caf\u{00e9}").as_deref(),
+                Some("Caf\u{00e9}")
+            );
             assert_eq!(subject.claim::<bool>("verified"), Some(true));
             assert_eq!(subject.claim::<i64>("score"), Some(100));
             assert_eq!(
@@ -341,21 +344,25 @@ mod tests {
         assert!(vc_from_cbor_cred.is_genuine());
         assert_vc_claims(&vc_from_cbor_cred);
 
-        assert!(VC::builder(issuer.clone())
-            .with_id("bad")
-            .unwrap()
-            .with_type("Bad", "")
-            .unwrap()
-            .with_claim("ratio", 0.5f64)
-            .build()
-            .is_err());
-        assert!(VC::builder(issuer)
-            .with_id("bad")
-            .unwrap()
-            .with_type("Bad", "")
-            .unwrap()
-            .with_claim("null", Value::Null)
-            .build()
-            .is_err());
+        assert!(
+            VC::builder(issuer.clone())
+                .with_id("bad")
+                .unwrap()
+                .with_type("Bad", "")
+                .unwrap()
+                .with_claim("ratio", 0.5f64)
+                .build()
+                .is_err()
+        );
+        assert!(
+            VC::builder(issuer)
+                .with_id("bad")
+                .unwrap()
+                .with_type("Bad", "")
+                .unwrap()
+                .with_claim("null", Value::Null)
+                .build()
+                .is_err()
+        );
     }
 }

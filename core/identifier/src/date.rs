@@ -65,10 +65,7 @@ pub(crate) mod date_opt {
 
     use super::{from_millis, parse_rfc3339};
 
-    pub(crate) fn serialize<S>(
-        value: &Option<SystemTime>,
-        se: S,
-    ) -> Result<S::Ok, S::Error>
+    pub(crate) fn serialize<S>(value: &Option<SystemTime>, se: S) -> Result<S::Ok, S::Error>
     where
         S: Serializer,
     {
@@ -235,10 +232,7 @@ mod tests {
         let value = UNIX_EPOCH + Duration::from_secs(1_739_645_781);
         assert_eq!(format_rfc3339(value), "2025-02-15T18:56:21Z");
         assert_eq!(parse_rfc3339("2025-02-15T18:56:21Z").unwrap(), value);
-        assert_eq!(
-            parse_rfc3339("2025-02-15T18:56:21.892Z").unwrap(),
-            value
-        );
+        assert_eq!(parse_rfc3339("2025-02-15T18:56:21.892Z").unwrap(), value);
     }
 
     #[test]

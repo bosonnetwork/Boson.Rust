@@ -22,16 +22,16 @@ use clap::{ArgMatches, Args, Command};
 use std::{
     env,
     sync::{
-        atomic::{AtomicU8, Ordering},
         Arc,
+        atomic::{AtomicU8, Ordering},
     },
 };
 
 use boson::{
+    ConnectionStatus, ConnectionStatusListener, Network, Node,
     core::logger,
     dht::{KadNode, NodeOptions},
     signature::PrivateKey,
-    ConnectionStatus, ConnectionStatusListener, Network, Node,
 };
 use log::{debug, info, warn};
 
@@ -134,14 +134,19 @@ fn build_cli() -> Command {
         .subcommand_required(false)
         .arg_required_else_help(false)
         .subcommand(cmds::info::command())
-        .subcommand(pending("bootstrap", "Join the DHT through a node already on it."))
+        .subcommand(pending(
+            "bootstrap",
+            "Join the DHT through a node already on it.",
+        ))
         .subcommand(
             group("find", "Look up a node, a value or a peer.")
                 .subcommand(cmds::find_node::command())
                 .subcommand(cmds::find_value::command())
                 .subcommand(cmds::find_peer::command()),
         )
-        .subcommand(group("store", "Store a value on the DHT.").subcommand(cmds::store_value::command()))
+        .subcommand(
+            group("store", "Store a value on the DHT.").subcommand(cmds::store_value::command()),
+        )
         .subcommand(
             group("announce", "Announce a service peer on the DHT.")
                 .subcommand(cmds::announce_peer::command()),
@@ -152,7 +157,10 @@ fn build_cli() -> Command {
                 .subcommand(pending("peer", "Watch the peer records under an id."))
                 .subcommand(pending("list", "List what is watched.")),
         )
-        .subcommand(pending("unsubscribe", "Stop watching a value or peer records."))
+        .subcommand(pending(
+            "unsubscribe",
+            "Stop watching a value or peer records.",
+        ))
         .subcommand(cmds::rt::command())
         .subcommand(
             group("storage", "Show the values and peers stored on this node.")
@@ -161,9 +169,15 @@ fn build_cli() -> Command {
                 .subcommand(pending("peers", "List the peers stored on this node."))
                 .subcommand(pending("peer", "Show the peers stored for one service.")),
         )
-        .subcommand(pending("cache", "Show a routing table saved in a data directory."))
+        .subcommand(pending(
+            "cache",
+            "Show a routing table saved in a data directory.",
+        ))
         .subcommand(pending("keygen", "Generate a key pair."))
-        .subcommand(pending("stop", "Stop the node. The shell stays open; 'exit' leaves it."))
+        .subcommand(pending(
+            "stop",
+            "Stop the node. The shell stays open; 'exit' leaves it.",
+        ))
         .subcommand(cmds::log::command())
 }
 
@@ -174,9 +188,13 @@ fn group(name: &'static str, about: &'static str) -> Command {
 
 /// A command of the Java boson-node shell that has no Rust implementation yet.
 fn pending(name: &'static str, about: &'static str) -> Command {
-    Command::new(name)
-        .about(about)
-        .arg(clap::Arg::new("args").num_args(0..).trailing_var_arg(true).allow_hyphen_values(true).hide(true))
+    Command::new(name).about(about).arg(
+        clap::Arg::new("args")
+            .num_args(0..)
+            .trailing_var_arg(true)
+            .allow_hyphen_values(true)
+            .hide(true),
+    )
 }
 
 /// The command names of earlier versions of this shell, as their current form.
@@ -189,7 +207,11 @@ fn renamed(args: Vec<String>) -> Vec<String> {
         Some("announcevalue") => &["store", "value"],
         _ => return args,
     };
-    replacement.iter().map(|s| s.to_string()).chain(args.into_iter().skip(1)).collect()
+    replacement
+        .iter()
+        .map(|s| s.to_string())
+        .chain(args.into_iter().skip(1))
+        .collect()
 }
 
 /// The subcommand names of a parsed command line, such as `storage values`.
@@ -217,8 +239,16 @@ async fn execute_command(
     readiness: &ConnectionReadiness,
 ) {
     match matches.subcommand() {
-        Some(("announce", m)) => if let Some(("peer", m)) = m.subcommand() { cmds::announce_peer::run(m, node, node_private_key).await },
-        Some(("store", m)) => if let Some(("value", m)) = m.subcommand() { cmds::store_value::run(m, node).await },
+        Some(("announce", m)) => {
+            if let Some(("peer", m)) = m.subcommand() {
+                cmds::announce_peer::run(m, node, node_private_key).await
+            }
+        }
+        Some(("store", m)) => {
+            if let Some(("value", m)) = m.subcommand() {
+                cmds::store_value::run(m, node).await
+            }
+        }
         Some(("find", m)) => match m.subcommand() {
             Some(("node", m)) => cmds::find_node::run(m, node).await,
             Some(("peer", m)) => cmds::find_peer::run(m, node).await,
@@ -242,7 +272,6 @@ async fn execute_command(
 }
 
 pub(crate) async fn run(opts: Options) {
-
     let shell_ui = ui::ShellUi::new();
     shell_ui.draw();
     use_ui_log_output(&shell_ui);
@@ -290,11 +319,10 @@ pub(crate) async fn run(opts: Options) {
         logger::enable_console_output();
     }
 
-    let _registration = node.add_connection_status_listener(Box::new(
-        DefaultConnectionStatusListener {
+    let _registration =
+        node.add_connection_status_listener(Box::new(DefaultConnectionStatusListener {
             readiness: readiness.clone(),
-        },
-    ));
+        }));
     if let Err(e) = node.start().await {
         shell_ui.result(format!("Starting node failed: {e}"));
         tokio::time::sleep(std::time::Duration::from_secs(2)).await;
@@ -351,15 +379,7 @@ pub(crate) async fn run(opts: Options) {
 
         let args = renamed(input.split_whitespace().map(str::to_string).collect());
         match cli.clone().try_get_matches_from(args) {
-            Ok(matches) => {
-                execute_command(
-                    matches,
-                    &node,
-                    &node_private_key,
-                    &readiness,
-                )
-                .await
-            }
+            Ok(matches) => execute_command(matches, &node, &node_private_key, &readiness).await,
             Err(e) => shell_ui.result(e.to_string()),
         }
     }
@@ -402,7 +422,10 @@ mod tests {
 
     #[test]
     fn earlier_command_names_still_work() {
-        assert_eq!(parse("findnode FyHfVWtscJWUeejGQaJXyUnjUcKFGSVVYmozqBuJSmjo"), "find node");
+        assert_eq!(
+            parse("findnode FyHfVWtscJWUeejGQaJXyUnjUcKFGSVVYmozqBuJSmjo"),
+            "find node"
+        );
         assert_eq!(parse("announcevalue hello"), "store value");
         assert_eq!(parse("rt"), "routing");
         assert_eq!(parse("info"), "id");

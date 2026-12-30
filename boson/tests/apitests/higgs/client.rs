@@ -24,11 +24,11 @@
 use std::{future::Future, str::FromStr, time::Duration};
 
 use boson::{
+    ConnectionStatusListener, CryptoIdentity, EncryptedBuilder, Id, Identity, ImmutableBuilder,
+    LookupOption, Node, NodeError, NodeErrorKind, NodeInfo, PeerInfo, SignedBuilder,
+    SubscriptionListener,
     higgs::{HiggsError, HiggsNode, Options},
     signature::KeyPair,
-    ConnectionStatusListener, CryptoIdentity, EncryptedBuilder, Id, Identity,
-    ImmutableBuilder, LookupOption, Node, NodeError, NodeErrorKind, NodeInfo, PeerInfo,
-    SignedBuilder, SubscriptionListener,
 };
 
 type Error = Box<dyn std::error::Error + Send + Sync>;
@@ -36,7 +36,7 @@ type Result<T> = std::result::Result<T, Error>;
 use serial_test::serial;
 use tokio::{
     sync::watch,
-    time::{sleep, timeout, Instant},
+    time::{Instant, sleep, timeout},
 };
 
 use crate::testenv;
@@ -194,9 +194,11 @@ async fn connects_to_the_gateway_and_reads_account_storage() -> Result<()> {
         let contact = NodeInfo::new(unknown_id, "192.0.2.1:39001".parse()?);
         node.bootstrap_one(&contact).await?;
         node.bootstrap(&[contact]).await?;
-        assert!(request(|| node.find_node(&unknown_id, None))
-            .await?
-            .is_none());
+        assert!(
+            request(|| node.find_node(&unknown_id, None))
+                .await?
+                .is_none()
+        );
 
         let values = request(|| node.get_all_values(1, 1)).await?;
         let peers = request(|| node.get_all_peers(2, 1)).await?;

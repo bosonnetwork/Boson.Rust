@@ -32,9 +32,9 @@ use std::{
 };
 
 use crate::{
+    Result,
     routing::{KBucket, KBucketEntry, Prefix},
     rpc::TargetInfo,
-    Result,
 };
 use boson_api::{EasyHandler, Id};
 
@@ -394,7 +394,8 @@ impl RoutingTable {
 
         let mut entries = Vec::with_capacity(self.number_of_entries());
         for item in self.buckets.borrow().values() {
-            item.borrow().for_each_entry(|entry| entries.push(entry.clone()));
+            item.borrow()
+                .for_each_entry(|entry| entries.push(entry.clone()));
         }
 
         let saved = SystemTime::now();

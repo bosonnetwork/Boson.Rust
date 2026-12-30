@@ -18,10 +18,10 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
-use serde::{Serialize, Deserialize};
+use serde::{Deserialize, Serialize};
 
-use boson_api::Id;
 use super::OpaqueContact;
+use boson_api::Id;
 
 #[derive(Debug, Serialize, Deserialize)]
 #[serde(tag = "op", content = "d")]

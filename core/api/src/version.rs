@@ -31,9 +31,8 @@ pub const NODE_VERSION: i32 = 1;
 /// Version string used when the peer did not provide one.
 pub const VERSION_NOT_AVAILABLE: &str = "N/A";
 
-static NAMES: Lazy<HashMap<&'static str, &'static str>> = Lazy::new(|| {
-    HashMap::from([("OR", "Orca"), ("MK", "Meerkat")])
-});
+static NAMES: Lazy<HashMap<&'static str, &'static str>> =
+    Lazy::new(|| HashMap::from([("OR", "Orca"), ("MK", "Meerkat")]));
 
 /// Encodes a two-character software name and a 16-bit version into one integer.
 pub fn build(name: &str, version: i32) -> ApiResult<i32> {
@@ -43,9 +42,7 @@ pub fn build(name: &str, version: i32) -> ApiResult<i32> {
             "Invalid name: must be at least 2 characters",
         ));
     }
-    Ok((bytes[0] as i32) << 24
-        | (bytes[1] as i32) << 16
-        | (version & 0x0000_FFFF))
+    Ok((bytes[0] as i32) << 24 | (bytes[1] as i32) << 16 | (version & 0x0000_FFFF))
 }
 
 /// Returns the current implementation's version code.

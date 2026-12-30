@@ -18,9 +18,9 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
-use std::{any::Any, time::SystemTime};
-use boson_api::Id;
 use crate::{Error, Result};
+use boson_api::Id;
+use std::{any::Any, time::SystemTime};
 
 /// The type of a contact.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -48,7 +48,10 @@ impl TryFrom<i32> for ContactType {
             0 => Ok(ContactType::Auto),
             1 => Ok(ContactType::Friend),
             2 => Ok(ContactType::Channel),
-            _ => Err(Error::invalid_input(format!("invalid contact type {}", value))),
+            _ => Err(Error::invalid_input(format!(
+                "invalid contact type {}",
+                value
+            ))),
         }
     }
 }

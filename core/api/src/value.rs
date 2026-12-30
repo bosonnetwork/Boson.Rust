@@ -24,9 +24,10 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
 use crate::{
+    ApiError, ApiResult, CryptoIdentity, Id, Identity,
     cryptobox::{self, Nonce},
     signature::{self, KeyPair, PrivateKey},
-    utils, ApiError, ApiResult, CryptoIdentity, Id, Identity,
+    utils,
 };
 
 #[derive(Clone)]
@@ -377,10 +378,14 @@ impl Value {
     /// Decrypts an encrypted value using any [`Identity`] matching its recipient.
     pub fn decrypt_data_with_identity(&self, recipient: &dyn Identity) -> ApiResult<Vec<u8>> {
         let Some(pk) = self.pk.as_ref() else {
-            return Err(ApiError::invalid_state("Cannot decrypt: value is immutable"));
+            return Err(ApiError::invalid_state(
+                "Cannot decrypt: value is immutable",
+            ));
         };
         let Some(expected) = self.recipient.as_ref() else {
-            return Err(ApiError::invalid_state("Cannot decrypt: value is not encrypted"));
+            return Err(ApiError::invalid_state(
+                "Cannot decrypt: value is not encrypted",
+            ));
         };
         if recipient.id() != expected {
             return Err(ApiError::invalid_input(
@@ -388,7 +393,9 @@ impl Value {
             ));
         }
         if !self.is_valid() {
-            return Err(ApiError::invalid_state("Cannot decrypt: value failed validation"));
+            return Err(ApiError::invalid_state(
+                "Cannot decrypt: value failed validation",
+            ));
         }
 
         let nonce = self
@@ -434,7 +441,10 @@ impl std::hash::Hash for Value {
     fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
         self.pk.hash(state);
         self.recipient.hash(state);
-        self.nonce.as_ref().map(|nonce| nonce.as_bytes()).hash(state);
+        self.nonce
+            .as_ref()
+            .map(|nonce| nonce.as_bytes())
+            .hash(state);
         self.sig.hash(state);
         self.data.hash(state);
         self.seq.hash(state);
@@ -480,45 +490,22 @@ pub fn value_id(value: &Value) -> Id {
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct SerdeValue {
-    #[serde(
-        rename = "k",
-        default,
-        with = "utils::id_opt",
-    )]
+    #[serde(rename = "k", default, with = "utils::id_opt")]
     pk: Option<Id>,
 
-    #[serde(
-        rename = "rec",
-        default,
-        with = "utils::id_opt",
-    )]
+    #[serde(rename = "rec", default, with = "utils::id_opt")]
     recipient: Option<Id>,
 
-    #[serde(
-        rename = "n",
-        default,
-        with = "utils::nonce_opt"
-    )]
+    #[serde(rename = "n", default, with = "utils::nonce_opt")]
     nonce: Option<Nonce>,
 
-    #[serde(
-        rename = "sig",
-        default,
-        with = "utils::bytes_opt",
-    )]
+    #[serde(rename = "sig", default, with = "utils::bytes_opt")]
     sig: Option<Vec<u8>>,
 
-    #[serde(
-        rename = "v",
-        with = "utils::bytes"
-    )]
+    #[serde(rename = "v", with = "utils::bytes")]
     data: Vec<u8>,
 
-    #[serde(
-        rename = "seq",
-        default,
-        with = "utils::num",
-    )]
+    #[serde(rename = "seq", default, with = "utils::num")]
     seq: i32,
 }
 
@@ -545,10 +532,14 @@ impl TryFrom<SerdeValue> for Value {
 
         let mutable = v.pk.is_some();
         if mutable && v.sig.is_none() {
-            return Err(ApiError::invalid_signature("mutable value requires a signature"));
+            return Err(ApiError::invalid_signature(
+                "mutable value requires a signature",
+            ));
         }
         if v.recipient.is_some() && !mutable {
-            return Err(ApiError::invalid_input("encrypted value requires a public key"));
+            return Err(ApiError::invalid_input(
+                "encrypted value requires a public key",
+            ));
         }
         if v.recipient.is_some() != v.nonce.is_some() {
             return Err(ApiError::invalid_input(
@@ -556,7 +547,14 @@ impl TryFrom<SerdeValue> for Value {
             ));
         }
 
-        Ok(Value::packed(v.pk, v.recipient, v.nonce, v.sig, v.data, v.seq))
+        Ok(Value::packed(
+            v.pk,
+            v.recipient,
+            v.nonce,
+            v.sig,
+            v.data,
+            v.seq,
+        ))
     }
 }
 

@@ -24,7 +24,7 @@ use std::{
 };
 
 use crate::{Error, KadNode, NodeOptions};
-use boson_api::{signature::KeyPair, Identity, Node, NodeErrorKind, PeerInfo, Value};
+use boson_api::{Identity, Node, NodeErrorKind, PeerInfo, Value, signature::KeyPair};
 
 #[cfg(test)]
 mod tests {

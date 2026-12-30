@@ -18,30 +18,17 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
-use std::{
-    future::Future,
-    pin::Pin,
-    rc::Rc,
-    result::Result as StdResult,
-};
 use futures::stream::StreamExt;
 use log::error;
+use std::{future::Future, pin::Pin, rc::Rc, result::Result as StdResult};
 use tokio::{
     sync::mpsc,
-    time::{
-        self,
-        Duration,
-        MissedTickBehavior,
-    },
+    time::{self, Duration, MissedTickBehavior},
 };
 
-use crate::{internal::engine::ClientEngine, Result};
+use crate::{Result, internal::engine::ClientEngine};
 
-use super::{
-    commands,
-    event::Event,
-    VerticleOptions,
-};
+use super::{VerticleOptions, commands, event::Event};
 
 const MAINTENANCE_INTERVAL: Duration = Duration::from_secs(30);
 
@@ -63,7 +50,7 @@ impl Verticle {
         event_rx: mpsc::UnboundedReceiver<Event>,
     ) -> Result<Self> {
         Ok(Self {
-            engine      : ClientEngine::new(options)?,
+            engine: ClientEngine::new(options)?,
             event_rx,
         })
     }
@@ -81,7 +68,8 @@ impl Verticle {
         // poll future pinned across select iterations while running, and drop it
         // once the transport stops or shutdown begins so `clear_eventloop` can
         // acquire the mutex and wake any in-flight tracked publishes immediately.
-        type PollFuture = Pin<Box<dyn Future<Output = StdResult<rumqttc::Event, rumqttc::ConnectionError>>>>;
+        type PollFuture =
+            Pin<Box<dyn Future<Output = StdResult<rumqttc::Event, rumqttc::ConnectionError>>>>;
         let mut poll_event: Option<PollFuture> = None;
 
         loop {
@@ -152,19 +140,19 @@ impl Verticle {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::{
+        client_listeners::ClientListeners,
+        internal::verticle::{Body, Promise},
+        options::OptionsBuilder,
+    };
+    use boson_api::Id;
+    use rumqttc::{AsyncClient, MqttOptions, SessionMode};
     use std::{
         collections::VecDeque,
         io,
         sync::{Arc, Mutex, atomic::AtomicBool},
     };
     use tokio::io::{AsyncReadExt, AsyncWriteExt, DuplexStream, duplex};
-    use boson_api::Id;
-    use rumqttc::{AsyncClient, MqttOptions, SessionMode};
-    use crate::{
-        client_listeners::ClientListeners,
-        internal::verticle::{Body, Promise},
-        options::OptionsBuilder,
-    };
 
     async fn read_packet(stream: &mut DuplexStream) -> (u8, Vec<u8>) {
         let header = stream.read_u8().await.unwrap();
@@ -196,7 +184,8 @@ mod tests {
 
     #[tokio::test]
     async fn stop_completes_promptly_while_publish_awaits_puback() {
-        let dir = TempDir(std::env::temp_dir().join(format!("boson-runtime-test-{}", Id::random())));
+        let dir =
+            TempDir(std::env::temp_dir().join(format!("boson-runtime-test-{}", Id::random())));
         std::fs::create_dir_all(&dir.0).unwrap();
         let options = Arc::new(
             OptionsBuilder::new()
@@ -291,9 +280,9 @@ mod tests {
 
     #[tokio::test]
     async fn verticle_terminal_reconnect_refusal_clears_running_and_notifies_listener() {
+        use crate::{ConnectionListener, ConnectionRefusal, Error};
         use std::sync::atomic::Ordering;
         use tokio::sync::oneshot;
-        use crate::{ConnectionListener, ConnectionRefusal, Error};
 
         struct RecordingListener {
             tx: Mutex<Option<oneshot::Sender<Option<ConnectionRefusal>>>>,
@@ -309,7 +298,8 @@ mod tests {
             }
         }
 
-        let dir = TempDir(std::env::temp_dir().join(format!("boson-runtime-refusal-{}", Id::random())));
+        let dir =
+            TempDir(std::env::temp_dir().join(format!("boson-runtime-refusal-{}", Id::random())));
         std::fs::create_dir_all(&dir.0).unwrap();
         let (fail_tx, fail_rx) = oneshot::channel();
         let options = Arc::new(
@@ -382,11 +372,15 @@ mod tests {
                 drop(first_broker);
 
                 // 2nd connection (after 2s reconnect backoff) is refused with QuotaExceeded (0x97).
-                let (header, _) = tokio::time::timeout(Duration::from_secs(5), read_packet(&mut second_broker))
-                    .await
-                    .expect("reconnect should attempt second connection");
+                let (header, _) =
+                    tokio::time::timeout(Duration::from_secs(5), read_packet(&mut second_broker))
+                        .await
+                        .expect("reconnect should attempt second connection");
                 assert_eq!(header, 0x10);
-                second_broker.write_all(&[0x20, 3, 0, 0x97, 0]).await.unwrap();
+                second_broker
+                    .write_all(&[0x20, 3, 0, 0x97, 0])
+                    .await
+                    .unwrap();
 
                 let reason = tokio::time::timeout(Duration::from_secs(2), fail_rx)
                     .await
@@ -407,7 +401,9 @@ mod tests {
     async fn verticle_stop_aborts_pending_initial_connect_promptly() {
         use std::sync::atomic::Ordering;
 
-        let dir = TempDir(std::env::temp_dir().join(format!("boson-runtime-cancel-start-{}", Id::random())));
+        let dir = TempDir(
+            std::env::temp_dir().join(format!("boson-runtime-cancel-start-{}", Id::random())),
+        );
         std::fs::create_dir_all(&dir.0).unwrap();
         let options = Arc::new(
             OptionsBuilder::new()
@@ -465,9 +461,10 @@ mod tests {
                 });
 
                 // Drive initial connect directly (mimicking Event::Start waiting for CONNACK).
-                let connect_task = tokio::task::spawn_local(async move {
-                    engine.complete_initial_connect().await
-                });
+                let connect_task =
+                    tokio::task::spawn_local(
+                        async move { engine.complete_initial_connect().await },
+                    );
 
                 let (header, _) = read_packet(&mut broker).await;
                 assert_eq!(header, 0x10);
@@ -479,7 +476,10 @@ mod tests {
 
                 tokio::time::timeout(Duration::from_millis(500), async {
                     let connect_err = connect_task.await.unwrap().unwrap_err();
-                    assert!(connect_err.to_string().contains("cancelled"), "{connect_err}");
+                    assert!(
+                        connect_err.to_string().contains("cancelled"),
+                        "{connect_err}"
+                    );
                     stop_future.await.unwrap();
                     run_task.await.unwrap();
                 })

@@ -22,7 +22,7 @@ use std::{fmt, future::Future};
 
 use boson_api::{CryptoIdentity, Id};
 
-use crate::{w3c::DIDDocument, Card, ResolutionResult, Resolver, Result};
+use crate::{Card, ResolutionResult, Resolver, Result, w3c::DIDDocument};
 
 /// A card a registry publisher keeps: its version and the parsed card.
 #[derive(Debug, Clone, PartialEq, Eq)]

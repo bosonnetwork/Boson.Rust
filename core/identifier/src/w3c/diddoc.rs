@@ -18,26 +18,19 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
-use std::{
-    collections::HashMap,
-    fmt,
-    str::FromStr,
-    time::SystemTime,
-};
+use std::{collections::HashMap, fmt, str::FromStr, time::SystemTime};
 
-use serde::{de::DeserializeOwned, Deserialize, Serialize};
+use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use serde_json::{Map, Value};
 
-use boson_api::{utils, CryptoIdentity, Id};
+use boson_api::{CryptoIdentity, Id, utils};
 
 use crate::{
+    DIDUrl, Error, Result, VerificationMethod as VM, VerificationMethodType,
     card::{Card, Service as CardService},
     did_constants as constants,
     proof::{Proof, ProofPurpose, ProofType},
     w3c::{DIDDocumentBuilder, VerifiableCredential as VC},
-    DIDUrl, Error, Result,
-    VerificationMethod as VM,
-    VerificationMethodType,
 };
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -49,10 +42,7 @@ pub struct DIDDocument {
     )]
     contexts: Option<Vec<String>>,
 
-    #[serde(
-        rename = "id",
-        with = "crate::w3c::format::did_id",
-    )]
+    #[serde(rename = "id", with = "crate::w3c::format::did_id")]
     id: Id,
 
     #[serde(
@@ -83,18 +73,10 @@ pub struct DIDDocument {
     )]
     credentials: Option<Vec<VC>>,
 
-    #[serde(
-        rename = "service",
-        default,
-        skip_serializing_if = "utils::is_default"
-    )]
+    #[serde(rename = "service", default, skip_serializing_if = "utils::is_default")]
     services: Option<Vec<Service>>,
 
-    #[serde(
-        rename = "proof",
-        default,
-        skip_serializing_if = "Option::is_none"
-    )]
+    #[serde(rename = "proof", default, skip_serializing_if = "Option::is_none")]
     proof: Option<Proof>,
 }
 
@@ -319,8 +301,7 @@ impl DIDDocument {
         let id = id.to_string();
         self.credentials.as_ref().and_then(|values| {
             values.iter().find(|credential| {
-                credential.id() == id
-                    && credential.types().contains(&credential_type)
+                credential.id() == id && credential.types().contains(&credential_type)
             })
         })
     }
@@ -363,16 +344,12 @@ impl DIDDocument {
         self.service_by_didurl_with_type(&did_url, service_type)
     }
 
-    pub fn service_by_didurl_with_type(
-        &self,
-        id: &DIDUrl,
-        service_type: &str,
-    ) -> Option<&Service> {
+    pub fn service_by_didurl_with_type(&self, id: &DIDUrl, service_type: &str) -> Option<&Service> {
         let id = id.to_string();
         self.services.as_ref().and_then(|values| {
-            values.iter().find(|service| {
-                service.id() == id && service.service_type() == service_type
-            })
+            values
+                .iter()
+                .find(|service| service.id() == id && service.service_type() == service_type)
         })
     }
 
@@ -409,7 +386,9 @@ impl DIDDocument {
         }
         for method in self.authentications() {
             if method.is_reference()
-                && !methods.iter().any(|candidate| candidate.id() == method.id())
+                && !methods
+                    .iter()
+                    .any(|candidate| candidate.id() == method.id())
             {
                 return Err(Error::invalid_input(
                     "authentication contains an invalid reference",
@@ -418,7 +397,9 @@ impl DIDDocument {
         }
         for method in self.assertions() {
             if method.is_reference()
-                && !methods.iter().any(|candidate| candidate.id() == method.id())
+                && !methods
+                    .iter()
+                    .any(|candidate| candidate.id() == method.id())
             {
                 return Err(Error::invalid_input(
                     "assertion contains an invalid reference",

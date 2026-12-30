@@ -18,11 +18,7 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
-use std::{
-    collections::HashMap,
-    fmt,
-    ops::Deref,
-};
+use std::{collections::HashMap, fmt, ops::Deref};
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -30,7 +26,6 @@ use serde_json::Value;
 use boson_api::Id;
 
 use crate::{Error, Result};
-
 
 pub(crate) const ION_TTL: &str = "Ion-TTL";
 pub(crate) const ION_ENCRYPTED: &str = "Ion-Encrypted";
@@ -213,7 +208,9 @@ impl fmt::Display for IonObject {
     }
 }
 
-pub(crate) fn parse_encryption_descriptor(descriptor: Option<&str>) -> std::result::Result<usize, String> {
+pub(crate) fn parse_encryption_descriptor(
+    descriptor: Option<&str>,
+) -> std::result::Result<usize, String> {
     let Some(descriptor) = descriptor else {
         return Ok(CHUNK_SIZE);
     };
@@ -239,14 +236,19 @@ pub(crate) fn parse_encryption_descriptor(descriptor: Option<&str>) -> std::resu
         return Ok(chunk_size);
     }
 
-    Err(format!("Encryption descriptor carries no chunk size: {descriptor}"))
+    Err(format!(
+        "Encryption descriptor carries no chunk size: {descriptor}"
+    ))
 }
 
 pub(crate) fn encryption_descriptor(encrypted_chunk_size: usize) -> String {
     format!("{ION_ENCRYPTION_SECRETSTREAM}; chunk={encrypted_chunk_size}")
 }
 
-pub(crate) fn plain_text_size(cipher_text_size: u64, encrypted_chunk_size: usize) -> std::result::Result<u64, String> {
+pub(crate) fn plain_text_size(
+    cipher_text_size: u64,
+    encrypted_chunk_size: usize,
+) -> std::result::Result<u64, String> {
     let cipher_text_size = cipher_text_size as usize;
     if cipher_text_size < HEADER_BYTES + ABYTES {
         return Err(format!(

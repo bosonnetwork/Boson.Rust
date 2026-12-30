@@ -23,7 +23,7 @@ use std::{cell::RefCell, rc::Rc};
 use crate::{
     msg::{Body, LookupResponse},
     routing::{KBucket, KBucketEntry, KClosestNodes},
-    rpc::{rpc_target::TargetInfo, RpcCall, Target},
+    rpc::{RpcCall, Target, rpc_target::TargetInfo},
     task::{CandidateNode, ClosestCandidates, ClosestSet, Task, TaskData},
     utils::{is_any_unicast, is_bogon},
 };
@@ -46,7 +46,11 @@ impl LookupTaskData {
     pub(crate) fn new(target: Id, done_on_eligible_result: bool, developer_mode: bool) -> Self {
         Self {
             closest: ClosestSet::new(target, KBucket::MAX_ENTRIES),
-            candidates: ClosestCandidates::with_developer_mode(target, MAX_ITERATIONS, developer_mode),
+            candidates: ClosestCandidates::with_developer_mode(
+                target,
+                MAX_ITERATIONS,
+                developer_mode,
+            ),
             iteration_count: 0,
             target,
             done_on_eligible_result,

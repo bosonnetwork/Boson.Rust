@@ -21,7 +21,7 @@
 use std::time::Duration;
 
 use boson::director::{AdminClient, AdminOptions, NewUser, Sort, UserUpdate};
-use boson::{signature::KeyPair, Id};
+use boson::{Id, signature::KeyPair};
 use serde_json::Value;
 use tokio::{
     io::{AsyncReadExt, AsyncWriteExt},
@@ -123,9 +123,11 @@ async fn admin_users_plans_and_updates() {
         let (mut stream, _) = listener.accept().await.unwrap();
         let (headers, body) = read_request(&mut stream).await;
         assert!(headers.starts_with("POST /api/v1/admin/users HTTP/1.1"));
-        assert!(headers
-            .to_ascii_lowercase()
-            .contains("authorization: bearer "));
+        assert!(
+            headers
+                .to_ascii_lowercase()
+                .contains("authorization: bearer ")
+        );
         let body: Value = serde_json::from_slice(&body).unwrap();
         assert_eq!(body["userId"], target_id.to_base58());
         assert_eq!(body["passphrase"], "secret");
@@ -134,8 +136,10 @@ async fn admin_users_plans_and_updates() {
 
         let (mut stream, _) = listener.accept().await.unwrap();
         let (headers, _) = read_request(&mut stream).await;
-        assert!(headers
-            .starts_with("GET /api/v1/admin/users?page=1&pageSize=1&orderBy=name.asc HTTP/1.1"));
+        assert!(
+            headers
+                .starts_with("GET /api/v1/admin/users?page=1&pageSize=1&orderBy=name.asc HTTP/1.1")
+        );
         let profile = serde_json::json!({
             "id": target_id.to_base58(),
             "admin": false,

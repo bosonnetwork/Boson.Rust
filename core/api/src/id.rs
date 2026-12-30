@@ -18,19 +18,15 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
-use std::{
-    cmp::Ordering,
-    fmt, ops, str,
-    result::Result as StdResult,
-};
+use std::{cmp::Ordering, fmt, ops, result::Result as StdResult, str};
 
 use serde::{
+    Deserialize, Serialize,
     de::{self, Deserializer, Visitor},
     ser::Serializer,
-    Deserialize, Serialize,
 };
 
-use crate::{cryptobox, signature, ApiError, ApiResult};
+use crate::{ApiError, ApiResult, cryptobox, signature};
 
 pub const DID_PREFIX: &str = "did:boson:";
 
@@ -301,7 +297,9 @@ impl Id {
             .0
             .get(offset..end)
             .ok_or_else(|| ApiError::invalid_input("ID integer offset is out of range"))?;
-        Ok(u32::from_be_bytes(bytes.try_into().expect("four-byte slice")))
+        Ok(u32::from_be_bytes(
+            bytes.try_into().expect("four-byte slice"),
+        ))
     }
 
     /// Adds two ids using 256-bit unsigned two's-complement arithmetic.

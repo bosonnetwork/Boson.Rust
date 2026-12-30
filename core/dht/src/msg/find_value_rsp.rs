@@ -20,7 +20,7 @@
 
 use super::lookup_rsp::{Data, LookupResponse};
 use crate::{Error, Result};
-use boson_api::{cryptobox::Nonce, utils, Id, NodeInfo, Value};
+use boson_api::{Id, NodeInfo, Value, cryptobox::Nonce, utils};
 use serde::{Deserialize, Serialize};
 use std::fmt;
 
@@ -60,67 +60,31 @@ impl LookupResponse for FindValueResponse {
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct FindValueResponseRaw {
-    #[serde(
-        rename = "n4",
-        default,
-        skip_serializing_if = "utils::is_default"
-    )]
+    #[serde(rename = "n4", default, skip_serializing_if = "utils::is_default")]
     nodes4: Option<Vec<NodeInfo>>,
 
-    #[serde(
-        rename = "n6",
-        default,
-        skip_serializing_if = "utils::is_default"
-    )]
+    #[serde(rename = "n6", default, skip_serializing_if = "utils::is_default")]
     nodes6: Option<Vec<NodeInfo>>,
 
-    #[serde(
-        rename = "tok",
-        default,
-        skip_serializing_if = "utils::is_default"
-    )]
+    #[serde(rename = "tok", default, skip_serializing_if = "utils::is_default")]
     token: i32,
 
-    #[serde(
-        rename = "k",
-        default,
-        with = "utils::id_opt"
-    )]
+    #[serde(rename = "k", default, with = "utils::id_opt")]
     pk: Option<Id>,
 
-    #[serde(
-        rename = "rec",
-        default,
-        with = "utils::id_opt",
-    )]
+    #[serde(rename = "rec", default, with = "utils::id_opt")]
     rec: Option<Id>,
 
-    #[serde(
-        rename = "n",
-        default,
-        with = "utils::bytes_opt",
-    )]
+    #[serde(rename = "n", default, with = "utils::bytes_opt")]
     nonce: Option<Vec<u8>>,
 
-    #[serde(
-        rename = "seq",
-        default,
-        skip_serializing_if = "utils::is_default"
-    )]
+    #[serde(rename = "seq", default, skip_serializing_if = "utils::is_default")]
     seq: i32,
 
-    #[serde(
-        rename = "sig",
-        default,
-        with = "utils::bytes_opt",
-    )]
+    #[serde(rename = "sig", default, with = "utils::bytes_opt")]
     sig: Option<Vec<u8>>,
 
-    #[serde(
-        rename = "v",
-        default,
-        with = "utils::bytes_opt",
-    )]
+    #[serde(rename = "v", default, with = "utils::bytes_opt")]
     value: Option<Vec<u8>>,
 }
 

@@ -20,24 +20,15 @@
 
 use serde::Serialize;
 
-use boson_api::{
-    cbor::{self, Value as CborValue},
-    Id,
-};
 use crate::internal::{
-    ChannelSessionKeyRotation,
-    ContactMutation,
+    ChannelInfoUpdate, ChannelMembersRole, ChannelSessionKeyRotation, ContactMutation,
     NewChannelInfo,
-    ChannelMembersRole,
-    ChannelInfoUpdate,
 };
-use crate::{
-    invite_ticket::InviteTicket,
-    channel::Role,
-    Error,
-    Result,
+use crate::{Error, Result, channel::Role, invite_ticket::InviteTicket};
+use boson_api::{
+    Id,
+    cbor::{self, Value as CborValue},
 };
-
 
 use super::method::Method;
 

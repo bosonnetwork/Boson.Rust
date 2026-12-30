@@ -67,7 +67,7 @@ pub use boson_api::{
     connection_status_listener::{self, ConnectionStatusListener, ListenerRegistration},
     crypto_identity::{self, CryptoIdentity},
     cryptobox::{self, CryptoBox},
-    id::{self, Id, DID_PREFIX},
+    id::{self, DID_PREFIX, Id},
     identity::{self, Identity},
     lookup_option::{self, LookupOption},
     network::{self, Network},
@@ -91,8 +91,8 @@ pub use boson_identifier as did;
 #[cfg(feature = "identifier")]
 pub use boson_identifier::{
     cached_resolver, card, card_builder, credential, credential_builder, dht_registry,
-    dht_resolver, didurl, filesystem_resolution_cache, proof, registry, resolution_cache,
-    resolver, verification_method, vouch, vouch_builder, w3c,
+    dht_resolver, didurl, filesystem_resolution_cache, proof, registry, resolution_cache, resolver,
+    verification_method, vouch, vouch_builder, w3c,
 };
 
 #[cfg(feature = "dht")]

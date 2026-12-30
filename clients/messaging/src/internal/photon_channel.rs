@@ -18,40 +18,21 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
-use std::{
-    sync::Arc,
-    any::Any,
-    time::SystemTime,
-    collections::HashMap,
-};
-use serde::{Serialize, Deserialize};
+use serde::{Deserialize, Serialize};
+use std::{any::Any, collections::HashMap, sync::Arc, time::SystemTime};
 
-use boson_api::{
-    utils,
-    Id,
-    Identity,
+use super::{ChannelInfo, ChannelInfoUpdate, PhotonChannelMember, PhotonContact};
+use crate::{
+    ChannelEditorHandler, ChannelHandler, ChannelMemberHandler, ContactEditorHandler,
+    ContactHandler,
 };
 use crate::{
+    ChannelMember, Error, Result,
     channel::{Channel, Permission},
     contact::ContactType,
     internal::OpaqueContact,
-    ChannelMember,
-    Error,
-    Result,
 };
-use crate::{
-    ContactHandler,
-    ContactEditorHandler,
-    ChannelMemberHandler,
-    ChannelHandler,
-    ChannelEditorHandler
-};
-use super::{
-    PhotonContact,
-    PhotonChannelMember,
-    ChannelInfo,
-    ChannelInfoUpdate,
-};
+use boson_api::{Id, Identity, utils};
 
 /// Channel implementation backed by a local contact and its membership list.
 #[derive(Clone, Serialize, Deserialize)]
@@ -62,20 +43,11 @@ pub struct PhotonChannel {
     #[serde(rename = "p")]
     permission: i32,
 
-    #[serde(
-        rename = "nt",
-        default,
-        skip_serializing_if = "utils::is_default"
-    )]
+    #[serde(rename = "nt", default, skip_serializing_if = "utils::is_default")]
     notice: Option<String>,
 
-    #[serde(
-        rename = "a",
-        default,
-        skip_serializing_if = "utils::is_default"
-    )]
+    #[serde(rename = "a", default, skip_serializing_if = "utils::is_default")]
     announce: bool,
-
 
     #[serde(flatten)]
     contact: PhotonContact,
@@ -83,7 +55,7 @@ pub struct PhotonChannel {
     #[serde(skip)]
     members: HashMap<Id, PhotonChannelMember>,
     #[serde(skip)]
-    _members_loader: Option<Arc<dyn Fn() -> Vec<PhotonChannelMember> + Send + Sync>> ,
+    _members_loader: Option<Arc<dyn Fn() -> Vec<PhotonChannelMember> + Send + Sync>>,
     #[serde(skip)]
     members_epoch: u64,
 }
@@ -147,7 +119,9 @@ impl PhotonChannel {
         }
 
         if !members_map.contains_key(&self.owner) {
-            return Err(Error::invalid_state("Owner is not present in the members list"));
+            return Err(Error::invalid_state(
+                "Owner is not present in the members list",
+            ));
         }
 
         self.members = members_map;
@@ -169,10 +143,7 @@ impl PhotonChannel {
         self.members_epoch += 1;
     }
 
-    pub(crate) fn to_opaque(
-        &self,
-        identity: &boson_api::CryptoIdentity
-    ) -> Result<OpaqueContact> {
+    pub(crate) fn to_opaque(&self, identity: &boson_api::CryptoIdentity) -> Result<OpaqueContact> {
         let encoded = self.serialize();
         let encrypted = identity.encrypt(identity.id(), &encoded)?;
         Ok(OpaqueContact::new(
@@ -194,12 +165,12 @@ impl PhotonChannel {
 impl Eq for PhotonChannel {}
 impl PartialEq for PhotonChannel {
     fn eq(&self, other: &Self) -> bool {
-        self.owner == other.owner &&
-        self.permission == other.permission &&
-        self.notice == other.notice &&
-        self.announce == other.announce &&
-        self.members == other.members &&
-        self.contact == other.contact
+        self.owner == other.owner
+            && self.permission == other.permission
+            && self.notice == other.notice
+            && self.announce == other.announce
+            && self.members == other.members
+            && self.contact == other.contact
     }
 }
 
@@ -227,7 +198,8 @@ impl From<Channel> for PhotonChannel {
 impl From<&Channel> for PhotonChannel {
     fn from(value: &Channel) -> Self {
         let value: &dyn Any = &**value;
-        value.downcast_ref::<Self>()
+        value
+            .downcast_ref::<Self>()
             .expect("not a PhotonChannel object")
             .clone()
     }
@@ -240,11 +212,11 @@ impl From<&ChannelInfo> for PhotonChannel {
             members.insert(*member.id(), member.clone());
         }
         Self {
-            contact     : PhotonContact::from(info),
-            owner       : *info.owner_id(),
-            permission  : info.permission() as i32,
-            notice      : info.notice().map(ToString::to_string),
-            announce    : info.announce(),
+            contact: PhotonContact::from(info),
+            owner: *info.owner_id(),
+            permission: info.permission() as i32,
+            notice: info.notice().map(ToString::to_string),
+            announce: info.announce(),
             members,
             _members_loader: None,
             members_epoch: 0,
@@ -320,15 +292,18 @@ impl ChannelHandler for PhotonChannel {
     }
 
     fn banned(&self) -> usize {
-        self.members.values().filter(|member|
-            member.role() == crate::channel::Role::Banned
-        ).count()
+        self.members
+            .values()
+            .filter(|member| member.role() == crate::channel::Role::Banned)
+            .count()
     }
 
     fn members(&self) -> Vec<Box<dyn ChannelMemberHandler>> {
-        self.members.values().cloned().map(|m|
-            Box::new(m) as Box<dyn ChannelMemberHandler>
-        ).collect()
+        self.members
+            .values()
+            .cloned()
+            .map(|m| Box::new(m) as Box<dyn ChannelMemberHandler>)
+            .collect()
     }
 
     fn member(&self, member_id: &Id) -> Option<Box<dyn ChannelMemberHandler>> {
@@ -561,4 +536,3 @@ impl ContactEditorHandler for PhotonChannelEditor {
         Box::new((*self).build_inner()) as Box<dyn ContactHandler>
     }
 }
-

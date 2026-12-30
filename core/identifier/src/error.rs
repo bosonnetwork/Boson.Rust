@@ -154,7 +154,10 @@ mod tests {
 
     #[test]
     fn error_variants_format_and_preserve_sources() {
-        assert_eq!(Error::NotYetValid.to_string(), "credential is not yet valid");
+        assert_eq!(
+            Error::NotYetValid.to_string(),
+            "credential is not yet valid"
+        );
         assert_eq!(Error::Expired.to_string(), "credential has expired");
         assert!(Error::Expired.source().is_none());
 

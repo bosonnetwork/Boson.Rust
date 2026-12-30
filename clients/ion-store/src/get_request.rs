@@ -46,7 +46,9 @@ impl<'a> GetRequest<'a> {
 
     pub fn decrypt(mut self, key: impl AsRef<[u8]>) -> Result<Self> {
         if self.raw {
-            return Err(Error::invalid_input("decrypt() and raw() are mutually exclusive"));
+            return Err(Error::invalid_input(
+                "decrypt() and raw() are mutually exclusive",
+            ));
         }
         let key = key.as_ref();
         if key.len() != KEY_BYTES {

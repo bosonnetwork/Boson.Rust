@@ -19,7 +19,7 @@
 // SOFTWARE.
 
 use crate::{
-    msg::{msg::Kind, msg::TxId, Message},
+    msg::{Message, msg::Kind, msg::TxId},
     rpc::{Listener as CallListener, Target},
 };
 use boson_api::{EasyHandler, Id, LocalBoxHandler, LocalBoxTimerClient as TimerClient};
@@ -174,9 +174,10 @@ impl RpcCall {
         self.state = new_state;
 
         if new_state == State::Timeout
-            && let Some(h) = self.timeout_handler.take() {
-                h.cb(&());
-            }
+            && let Some(h) = self.timeout_handler.take()
+        {
+            h.cb(&());
+        }
 
         let Some(l) = self.listener.take() else {
             return;

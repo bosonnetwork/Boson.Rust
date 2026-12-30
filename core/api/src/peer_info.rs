@@ -18,32 +18,33 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
+use serde::{Deserialize, Serialize};
+use sha2::{Digest, Sha256};
 use std::{
     collections::HashMap,
     fmt,
     hash::{Hash, Hasher},
     result::Result as StdResult,
 };
-use sha2::{Digest, Sha256};
 use unicode_normalization::UnicodeNormalization;
-use serde::{Deserialize, Serialize};
 
 use crate::{
+    ApiError, ApiResult, CryptoIdentity, Id, Identity,
     signature::{self, KeyPair, PrivateKey},
-    utils, ApiError, ApiResult, CryptoIdentity, Id, Identity,
+    utils,
 };
 
 #[derive(Default)]
 pub struct PeerBuilder<'a> {
-    identity        : Option<CryptoIdentity>,
+    identity: Option<CryptoIdentity>,
     keep_private_key: bool,
-    seq             : i32,
-    node            : Option<&'a CryptoIdentity>,
-    fingerprint     : u64,
-    endpoint        : Option<String>,
-    extra           : Option<Vec<u8>>,
+    seq: i32,
+    node: Option<&'a CryptoIdentity>,
+    fingerprint: u64,
+    endpoint: Option<String>,
+    extra: Option<Vec<u8>>,
 
-    for_update      : Option<PeerInfo>,
+    for_update: Option<PeerInfo>,
 }
 
 impl<'a> PeerBuilder<'a> {
@@ -137,7 +138,9 @@ impl<'a> PeerBuilder<'a> {
             return Err(ApiError::invalid_state("Endpoint cannot be empty."));
         }
         if self.seq < 0 {
-            return Err(ApiError::invalid_input("Sequence number cannot be negative."));
+            return Err(ApiError::invalid_input(
+                "Sequence number cannot be negative.",
+            ));
         }
 
         if let Some(for_update) = self.for_update.as_ref() {
@@ -184,8 +187,7 @@ impl<'a> PeerBuilder<'a> {
             self.fingerprint
         };
 
-        let payload = endpoint.len()
-            + self.extra.as_ref().map_or(0, |extra| extra.len());
+        let payload = endpoint.len() + self.extra.as_ref().map_or(0, |extra| extra.len());
         if payload > Self::MAX_PAYLOAD_BYTES {
             return Err(ApiError::invalid_state(format!(
                 "Invalid endpoint and extra data: {payload} bytes together, longer than the {} they share",
@@ -194,21 +196,14 @@ impl<'a> PeerBuilder<'a> {
         }
 
         let private_key = if self.keep_private_key {
-            self.identity.as_ref().map(|identity| {
-                identity
-                    .signature_key()
-                    .private_key()
-                    .as_bytes()
-                    .to_vec()
-            })
+            self.identity
+                .as_ref()
+                .map(|identity| identity.signature_key().private_key().as_bytes().to_vec())
         } else {
             None
         };
 
-        let identity = self
-            .identity
-            .take()
-            .expect("identity is ensured above");
+        let identity = self.identity.take().expect("identity is ensured above");
         PeerInfo::new(
             identity,
             private_key,
@@ -216,7 +211,7 @@ impl<'a> PeerBuilder<'a> {
             self.seq,
             fingerprint,
             endpoint.clone(),
-            self.extra.take()
+            self.extra.take(),
         )
     }
 }
@@ -250,7 +245,6 @@ impl PeerInfo {
         endpoint: String,
         extra: Option<Vec<u8>>,
     ) -> ApiResult<Self> {
-
         let pk: Id = *peer.id();
         let (node_id, node_sig) = if let Some(identity) = node_identity {
             let nodeid = *identity.id();
@@ -428,18 +422,13 @@ impl PeerInfo {
                 return false;
             };
 
-            let digest = Self::node_digest(
-                self.pk.as_bytes(),
-                nodeid,
-                self.fingerprint,
-                self.seq,
-            );
+            let digest = Self::node_digest(self.pk.as_bytes(), nodeid, self.fingerprint, self.seq);
 
             let pk = nodeid.to_signature_key();
             if !signature::verify(&digest, node_sig, &pk) {
                 return false;
             }
-        } 
+        }
 
         let digest = Self::digest(
             self.pk.as_bytes(),
@@ -448,7 +437,7 @@ impl PeerInfo {
             self.node_sig.as_deref(),
             self.fingerprint,
             &self.endpoint,
-            self.extra.as_deref()
+            self.extra.as_deref(),
         );
 
         signature::verify(&digest, &self.sig, &self.pk.to_signature_key())
@@ -461,7 +450,7 @@ impl PeerInfo {
         node_sig: Option<&[u8]>,
         fingerprint: u64,
         endpoint: &str,
-        extra: Option<&[u8]>
+        extra: Option<&[u8]>,
     ) -> Vec<u8> {
         let mut sha = Sha256::new();
         sha.update(pk);
@@ -552,11 +541,7 @@ struct PeerInfoRaw {
     #[serde(rename = "id", with = "utils::id")]
     pk: Id,
 
-    #[serde(
-        rename = "seq",
-        default,
-        with = "utils::num",
-    )]
+    #[serde(rename = "seq", default, with = "utils::num")]
     seq: i32,
 
     #[serde(
@@ -575,30 +560,16 @@ struct PeerInfoRaw {
     )]
     node_sig: Option<Vec<u8>>,
 
-    #[serde(
-        rename = "sig",
-        with = "utils::bytes"
-    )]
+    #[serde(rename = "sig", with = "utils::bytes")]
     sig: Vec<u8>,
 
-    #[serde(
-        rename = "f",
-        default,
-        skip_serializing_if = "utils::is_default"
-    )]
+    #[serde(rename = "f", default, skip_serializing_if = "utils::is_default")]
     fingerprint: u64,
 
-    #[serde(
-        rename = "e",
-        skip_serializing_if = "utils::is_default"
-    )]
+    #[serde(rename = "e", skip_serializing_if = "utils::is_default")]
     endpoint: String,
 
-    #[serde(
-        rename = "ex",
-        default,
-        with = "utils::bytes_opt",
-    )]
+    #[serde(rename = "ex", default, with = "utils::bytes_opt")]
     extra: Option<Vec<u8>>,
 }
 

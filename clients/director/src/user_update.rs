@@ -20,7 +20,6 @@
 
 use serde_json::{Map, Value};
 
-
 #[derive(Clone, Debug, Default)]
 pub struct UserUpdate {
     fields: Map<String, Value>,

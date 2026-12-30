@@ -19,8 +19,8 @@
 // SOFTWARE.
 
 use boson::{
-    did::{VerificationMethod, VerificationMethodType},
     Id,
+    did::{VerificationMethod, VerificationMethodType},
 };
 
 #[cfg(test)]

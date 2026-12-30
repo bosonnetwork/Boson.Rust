@@ -18,18 +18,16 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
+use serde::{Deserialize, Serialize};
 use std::{fmt, hash};
-use serde::{Serialize, Deserialize};
 
+use crate::internal::PhotonContact;
+use crate::{Error, Result};
 use boson_api::{
+    CryptoIdentity, Id, Identity,
     cbor::{self, Value},
     utils,
-    CryptoIdentity,
-    Id,
-    Identity,
 };
-use crate::{Error, Result};
-use crate::internal::PhotonContact;
 
 #[derive(Debug, Serialize, Deserialize)]
 pub(crate) struct OpaqueContact {
@@ -40,7 +38,7 @@ pub(crate) struct OpaqueContact {
     revision: i32,
 
     #[serde(rename = "d", with = "utils::bytes")]
-    data: Vec<u8>
+    data: Vec<u8>,
 }
 
 impl OpaqueContact {
@@ -68,7 +66,9 @@ impl OpaqueContact {
         // 1. Decrypt: the envelope that was sealed for ourselves.
         let encoded = identity
             .decrypt(identity.id(), &self.data)
-            .map_err(|error| Error::authentication(format!("Decrypting contact failed: {error}")))?;
+            .map_err(|error| {
+                Error::authentication(format!("Decrypting contact failed: {error}"))
+            })?;
 
         // 2. Decode: the CBOR bytes back into a document.
         let Value::Map(mut decoded) = cbor::from_slice::<Value>(&encoded)
@@ -82,7 +82,10 @@ impl OpaqueContact {
             .iter()
             .any(|(key, _)| matches!(key, Value::Text(k) if k == "v"))
         {
-            decoded.push((Value::Text("v".into()), Value::Integer(self.revision.into())));
+            decoded.push((
+                Value::Text("v".into()),
+                Value::Integer(self.revision.into()),
+            ));
         }
 
         let mut contact: PhotonContact = cbor::from_value(&Value::Map(decoded))
@@ -100,9 +103,7 @@ impl OpaqueContact {
 impl Eq for OpaqueContact {}
 impl PartialEq for OpaqueContact {
     fn eq(&self, other: &Self) -> bool {
-        self.id == other.id &&
-        self.revision == other.revision &&
-        self.data == other.data
+        self.id == other.id && self.revision == other.revision && self.data == other.data
     }
 }
 
@@ -116,11 +117,10 @@ impl hash::Hash for OpaqueContact {
 
 impl fmt::Display for OpaqueContact {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f,
+        write!(
+            f,
             "OpaqueContact={{ id: {}, revision: {}, data: {:?} }}",
-            self.id,
-            self.revision,
-            self.data
+            self.id, self.revision, self.data
         )
     }
 }

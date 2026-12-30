@@ -19,12 +19,11 @@
 // SOFTWARE.
 
 use boson::activeproxy::{Client, Options};
-use boson::{signature::KeyPair, Id};
+use boson::{Id, signature::KeyPair};
 
 #[cfg(test)]
 mod tests {
     use super::*;
-
 
     fn options(service_peerid: &Id, service: &str) -> Options {
         let user_key = KeyPair::random();

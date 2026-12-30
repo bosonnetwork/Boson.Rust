@@ -29,49 +29,38 @@ pub(crate) mod topic;
 
 pub(crate) mod session_context;
 
-pub(crate) mod message_originated;
-pub(crate) mod message_builder;
 pub(crate) mod channel_member;
+pub(crate) mod message_builder;
+pub(crate) mod message_originated;
 
+pub(crate) mod engine;
 pub(crate) mod messaging_repository;
 pub(crate) mod verticle;
-pub(crate) mod engine;
 
-pub(crate) mod photon_message;
 pub(crate) mod photon_channel;
 pub(crate) mod photon_contact;
-pub(crate) mod photon_friend;
 pub(crate) mod photon_conversation;
+pub(crate) mod photon_friend;
 pub(crate) mod photon_friend_request;
+pub(crate) mod photon_message;
 
 pub(crate) use {
+    channel_member::PhotonChannelMember,
     dto::{
-        ChannelInfo,
-        ChannelInfoUpdate,
-        ChannelMembersRole,
-        ChannelSessionKeyRotation,
-        ContactMutation,
-        ContactSync,
-        MutationData,
-        NewChannelInfo,
-        OpaqueContact,
-        SyncType,
+        ChannelInfo, ChannelInfoUpdate, ChannelMembersRole, ChannelSessionKeyRotation,
+        ContactMutation, ContactSync, MutationData, NewChannelInfo, OpaqueContact, SyncType,
     },
-
+    message_builder::ClientMessageBuilder,
+    message_originated::MessageOriginated,
+    messaging_repository::MessagingRepository,
     photon_channel::PhotonChannel,
     photon_contact::PhotonContact,
-    channel_member::PhotonChannelMember,
-    photon_conversation::PhotonConversation,
-    photon_message::PhotonMessage,
     photon_content::PhotonContent,
+    photon_conversation::PhotonConversation,
     photon_friend::PhotonFriend,
     photon_friend_request::PhotonFriendRequest,
-
-    message_builder::ClientMessageBuilder,
-
-    session_context::{SessionContext, SessionContextFactory},
-    message_originated::MessageOriginated,
+    photon_message::PhotonMessage,
     serde as serde_utils,
+    session_context::{SessionContext, SessionContextFactory},
     topic::Topic,
-    messaging_repository::MessagingRepository
 };

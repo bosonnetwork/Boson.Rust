@@ -21,18 +21,16 @@
 use std::{
     collections::HashMap,
     path::Path,
-    sync::{
-        atomic::{AtomicBool, Ordering},
-    },
+    sync::atomic::{AtomicBool, Ordering},
 };
 
 use reqwest::{
+    Client as HttpClient, Response, StatusCode,
     header::{
-        HeaderMap, HeaderName, HeaderValue, ACCEPT, AUTHORIZATION, CONTENT_DISPOSITION,
-        CONTENT_TYPE,
+        ACCEPT, AUTHORIZATION, CONTENT_DISPOSITION, CONTENT_TYPE, HeaderMap, HeaderName,
+        HeaderValue,
     },
     redirect::Policy,
-    Client as HttpClient, Response, StatusCode,
 };
 use serde::Deserialize;
 use serde_json::Value;
@@ -43,14 +41,14 @@ use boson_api::Id;
 use boson_crypto::secret_stream;
 
 use crate::{
+    BytesIonObject, GetRequest, IonObject, Options, PaginatedResult, PutRequest,
     auth::TokenSource,
     errors::{Error, ErrorKind, IonStoreError, Result},
     ion_object::{
-        encryption_descriptor, parse_encryption_descriptor,
         CHUNK_SIZE, CHUNK_SIZE_FOR_ENCRYPTION, HEADER_BYTES, ION_CONTENT_ID, ION_ENCRYPTED,
-        ION_ENCRYPTION, ION_EXPIRE_AT, ION_TTL, ION_URI_SCHEME,
+        ION_ENCRYPTION, ION_EXPIRE_AT, ION_TTL, ION_URI_SCHEME, encryption_descriptor,
+        parse_encryption_descriptor,
     },
-    BytesIonObject, GetRequest, IonObject, Options, PaginatedResult, PutRequest,
 };
 
 const API_VERSION_PREFIX: &str = "/v1";
@@ -300,7 +298,11 @@ impl IonStore {
         let mut headers = HeaderMap::new();
         insert_header(&mut headers, CONTENT_TYPE.as_str(), &content_type)?;
         if let Some(name) = name.as_deref() {
-            insert_header(&mut headers, CONTENT_DISPOSITION.as_str(), &content_disposition(name))?;
+            insert_header(
+                &mut headers,
+                CONTENT_DISPOSITION.as_str(),
+                &content_disposition(name),
+            )?;
         }
         if request.ttl > 0 {
             insert_header(&mut headers, ION_TTL, &request.ttl.to_string())?;
@@ -372,11 +374,7 @@ impl IonStore {
         } else {
             format!("objects/{id}")
         };
-        let response = self
-            .client
-            .get(self.endpoint(&path)?)
-            .send()
-            .await?;
+        let response = self.client.get(self.endpoint(&path)?).send().await?;
         if response.status() == StatusCode::NOT_FOUND {
             return Ok(None);
         }
@@ -384,9 +382,8 @@ impl IonStore {
             return Err(response_error(response).await.into());
         }
         let headers = response.headers().clone();
-        let content_id_header = header_value(&headers, ION_CONTENT_ID).ok_or_else(|| {
-            IonStoreError::integrity("Missing Ion-Content-Id header")
-        })?;
+        let content_id_header = header_value(&headers, ION_CONTENT_ID)
+            .ok_or_else(|| IonStoreError::integrity("Missing Ion-Content-Id header"))?;
         let expected_content_id = content_id_header.parse::<Id>().map_err(|error| {
             IonStoreError::integrity(format!("Malformed Ion-Content-Id header: {error}"))
         })?;
@@ -427,10 +424,12 @@ impl IonStore {
         let mut metadata = HashMap::new();
         for (name, value) in &headers {
             let name = name.as_str();
-            if name.to_ascii_lowercase().starts_with("ion-") && !is_reserved(name)
-                && let Ok(value) = value.to_str() {
-                    metadata.insert(ion_metadata_key(name), Value::String(value.to_owned()));
-                }
+            if name.to_ascii_lowercase().starts_with("ion-")
+                && !is_reserved(name)
+                && let Ok(value) = value.to_str()
+            {
+                metadata.insert(ion_metadata_key(name), Value::String(value.to_owned()));
+            }
         }
         let expire_at = header_value(&headers, ION_EXPIRE_AT)
             .and_then(|value| value.parse::<u64>().ok())
@@ -548,7 +547,12 @@ fn ion_metadata_key(name: &str) -> String {
 }
 
 fn file_content_type(path: &Path) -> Option<&'static str> {
-    match path.extension().and_then(|extension| extension.to_str())?.to_ascii_lowercase().as_str() {
+    match path
+        .extension()
+        .and_then(|extension| extension.to_str())?
+        .to_ascii_lowercase()
+        .as_str()
+    {
         "png" => Some("image/png"),
         "jpg" | "jpeg" => Some("image/jpeg"),
         "json" => Some("application/json"),
@@ -599,7 +603,8 @@ fn content_disposition(name: &str) -> String {
     let ascii: String = name
         .chars()
         .map(|character| {
-            if !('\u{20}'..='\u{7e}').contains(&character) || character == '"' || character == '\\' {
+            if !('\u{20}'..='\u{7e}').contains(&character) || character == '"' || character == '\\'
+            {
                 '_'
             } else {
                 character
@@ -657,11 +662,7 @@ fn parse_content_disposition(value: &str) -> Option<String> {
         .next()
         .unwrap_or_default()
         .to_string();
-    if value.is_empty() {
-        None
-    } else {
-        Some(value)
-    }
+    if value.is_empty() { None } else { Some(value) }
 }
 
 fn percent_decode(value: &str) -> String {
@@ -669,12 +670,14 @@ fn percent_decode(value: &str) -> String {
     let mut output = Vec::with_capacity(bytes.len());
     let mut index = 0;
     while index < bytes.len() {
-        if bytes[index] == b'%' && index + 2 < bytes.len()
-            && let Ok(byte) = u8::from_str_radix(&value[index + 1..index + 3], 16) {
-                output.push(byte);
-                index += 3;
-                continue;
-            }
+        if bytes[index] == b'%'
+            && index + 2 < bytes.len()
+            && let Ok(byte) = u8::from_str_radix(&value[index + 1..index + 3], 16)
+        {
+            output.push(byte);
+            index += 3;
+            continue;
+        }
         output.push(bytes[index]);
         index += 1;
     }

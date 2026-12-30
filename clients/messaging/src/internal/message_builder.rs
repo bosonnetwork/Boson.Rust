@@ -18,32 +18,20 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
-use std::{
-    future::Future,
-    pin::Pin,
-    sync::Arc,
-};
+use std::{future::Future, pin::Pin, sync::Arc};
 
 use boson_api::Id;
 
-use crate::{
-    content_type,
-    ContentDisposition,
-    Error,
-    Message,
-    MessageListener,
-    Result,
-    CONTENT_DISPOSITION_HEADER,
-};
-use crate::internal::PhotonContent;
 use super::photon_content::ContentFormat;
+use crate::internal::PhotonContent;
+use crate::{
+    CONTENT_DISPOSITION_HEADER, ContentDisposition, Error, Message, MessageListener, Result,
+    content_type,
+};
 
 use crate::MessageBuilderHandler;
 
-use super::{
-    verticle,
-    verticle::Event,
-};
+use super::{verticle, verticle::Event};
 
 pub struct ClientMessageBuilder {
     recipient: Option<Id>,
@@ -81,12 +69,19 @@ impl MessageBuilderHandler for ClientMessageBuilder {
         self
     }
 
-    fn with_content_type(mut self: Box<Self>, content_type: &str) -> Box<dyn MessageBuilderHandler> {
-        self.content.set_header(content_type::HEADER_NAME, content_type);
+    fn with_content_type(
+        mut self: Box<Self>,
+        content_type: &str,
+    ) -> Box<dyn MessageBuilderHandler> {
+        self.content
+            .set_header(content_type::HEADER_NAME, content_type);
         self
     }
 
-    fn with_content_disposition(mut self: Box<Self>, disposition: ContentDisposition) -> Box<dyn MessageBuilderHandler> {
+    fn with_content_disposition(
+        mut self: Box<Self>,
+        disposition: ContentDisposition,
+    ) -> Box<dyn MessageBuilderHandler> {
         let value = disposition.value();
         self.content.set_header(CONTENT_DISPOSITION_HEADER, value);
         self
@@ -106,7 +101,10 @@ impl MessageBuilderHandler for ClientMessageBuilder {
         self
     }
 
-    fn with_content_object(mut self: Box<Self>, object: serde_json::Value) -> Box<dyn MessageBuilderHandler> {
+    fn with_content_object(
+        mut self: Box<Self>,
+        object: serde_json::Value,
+    ) -> Box<dyn MessageBuilderHandler> {
         let headers = self.content.headers_cbor().clone();
         self.content = PhotonContent::object_with_headers(headers, &object)
             .expect("JSON value should serialize to CBOR");
@@ -134,15 +132,18 @@ impl MessageBuilderHandler for ClientMessageBuilder {
                 .ok_or_else(|| Error::invalid_state("Messaging client is not running"))?;
 
             let mut content = self.content;
-            if !content.headers_cbor().contains_key(content_type::HEADER_NAME) {
+            if !content
+                .headers_cbor()
+                .contains_key(content_type::HEADER_NAME)
+            {
                 let default = match content.format() {
                     ContentFormat::Text => None,
-                    ContentFormat::Binary => Some(
-                        content_type::ContentType::ApplicationOctetStream.as_str(),
-                    ),
-                    ContentFormat::Object => Some(
-                        content_type::ContentType::ApplicationCbor.as_str(),
-                    ),
+                    ContentFormat::Binary => {
+                        Some(content_type::ContentType::ApplicationOctetStream.as_str())
+                    }
+                    ContentFormat::Object => {
+                        Some(content_type::ContentType::ApplicationCbor.as_str())
+                    }
                 };
                 if let Some(default) = default {
                     content.set_header(content_type::HEADER_NAME, default);
@@ -151,12 +152,10 @@ impl MessageBuilderHandler for ClientMessageBuilder {
 
             let (promise, future) = verticle::Promise::pair();
             sender
-                .send(verticle::Event::ContentMessage(
-                    verticle::Body(
-                        (recipient, content),
-                        promise,
-                    ),
-                ))
+                .send(verticle::Event::ContentMessage(verticle::Body(
+                    (recipient, content),
+                    promise,
+                )))
                 .map_err(|_| Error::invalid_state("Messaging verticle event channel closed"))?;
 
             let message = future.await?;

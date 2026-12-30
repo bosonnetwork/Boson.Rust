@@ -18,25 +18,11 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
-use serde::{Serialize, Deserialize};
+use serde::{Deserialize, Serialize};
 
-use boson_api::{
-    utils,
-    Id,
-};
-use crate::{
-    Error,
-    MessageOriginated,
-    Result,
-    SessionInfo,
-};
-use super::{
-    ChannelInfo,
-    ChannelInfoUpdate,
-    ChannelMembersRole,
-    ContactSync,
-    PhotonChannelMember,
-};
+use super::{ChannelInfo, ChannelInfoUpdate, ChannelMembersRole, ContactSync, PhotonChannelMember};
+use crate::{Error, MessageOriginated, Result, SessionInfo};
+use boson_api::{Id, utils};
 
 #[derive(Debug, Serialize, Deserialize)]
 #[serde(tag = "e", content = "b")]
@@ -107,9 +93,8 @@ impl Notification {
     }
 
     pub(crate) fn parse(payload: &[u8]) -> Result<Self> {
-        boson_api::cbor::from_slice(payload).map_err(|e|
-            Error::encoding(format!("deserializing notification error: {e}"))
-        )
+        boson_api::cbor::from_slice(payload)
+            .map_err(|e| Error::encoding(format!("deserializing notification error: {e}")))
     }
 }
 

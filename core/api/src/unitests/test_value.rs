@@ -19,16 +19,8 @@
 // SOFTWARE.
 
 use crate::{
-    cryptobox,
-    cryptobox::CryptoBox,
-    signature,
-    CryptoIdentity,
-    EncryptedBuilder,
-    Id,
-    Identity,
-    ImmutableBuilder as ValueBuilder,
-    SignedBuilder,
-    Value,
+    CryptoIdentity, EncryptedBuilder, Id, Identity, ImmutableBuilder as ValueBuilder,
+    SignedBuilder, Value, cryptobox, cryptobox::CryptoBox, signature,
 };
 
 #[cfg(test)]

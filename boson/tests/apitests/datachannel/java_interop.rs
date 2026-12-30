@@ -99,9 +99,7 @@ fn compute_java_classpath() -> std::result::Result<String, String> {
     }
 
     let Some(java_root) = testenv::java_root() else {
-        return Err(
-            "BOSON_TEST_JAVA_ROOT is not set; Boson Java is unavailable".to_owned(),
-        );
+        return Err("BOSON_TEST_JAVA_ROOT is not set; Boson Java is unavailable".to_owned());
     };
     let java_module = java_root.join("clients/data-channel");
     let pom = java_module.join("pom.xml");
@@ -133,7 +131,10 @@ fn compute_java_classpath() -> std::result::Result<String, String> {
     if need_compile || need_cp {
         let mvn = if cfg!(windows) { "mvn.cmd" } else { "mvn" };
         let mut cmd = std::process::Command::new(mvn);
-        cmd.current_dir(&java_module).arg("-f").arg("pom.xml").arg("-o");
+        cmd.current_dir(&java_module)
+            .arg("-f")
+            .arg("pom.xml")
+            .arg("-o");
         if need_compile {
             cmd.arg("test-compile");
         }
@@ -142,9 +143,7 @@ fn compute_java_classpath() -> std::result::Result<String, String> {
             .arg("-DincludeScope=test");
 
         let output = cmd.output().map_err(|e| {
-            format!(
-                "Failed to invoke '{mvn}' to prepare Boson Java interop classpath ({e})"
-            )
+            format!("Failed to invoke '{mvn}' to prepare Boson Java interop classpath ({e})")
         })?;
         if !output.status.success() {
             let stderr = String::from_utf8_lossy(&output.stderr);
@@ -574,7 +573,8 @@ async fn verify_rust_concurrent_tcp_echo(
 #[tokio::test]
 #[ignore = "live Java <-> Rust interop test; requires compiled Boson/clients/data-channel test classpath"]
 async fn interop_rust_offerer_to_java_answerer_datachannel() {
-    let Some(cp) = resolve_java_classpath("interop_rust_offerer_to_java_answerer_datachannel") else {
+    let Some(cp) = resolve_java_classpath("interop_rust_offerer_to_java_answerer_datachannel")
+    else {
         return;
     };
     let bind_ip = pick_bind_ipv4();
@@ -674,7 +674,8 @@ async fn interop_rust_offerer_to_java_answerer_datachannel() {
 #[tokio::test]
 #[ignore = "live Java <-> Rust interop test; requires compiled Boson/clients/data-channel test classpath"]
 async fn interop_java_offerer_to_rust_answerer_datachannel() {
-    let Some(cp) = resolve_java_classpath("interop_java_offerer_to_rust_answerer_datachannel") else {
+    let Some(cp) = resolve_java_classpath("interop_java_offerer_to_rust_answerer_datachannel")
+    else {
         return;
     };
     let bind_ip = pick_bind_ipv4();

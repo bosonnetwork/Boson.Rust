@@ -25,12 +25,12 @@ use std::{
     sync::Arc,
 };
 
-use boson_api::{logger, Id};
+use boson_api::{Id, logger};
 
 use super::{
+    Error, Result,
     options::Options,
     verticle::{self, VerticleClient},
-    Error, Result,
 };
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -185,9 +185,10 @@ impl ActiveProxyClient {
 
         self.state.set(State::Stopped);
         if let Some(mut v) = self.verticle.take()
-            && let Err(e) = v.stop().await {
-                error!("Failed to stop ActiveProxy verticle cleanly: {e}");
-            }
+            && let Err(e) = v.stop().await
+        {
+            error!("Failed to stop ActiveProxy verticle cleanly: {e}");
+        }
 
         info!("ActiveProxy instance stopped.");
     }

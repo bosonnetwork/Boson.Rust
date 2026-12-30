@@ -27,36 +27,24 @@ use std::{
 
 use serde::{Deserialize, Serialize};
 
-use boson_api::{signature, utils, CryptoIdentity, Id};
+use boson_api::{CryptoIdentity, Id, signature, utils};
 
 use crate::{
-    date::date_opt,
-    w3c::VerifiablePresentation as VP,
-    Credential, Error, Result, VouchBuilder,
+    Credential, Error, Result, VouchBuilder, date::date_opt, w3c::VerifiablePresentation as VP,
 };
 
 #[derive(Debug, Clone, Eq, Serialize, Deserialize)]
 pub struct Vouch {
-    #[serde(
-        rename = "id",
-        default,
-        skip_serializing_if = "utils::is_default"
-    )]
+    #[serde(rename = "id", default, skip_serializing_if = "utils::is_default")]
     id: Option<String>,
 
-    #[serde(rename = "t",
-        default,
-        skip_serializing_if = "utils::is_default"
-    )]
+    #[serde(rename = "t", default, skip_serializing_if = "utils::is_default")]
     types: Option<Vec<String>>,
 
     #[serde(rename = "h")]
     holder: Id,
 
-    #[serde(
-        rename = "c",
-        skip_serializing_if = "Vec::is_empty"
-    )]
+    #[serde(rename = "c", skip_serializing_if = "Vec::is_empty")]
     credentials: Vec<Credential>,
 
     #[serde(
@@ -143,7 +131,9 @@ impl Vouch {
     }
 
     pub fn credential(&self, id: &str) -> Option<&Credential> {
-        self.credentials.iter().find(|credential| credential.id() == id)
+        self.credentials
+            .iter()
+            .find(|credential| credential.id() == id)
     }
 
     pub fn credentials_by_id(&self, id: &str) -> Vec<&Credential> {

@@ -20,7 +20,6 @@
 
 use std::fmt;
 
-
 /// Pending sign-in request. Holds the secret needed by `finish_sign_in`.
 pub struct PendingSignIn {
     request_id: String,

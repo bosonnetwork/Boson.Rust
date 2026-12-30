@@ -18,13 +18,8 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
-use crate::{
-    task::{candidate_node::CandidateNode, closest_set::ClosestSet},
-};
-use boson_api::{
-    Id,
-    NodeInfo,
-};
+use crate::task::{candidate_node::CandidateNode, closest_set::ClosestSet};
+use boson_api::{Id, NodeInfo};
 use std::{cell::RefCell, rc::Rc};
 
 fn make_candidate(distance: usize) -> Rc<RefCell<CandidateNode>> {

@@ -241,7 +241,10 @@ enum IdentityCommand {
 
 fn main() {
     let matches = Cli::command().get_matches();
-    eprintln!("boson-director-cli {}: not implemented yet", command_path(&matches));
+    eprintln!(
+        "boson-director-cli {}: not implemented yet",
+        command_path(&matches)
+    );
     std::process::exit(2);
 }
 

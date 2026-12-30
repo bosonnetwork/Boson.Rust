@@ -18,14 +18,9 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
-use super::lookup_req::{
-    Data as LookupData,
-    LookupRequest,
-    WANT4_MASK,
-    WANT6_MASK
-};
+use super::lookup_req::{Data as LookupData, LookupRequest, WANT4_MASK, WANT6_MASK};
 use crate::{Error, Result};
-use boson_api::{utils, Id};
+use boson_api::{Id, utils};
 use serde::{Deserialize, Serialize};
 use std::fmt;
 
@@ -67,7 +62,7 @@ struct FindValueRequestRaw {
     #[serde(
         rename = "cas",
         default = "default_expected_seq",
-        with = "utils::expected_seq",
+        with = "utils::expected_seq"
     )]
     expected_seq: i32,
 }

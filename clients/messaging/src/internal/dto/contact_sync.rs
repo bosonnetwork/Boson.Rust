@@ -18,17 +18,13 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
-use serde::{Serialize, Deserialize};
-use serde_repr::{Serialize_repr, Deserialize_repr};
+use serde::{Deserialize, Serialize};
+use serde_repr::{Deserialize_repr, Serialize_repr};
 
+use super::{ContactMutation, OpaqueContact};
 use crate::{Error, Result};
-use super::{
-    ContactMutation,
-    OpaqueContact,
-};
 
-#[derive(Serialize_repr, Deserialize_repr)]
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Serialize_repr, Deserialize_repr, Debug, Clone, Copy, PartialEq, Eq)]
 #[repr(i32)]
 pub(crate) enum SyncType {
     UpToDate = 0,
@@ -137,7 +133,6 @@ impl ContactSync {
     }
 }
 
-
 #[derive(Deserialize)]
 struct ContactSyncRaw {
     #[serde(rename = "v")]
@@ -146,18 +141,10 @@ struct ContactSyncRaw {
     #[serde(rename = "t")]
     kind: SyncType,
 
-    #[serde(
-        rename = "d",
-        default,
-        skip_serializing_if = "utils::is_default"
-    )]
+    #[serde(rename = "d", default, skip_serializing_if = "utils::is_default")]
     mutations: Option<Vec<ContactMutation>>,
 
-    #[serde(
-        rename = "s",
-        default,
-        skip_serializing_if = "utils::is_default"
-    )]
+    #[serde(rename = "s", default, skip_serializing_if = "utils::is_default")]
     contacts: Option<Vec<OpaqueContact>>,
 }
 

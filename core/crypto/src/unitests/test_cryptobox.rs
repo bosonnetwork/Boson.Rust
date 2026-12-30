@@ -23,8 +23,9 @@
 use std::collections::HashSet;
 
 use crate::{
+    Error,
     cryptobox::{self, CryptoBox, KeyPair, Nonce, PrivateKey, PublicKey},
-    signature, Error,
+    signature,
 };
 
 #[test]
@@ -50,10 +51,8 @@ fn one_shot_matches_precomputed() {
     let bob = KeyPair::random();
     let nonce = Nonce::random();
 
-    let cipher =
-        cryptobox::encrypt(b"msg", &nonce, bob.public_key(), alice.private_key()).unwrap();
-    let plain =
-        cryptobox::decrypt(&cipher, &nonce, alice.public_key(), bob.private_key()).unwrap();
+    let cipher = cryptobox::encrypt(b"msg", &nonce, bob.public_key(), alice.private_key()).unwrap();
+    let plain = cryptobox::decrypt(&cipher, &nonce, alice.public_key(), bob.private_key()).unwrap();
     assert_eq!(plain, b"msg");
 
     let b2a = CryptoBox::try_from((alice.public_key(), bob.private_key())).unwrap();
@@ -65,15 +64,12 @@ fn sealed_box_roundtrip() {
     let bob = KeyPair::random();
     let cipher = CryptoBox::encrypt_sealed(b"anon", bob.public_key()).unwrap();
     assert_eq!(cipher.len(), b"anon".len() + CryptoBox::SEAL_BYTES);
-    let plain =
-        CryptoBox::decrypt_sealed(&cipher, bob.public_key(), bob.private_key()).unwrap();
+    let plain = CryptoBox::decrypt_sealed(&cipher, bob.public_key(), bob.private_key()).unwrap();
     assert_eq!(plain, b"anon");
 
     let eve = KeyPair::random();
     assert!(CryptoBox::decrypt_sealed(&cipher, eve.public_key(), eve.private_key()).is_err());
-    assert!(
-        CryptoBox::decrypt_sealed(&cipher[..10], bob.public_key(), bob.private_key()).is_err()
-    );
+    assert!(CryptoBox::decrypt_sealed(&cipher[..10], bob.public_key(), bob.private_key()).is_err());
 }
 
 #[test]
@@ -132,8 +128,7 @@ fn ed25519_to_curve25519_agrees_both_sides() {
 
     let cipher =
         cryptobox::encrypt(b"x25519", &nonce, bob.public_key(), alice.private_key()).unwrap();
-    let plain =
-        cryptobox::decrypt(&cipher, &nonce, alice.public_key(), bob.private_key()).unwrap();
+    let plain = cryptobox::decrypt(&cipher, &nonce, alice.public_key(), bob.private_key()).unwrap();
     assert_eq!(plain, b"x25519");
 }
 
@@ -200,8 +195,7 @@ fn from_keys_into_keys_and_nonce_next() {
 fn module_level_sealed_box_functions_roundtrip() {
     let bob = KeyPair::random();
     let cipher = cryptobox::encrypt_sealed(b"secret", bob.public_key()).unwrap();
-    let plain =
-        cryptobox::decrypt_sealed(&cipher, bob.public_key(), bob.private_key()).unwrap();
+    let plain = cryptobox::decrypt_sealed(&cipher, bob.public_key(), bob.private_key()).unwrap();
     assert_eq!(plain, b"secret");
 
     let mut cipher_buf = [0u8; 6 + CryptoBox::SEAL_BYTES];
@@ -211,8 +205,13 @@ fn module_level_sealed_box_functions_roundtrip() {
     );
     let mut plain_buf = [0u8; 6];
     assert_eq!(
-        cryptobox::decrypt_sealed_into(&cipher_buf, &mut plain_buf, bob.public_key(), bob.private_key())
-            .unwrap(),
+        cryptobox::decrypt_sealed_into(
+            &cipher_buf,
+            &mut plain_buf,
+            bob.public_key(),
+            bob.private_key()
+        )
+        .unwrap(),
         6
     );
     assert_eq!(&plain_buf, b"secret");
@@ -237,7 +236,13 @@ fn short_ciphertext_returns_decryption_failed() {
         Err(Error::DecryptionFailed)
     );
     assert_eq!(
-        cryptobox::decrypt_into(&short, &mut out, &nonce, bob.public_key(), alice.private_key()),
+        cryptobox::decrypt_into(
+            &short,
+            &mut out,
+            &nonce,
+            bob.public_key(),
+            alice.private_key()
+        ),
         Err(Error::DecryptionFailed)
     );
 
@@ -271,7 +276,10 @@ fn public_key_and_nonce_display_and_hash() {
         format!("0x{}", hex::encode(kp.public_key().as_bytes()))
     );
     assert!(nonce.to_string().starts_with("0x"));
-    assert_eq!(nonce.to_string(), format!("0x{}", hex::encode(nonce.as_bytes())));
+    assert_eq!(
+        nonce.to_string(),
+        format!("0x{}", hex::encode(nonce.as_bytes()))
+    );
 
     let mut pks = HashSet::new();
     pks.insert(kp.public_key().clone());

@@ -8,7 +8,7 @@ use std::{
     time::UNIX_EPOCH,
 };
 
-use base64::{engine::general_purpose::STANDARD, Engine as _};
+use base64::{Engine as _, engine::general_purpose::STANDARD};
 use boson::did::Card;
 use boson::{CryptoIdentity, Identity};
 
@@ -16,9 +16,10 @@ const JAVA_PROBE: &str = "tests/compat/identifier/java/CardCompatProbe.java";
 
 fn find_java_classpath() -> Option<String> {
     if let Ok(classpath) = env::var("BOSON_JAVA_COMPAT_CLASSPATH")
-        && !classpath.trim().is_empty() {
-            return Some(classpath);
-        }
+        && !classpath.trim().is_empty()
+    {
+        return Some(classpath);
+    }
 
     let manifest = Path::new(env!("CARGO_MANIFEST_DIR"));
     let lib = manifest.join("../../boson-3.2.1/lib");
@@ -106,16 +107,10 @@ fn rust_card_cbor_is_readable_by_java() {
         ),
         ("services".to_string(), card.services().len().to_string()),
         ("cardGenuine".to_string(), card.is_genuine().to_string()),
-        (
-            "signature".to_string(),
-            STANDARD.encode(card.signature()),
-        ),
+        ("signature".to_string(), STANDARD.encode(card.signature())),
         ("signedAt".to_string(), signed_at),
         ("credentialId".to_string(), profile.id().to_string()),
-        (
-            "credentialTypes".to_string(),
-            profile.types().join(","),
-        ),
+        ("credentialTypes".to_string(), profile.types().join(",")),
         (
             "credentialName".to_string(),
             profile

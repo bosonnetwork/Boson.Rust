@@ -21,12 +21,10 @@
 use std::net::SocketAddr;
 use std::time::Duration;
 
-use boson_api::Id;
 use crate::{
-    DefaultSuspiciousNodeDetector,
-    DisabledSuspiciousNodeDetector,
-    SuspiciousNodeDetector,
+    DefaultSuspiciousNodeDetector, DisabledSuspiciousNodeDetector, SuspiciousNodeDetector,
 };
+use boson_api::Id;
 
 #[test]
 fn test_observe_and_last_known_id() {
@@ -44,11 +42,8 @@ fn test_observe_and_last_known_id() {
 
 #[test]
 fn test_observation_hits_make_node_suspicious_before_ban() {
-    let mut detector = DefaultSuspiciousNodeDetector::new(
-        Duration::from_secs(60),
-        32,
-        Duration::from_secs(60),
-    );
+    let mut detector =
+        DefaultSuspiciousNodeDetector::new(Duration::from_secs(60), 32, Duration::from_secs(60));
     let addr = "127.0.0.1:39002".parse::<SocketAddr>().unwrap();
 
     detector.observe(addr, Id::random());
@@ -62,11 +57,8 @@ fn test_observation_hits_make_node_suspicious_before_ban() {
 
 #[test]
 fn test_host_gets_banned_after_threshold() {
-    let mut detector = DefaultSuspiciousNodeDetector::new(
-        Duration::from_secs(60),
-        3,
-        Duration::from_secs(60),
-    );
+    let mut detector =
+        DefaultSuspiciousNodeDetector::new(Duration::from_secs(60), 3, Duration::from_secs(60));
     let addr = "127.0.0.1:39003".parse::<SocketAddr>().unwrap();
 
     detector.inconsistent(addr, Some(Id::random()));
@@ -79,14 +71,15 @@ fn test_host_gets_banned_after_threshold() {
 
 #[test]
 fn test_reused_id_across_many_addresses_bans_related_hosts() {
-    let mut detector = DefaultSuspiciousNodeDetector::new(
-        Duration::from_secs(60),
-        32,
-        Duration::from_secs(60),
-    );
+    let mut detector =
+        DefaultSuspiciousNodeDetector::new(Duration::from_secs(60), 32, Duration::from_secs(60));
     let id = Id::random();
     let addrs = (1..=8)
-        .map(|octet| format!("127.0.0.{}:39010", octet).parse::<SocketAddr>().unwrap())
+        .map(|octet| {
+            format!("127.0.0.{}:39010", octet)
+                .parse::<SocketAddr>()
+                .unwrap()
+        })
         .collect::<Vec<_>>();
 
     for addr in &addrs {
@@ -101,11 +94,8 @@ fn test_reused_id_across_many_addresses_bans_related_hosts() {
 
 #[test]
 fn test_purge_expires_observations_and_bans() {
-    let mut detector = DefaultSuspiciousNodeDetector::new(
-        Duration::from_millis(1),
-        1,
-        Duration::from_millis(1),
-    );
+    let mut detector =
+        DefaultSuspiciousNodeDetector::new(Duration::from_millis(1), 1, Duration::from_millis(1));
     let observed_addr = "127.0.0.1:39020".parse::<SocketAddr>().unwrap();
     let banned_addr = "127.0.0.2:39020".parse::<SocketAddr>().unwrap();
 
@@ -120,11 +110,8 @@ fn test_purge_expires_observations_and_bans() {
 
 #[test]
 fn test_clear_resets_all_state() {
-    let mut detector = DefaultSuspiciousNodeDetector::new(
-        Duration::from_secs(60),
-        2,
-        Duration::from_secs(60),
-    );
+    let mut detector =
+        DefaultSuspiciousNodeDetector::new(Duration::from_secs(60), 2, Duration::from_secs(60));
     let observed_addr = "127.0.0.1:39030".parse::<SocketAddr>().unwrap();
     let banned_addr = "127.0.0.2:39030".parse::<SocketAddr>().unwrap();
 
@@ -137,7 +124,6 @@ fn test_clear_resets_all_state() {
     assert_eq!(detector.banned_size(), 0);
     assert!(!detector.is_suspicious(&observed_addr));
 }
-
 
 #[test]
 fn test_observed_reports_identity_churn() {
@@ -154,11 +140,8 @@ fn test_observed_reports_identity_churn() {
 
 #[test]
 fn test_ipv6_sources_share_a_64_bucket() {
-    let mut detector = DefaultSuspiciousNodeDetector::new(
-        Duration::from_secs(60),
-        3,
-        Duration::from_secs(60),
-    );
+    let mut detector =
+        DefaultSuspiciousNodeDetector::new(Duration::from_secs(60), 3, Duration::from_secs(60));
     let addr1 = "[2001:db8:1:1::1]:39050".parse::<SocketAddr>().unwrap();
     let addr2 = "[2001:db8:1:1::2]:39051".parse::<SocketAddr>().unwrap();
     let addr3 = "[2001:db8:1:1::3]:39052".parse::<SocketAddr>().unwrap();
@@ -175,11 +158,8 @@ fn test_ipv6_sources_share_a_64_bucket() {
 
 #[test]
 fn test_ban_expires_lazily() {
-    let mut detector = DefaultSuspiciousNodeDetector::new(
-        Duration::from_secs(60),
-        1,
-        Duration::from_millis(1),
-    );
+    let mut detector =
+        DefaultSuspiciousNodeDetector::new(Duration::from_secs(60), 1, Duration::from_millis(1));
     let addr = "127.0.0.1:39060".parse::<SocketAddr>().unwrap();
 
     detector.malformed_message(addr);

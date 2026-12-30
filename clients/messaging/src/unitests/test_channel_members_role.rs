@@ -1,16 +1,13 @@
-use boson_api::{
-    cbor::{self, Value},
-    Id,
-};
-use crate::Role;
 use super::ChannelMembersRole;
+use crate::Role;
+use boson_api::{
+    Id,
+    cbor::{self, Value},
+};
 
 #[test]
 fn test_serde() {
-    let members_role = ChannelMembersRole::new(
-        vec![Id::default()],
-        Role::Moderator
-    );
+    let members_role = ChannelMembersRole::new(vec![Id::default()], Role::Moderator);
     let value = cbor::to_value(&members_role).unwrap();
     let Value::Map(fields) = &value else {
         panic!("channel member role must serialize as a map");

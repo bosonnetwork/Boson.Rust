@@ -30,15 +30,10 @@ use std::{
     hash::{Hash, Hasher},
 };
 
-use libsodium_rs::{
-    crypto_box as cbox,
-    crypto_hash::sha512,
-    crypto_scalarmult::curve25519,
-    utils,
-};
+use libsodium_rs::{crypto_box as cbox, crypto_hash::sha512, crypto_scalarmult::curve25519, utils};
 use static_assertions::const_assert;
 
-use crate::{signature, Error, Result};
+use crate::{Error, Result, signature};
 
 const_assert!(PrivateKey::BYTES == cbox::SECRETKEYBYTES);
 const_assert!(PublicKey::BYTES == cbox::PUBLICKEYBYTES);
@@ -661,12 +656,7 @@ impl TryFrom<(&PublicKey, &PrivateKey)> for CryptoBox {
 ///
 /// Returns [`Error::LengthOverflow`] on length overflow, or [`Error::EncryptionFailed`] if
 /// encryption fails.
-pub fn encrypt(
-    plain: &[u8],
-    nonce: &Nonce,
-    pk: &PublicKey,
-    sk: &PrivateKey,
-) -> Result<Vec<u8>> {
+pub fn encrypt(plain: &[u8], nonce: &Nonce, pk: &PublicKey, sk: &PrivateKey) -> Result<Vec<u8>> {
     plain
         .len()
         .checked_add(CryptoBox::MAC_BYTES)
@@ -681,12 +671,7 @@ pub fn encrypt(
 ///
 /// Returns [`Error::DecryptionFailed`] if `cipher` is shorter than [`CryptoBox::MAC_BYTES`] or
 /// authentication/decryption fails.
-pub fn decrypt(
-    cipher: &[u8],
-    nonce: &Nonce,
-    pk: &PublicKey,
-    sk: &PrivateKey,
-) -> Result<Vec<u8>> {
+pub fn decrypt(cipher: &[u8], nonce: &Nonce, pk: &PublicKey, sk: &PrivateKey) -> Result<Vec<u8>> {
     if cipher.len() < CryptoBox::MAC_BYTES {
         return Err(Error::DecryptionFailed);
     }

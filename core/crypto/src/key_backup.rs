@@ -32,7 +32,7 @@ use std::fmt::{self, Write as _};
 
 use rand::RngExt;
 
-use crate::{signature, Error, Result};
+use crate::{Error, Result, signature};
 
 /// The key file's name, as the apps and the user portal name it.
 pub const FILE_NAME: &str = "boson-user-key.txt";
@@ -292,7 +292,12 @@ pub fn challenge_with<R: rand::Rng + ?Sized>(base58: &str, random: &mut R) -> Re
 
 /// Whether the two answers match the challenged groups. Base58 is case-sensitive; spaces are ignored.
 #[must_use]
-pub fn verify(base58: &str, challenge: &Challenge, first_answer: &str, second_answer: &str) -> bool {
+pub fn verify(
+    base58: &str,
+    challenge: &Challenge,
+    first_answer: &str,
+    second_answer: &str,
+) -> bool {
     let groups = groups(base58);
     let answered = |index: usize, answer: &str| {
         groups.get(index).is_some_and(|group| {

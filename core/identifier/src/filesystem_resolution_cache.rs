@@ -80,12 +80,7 @@ impl ResolutionCache for FileSystemResolutionCache {
             return Ok(None);
         }
         let result: ResolutionResult<Card> = boson_api::cbor::from_slice(&fs::read(path)?)?;
-        if result.succeeded()
-            && result
-                .result
-                .as_ref()
-                .is_none_or(|c| !c.is_genuine())
-        {
+        if result.succeeded() && result.result.as_ref().is_none_or(|c| !c.is_genuine()) {
             let _ = fs::remove_file(self.file(id));
             return Ok(None);
         }

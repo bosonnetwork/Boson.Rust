@@ -34,14 +34,13 @@ pub use {
     client::{Client, IonStore},
     errors::{
         DecryptionError, Error, ErrorKind, ForbiddenError, InvalidRequestError, IonStoreError,
-        IonStoreException, IonStoreIOError, IonStoreServerError, MetabaseError,
-        ObjectIntegrityError, ObjectNotFoundError, ObjectTooLargeError, PeerNotFoundError,
-        PeerRequestError, PeerResponseError, QuotaExceededError, RateLimitError, Result,
-        ServiceBusyError, TtlExceededError, UnauthorizedError, NO_ERROR_CODE, NO_HTTP_STATUS,
+        IonStoreException, IonStoreIOError, IonStoreServerError, MetabaseError, NO_ERROR_CODE,
+        NO_HTTP_STATUS, ObjectIntegrityError, ObjectNotFoundError, ObjectTooLargeError,
+        PeerNotFoundError, PeerRequestError, PeerResponseError, QuotaExceededError, RateLimitError,
+        Result, ServiceBusyError, TtlExceededError, UnauthorizedError,
     },
     get_request::GetRequest,
     ion_object::{BytesIonObject, IonObject, PaginatedResult},
     options::Options,
     put_request::{PutContent, PutRequest},
 };
-

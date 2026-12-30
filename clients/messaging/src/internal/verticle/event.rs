@@ -18,25 +18,15 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
-use boson_api::Id;
-use crate::{
-    InviteTicket,
-    message::Message,
-    SessionInfo,
-};
-use crate::internal::{
-    ChannelMembersRole,
-    PhotonChannel,
-    PhotonConversation,
-    PhotonFriendRequest,
-    PhotonContact,
-    PhotonContent,
-    PhotonMessage,
-    NewChannelInfo,
-};
 use super::promise::Promise;
+use crate::internal::{
+    ChannelMembersRole, NewChannelInfo, PhotonChannel, PhotonContact, PhotonContent,
+    PhotonConversation, PhotonFriendRequest, PhotonMessage,
+};
+use crate::{InviteTicket, SessionInfo, message::Message};
+use boson_api::Id;
 
-pub(crate) struct Body<I,O>(pub(crate) I, pub(crate) Promise<O>);
+pub(crate) struct Body<I, O>(pub(crate) I, pub(crate) Promise<O>);
 
 pub(crate) enum Event {
     Start(Body<(), ()>),
@@ -82,6 +72,5 @@ pub(crate) enum Event {
     GetContacts(Body<Option<Id>, Vec<PhotonContact>>),
     UpdateContact(Body<PhotonContact, ()>),
     RemoveContacts(Body<Vec<Id>, ()>),
-    ClearContacts(Body<(), ()>)
+    ClearContacts(Body<(), ()>),
 }
-

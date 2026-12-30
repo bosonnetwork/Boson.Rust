@@ -1,23 +1,23 @@
-use std::time::{Duration, SystemTime};
-use serial_test::serial;
-use tokio::{sync::mpsc, time};
-use boson::{signature::KeyPair, Id};
 use super::setup::{self, TestUser};
 use boson::messaging::{
-    Client,
-    channel::Channel,
-    Options,
     ChannelListener,
+    Client,
     ContactType,
     //ContactHandler,
     Message,
     MessageListener,
     MessageType,
     MessagingClient,
+    Options,
     Permission,
     Role,
-   // FriendRequest,
+    // FriendRequest,
+    channel::Channel,
 };
+use boson::{Id, signature::KeyPair};
+use serial_test::serial;
+use std::time::{Duration, SystemTime};
+use tokio::{sync::mpsc, time};
 
 fn build_options(user: TestUser) -> Options {
     setup::build_options(user).unwrap()
@@ -30,7 +30,9 @@ fn synthetic_options() -> Options {
     builder.with_user_keypair(KeyPair::random());
     builder.with_device_keypair(KeyPair::random());
     builder.with_data_dir(std::env::temp_dir().join(".testing_messaging_synthetic"));
-    builder.with_database("jdbc:sqlite:messaging.db", 1).unwrap();
+    builder
+        .with_database("jdbc:sqlite:messaging.db", 1)
+        .unwrap();
     builder.with_log_level(log::LevelFilter::Debug);
     builder.build().unwrap()
 }
@@ -65,8 +67,7 @@ impl MessageListener for MessageCapture {
                 .map(|content| content.content_type().to_string())
                 .unwrap_or_default(),
             body: content.and_then(|content| content.as_binary().ok()),
-            text: content
-                .and_then(|content| content.as_text().ok()),
+            text: content.and_then(|content| content.as_text().ok()),
         };
         self.received
             .send(captured)
@@ -105,11 +106,7 @@ fn create_clients(first: TestUser, second: TestUser) -> (Client, Client) {
 fn create_clients_with_recipient_message_capture(
     first_user: TestUser,
     second_user: TestUser,
-) -> (
-    Client,
-    Client,
-    mpsc::UnboundedReceiver<CapturedMessage>,
-) {
+) -> (Client, Client, mpsc::UnboundedReceiver<CapturedMessage>) {
     let first = Client::new(build_options(first_user));
     let (second, receiver) = create_client_with_message_capture(second_user);
     (first, second, receiver)
@@ -118,11 +115,7 @@ fn create_clients_with_recipient_message_capture(
 fn create_clients_with_sender_message_capture(
     first_user: TestUser,
     second_user: TestUser,
-) -> (
-    Client,
-    Client,
-    mpsc::UnboundedReceiver<CapturedMessage>,
-) {
+) -> (Client, Client, mpsc::UnboundedReceiver<CapturedMessage>) {
     let (first, receiver) = create_client_with_message_capture(first_user);
     let second = Client::new(build_options(second_user));
     (first, second, receiver)
@@ -156,9 +149,11 @@ async fn wait_for_friend_request(
     time::timeout(Duration::from_secs(15), async {
         loop {
             if let Some(request) = client.get_friend_request(user_id).await.unwrap()
-                && request.created() == created_at && request.is_accepted() == accepted {
-                    return request;
-                }
+                && request.created() == created_at
+                && request.is_accepted() == accepted
+            {
+                return request;
+            }
             time::sleep(Duration::from_millis(50)).await;
         }
     })
@@ -169,12 +164,7 @@ async fn wait_for_friend_request(
 async fn wait_for_conversation(client: &Client, id: Id) {
     time::timeout(Duration::from_secs(15), async {
         loop {
-            if client
-                .conversation(&id)
-                .await
-                .unwrap()
-                .is_some()
-            {
+            if client.conversation(&id).await.unwrap().is_some() {
                 return;
             }
             time::sleep(Duration::from_millis(50)).await;
@@ -392,32 +382,14 @@ async fn make_friends_by_request(bob: &Client, alice: &Client) {
     assert!(!outgoing_request.is_accepted());
     check_friend_requests(bob, alice_id, false).await;
 
-    let incoming = wait_for_friend_request(
-        alice,
-        bob_id,
-        outgoing_request.created(),
-        false,
-    )
-    .await;
+    let incoming = wait_for_friend_request(alice, bob_id, outgoing_request.created(), false).await;
     assert_eq!(incoming.hello(), Some("hello"));
     check_friend_requests(alice, bob_id, false).await;
 
     assert!(alice.accept_friend_request(bob_id).await.is_ok());
 
-    wait_for_friend_request(
-        bob,
-        alice_id,
-        outgoing_request.created(),
-        true,
-    )
-    .await;
-    wait_for_friend_request(
-        alice,
-        bob_id,
-        outgoing_request.created(),
-        true,
-    )
-    .await;
+    wait_for_friend_request(bob, alice_id, outgoing_request.created(), true).await;
+    wait_for_friend_request(alice, bob_id, outgoing_request.created(), true).await;
 
     check_friend_requests(bob, alice_id, true).await;
     check_friend_requests(alice, bob_id, true).await;
@@ -427,16 +399,8 @@ async fn make_friends_by_request(bob: &Client, alice: &Client) {
 
 async fn make_friends_with_keypair(first: &Client, second: &Client, session_key: KeyPair) {
     let (first_rc, second_rc) = tokio::join!(
-        first.add_friend(
-            *second.user_id(),
-            session_key.clone(),
-            Some("hello,alice")
-        ),
-        second.add_friend(
-            *first.user_id(),
-            session_key.clone(),
-            Some("hello,bob")
-        ),
+        first.add_friend(*second.user_id(), session_key.clone(), Some("hello,alice")),
+        second.add_friend(*first.user_id(), session_key.clone(), Some("hello,bob")),
     );
     assert!(first_rc.is_ok());
     assert!(second_rc.is_ok());
@@ -458,11 +422,7 @@ async fn create_channel(
         .expect("Channel creation should succeed")
 }
 
-async fn create_channel_with_member(
-    bob: &Client,
-    alice: &Client,
-    name: &str,
-) -> (Id, Channel) {
+async fn create_channel_with_member(bob: &Client, alice: &Client, name: &str) -> (Id, Channel) {
     let channel = create_channel(bob, Permission::OwnerInvite, name, None, false).await;
     let channel_id = *channel.id();
     assert!(channel.has_member(bob.user_id()));
@@ -487,13 +447,13 @@ mod accessors {
 
     #[test]
     fn test_client_accessories() {
-        let options     = synthetic_options();
-        let user_id     = *options.user_id();
-        let device_id   = *options.device_id();
-        let peer_id     = *options.peer_id();
-        let endpoint    = options.peer_endpoint().as_str().to_string();
-        let data_dir    = options.data_dir().to_path_buf();
-        let database_uri    = options.database_uri().to_string();
+        let options = synthetic_options();
+        let user_id = *options.user_id();
+        let device_id = *options.device_id();
+        let peer_id = *options.peer_id();
+        let endpoint = options.peer_endpoint().as_str().to_string();
+        let data_dir = options.data_dir().to_path_buf();
+        let database_uri = options.database_uri().to_string();
         let database_schema = options.database_schema().to_string();
 
         let client = Client::new(options);
@@ -626,11 +586,30 @@ mod lifecycle {
             assert!(client.remove_conversation(&user_id).await.is_err());
             assert!(client.remove_conversations(&[user_id]).await.is_err());
 
-            assert!(client.get_messages_until(user_id, None, 10, 0).await.is_err());
-            assert!(client.get_messages_in_range(user_id, SystemTime::UNIX_EPOCH, SystemTime::UNIX_EPOCH + Duration::from_millis(1)).await.is_err());
+            assert!(
+                client
+                    .get_messages_until(user_id, None, 10, 0)
+                    .await
+                    .is_err()
+            );
+            assert!(
+                client
+                    .get_messages_in_range(
+                        user_id,
+                        SystemTime::UNIX_EPOCH,
+                        SystemTime::UNIX_EPOCH + Duration::from_millis(1)
+                    )
+                    .await
+                    .is_err()
+            );
             assert!(client.remove_message(1).await.is_err());
             assert!(client.remove_messages(&[1, 2]).await.is_err());
-            assert!(client.remove_messages_by_conversation(&user_id).await.is_err());
+            assert!(
+                client
+                    .remove_messages_by_conversation(&user_id)
+                    .await
+                    .is_err()
+            );
 
             assert!(client.sessions().await.is_err());
             assert!(client.revoke_session(&user_id).await.is_err());
@@ -642,28 +621,65 @@ mod lifecycle {
             assert!(client.remove_friend_request(user_id).await.is_err());
             assert!(client.remove_friend_requests(&[user_id]).await.is_err());
             assert!(client.clear_friend_requests().await.is_err());
-            assert!(client.add_friend(user_id, KeyPair::random(), Some("remark")).await.is_err());
+            assert!(
+                client
+                    .add_friend(user_id, KeyPair::random(), Some("remark"))
+                    .await
+                    .is_err()
+            );
             assert!(client.block_user(user_id).await.is_err());
 
-            assert!(client
-                .create_channel(
-                    Permission::OwnerInvite,
-                    "channel",
-                    None::<String>,
-                    false
-                )
-                .await
-                .is_err());
+            assert!(
+                client
+                    .create_channel(Permission::OwnerInvite, "channel", None::<String>, false)
+                    .await
+                    .is_err()
+            );
             assert!(client.remove_channel(&channel_id).await.is_err());
             assert!(client.join_channel(ticket).await.is_err());
             assert!(client.leave_channel(&channel_id).await.is_err());
-            assert!(client.create_invite_ticket(&channel_id, None).await.is_err());
-            assert!(client.transfer_channel_ownership(&channel_id, user_id).await.is_err());
-            assert!(client.rotate_channel_session_key(&channel_id).await.is_err());
-            assert!(client.set_channel_members_role(&channel_id, &[user_id], Role::Member).await.is_err());
-            assert!(client.ban_channel_members(&channel_id, &[user_id]).await.is_err());
-            assert!(client.unban_channel_members(&channel_id, &[user_id]).await.is_err());
-            assert!(client.remove_channel_members(&channel_id, &[user_id]).await.is_err());
+            assert!(
+                client
+                    .create_invite_ticket(&channel_id, None)
+                    .await
+                    .is_err()
+            );
+            assert!(
+                client
+                    .transfer_channel_ownership(&channel_id, user_id)
+                    .await
+                    .is_err()
+            );
+            assert!(
+                client
+                    .rotate_channel_session_key(&channel_id)
+                    .await
+                    .is_err()
+            );
+            assert!(
+                client
+                    .set_channel_members_role(&channel_id, &[user_id], Role::Member)
+                    .await
+                    .is_err()
+            );
+            assert!(
+                client
+                    .ban_channel_members(&channel_id, &[user_id])
+                    .await
+                    .is_err()
+            );
+            assert!(
+                client
+                    .unban_channel_members(&channel_id, &[user_id])
+                    .await
+                    .is_err()
+            );
+            assert!(
+                client
+                    .remove_channel_members(&channel_id, &[user_id])
+                    .await
+                    .is_err()
+            );
 
             assert!(client.contact(&user_id).await.is_err());
             assert!(client.contacts().await.is_err());
@@ -692,42 +708,61 @@ mod lifecycle {
         let client = Client::new(synthetic_options());
 
         let error = client
-            .friend_request(*client.user_id(), Some("hello")).await
-            .err().unwrap().to_string();
+            .friend_request(*client.user_id(), Some("hello"))
+            .await
+            .err()
+            .unwrap()
+            .to_string();
         assert!(error.contains("Cannot send friend request to yourself"));
 
         let error = client
-            .accept_friend_request(*client.user_id()).await
-            .err().unwrap().to_string();
+            .accept_friend_request(*client.user_id())
+            .await
+            .err()
+            .unwrap()
+            .to_string();
         assert!(error.contains("Cannot accept friend request from yourself"));
 
         let error = client
-            .revoke_session(client.device_id()).await
-            .err().unwrap().to_string();
+            .revoke_session(client.device_id())
+            .await
+            .err()
+            .unwrap()
+            .to_string();
         assert!(error.contains("Cannot revoke the current session"));
 
         let error = client
-            .create_channel(Permission::Public, "   ", None::<String>, false).await
-            .err().unwrap().to_string();
+            .create_channel(Permission::Public, "   ", None::<String>, false)
+            .await
+            .err()
+            .unwrap()
+            .to_string();
         assert!(error.contains("Channel name is required"));
 
-        let error = client
-            .remove_contacts(&[]).await
-            .err().unwrap().to_string();
+        let error = client.remove_contacts(&[]).await.err().unwrap().to_string();
         assert!(error.contains("No contact IDs specified"));
 
         // Empty batches short-circuit successfully without a connection.
         assert!(client.remove_friend_requests(&[]).await.is_ok());
 
         let error = client
-            .message(None).with_content_text("body").send().await
-            .err().unwrap().to_string();
+            .message(None)
+            .with_content_text("body")
+            .send()
+            .await
+            .err()
+            .unwrap()
+            .to_string();
         assert!(error.contains("Message recipient is required"));
 
         let recipient = Id::from(KeyPair::random().public_key());
         let error = client
-            .message(Some(recipient)).send().await
-            .err().unwrap().to_string();
+            .message(Some(recipient))
+            .send()
+            .await
+            .err()
+            .unwrap()
+            .to_string();
         assert!(error.contains("Message content is required"));
     }
 }
@@ -1113,9 +1148,7 @@ mod channels {
             assert_eq!(contact.contact_type(), ContactType::Channel);
             assert_eq!(contact.name(), Some("API channel creation"));
             let contacts = bob.contacts().await.unwrap();
-            assert!(contacts
-                .iter()
-                .any(|contact| contact.id() == &channel_id));
+            assert!(contacts.iter().any(|contact| contact.id() == &channel_id));
 
             let error = bob
                 .create_channel(Permission::Public, "   ", None::<String>, false)
@@ -1156,10 +1189,7 @@ mod channels {
             assert!(bob.update_channel_info(&updated).await.is_ok());
 
             let updated_contact = bob.contact(&channel_id).await.unwrap().unwrap();
-            assert_eq!(
-                updated_contact.name(),
-                Some("API channel creation updated")
-            );
+            assert_eq!(updated_contact.name(), Some("API channel creation updated"));
             assert!(updated_contact.updated() >= contact.updated());
 
             let error = bob
@@ -1279,7 +1309,8 @@ mod channels {
             assert_eq!(captured.text.as_deref(), Some(body));
             assert_eq!(
                 captured.body,
-                sent.payload_as_content().and_then(|content| content.as_binary().ok())
+                sent.payload_as_content()
+                    .and_then(|content| content.as_binary().ok())
             );
 
             let conversation = bob
@@ -1292,12 +1323,13 @@ mod channels {
             assert_eq!(conversation.contact().id(), &channel_id);
             assert_eq!(conversation.contact().contact_type(), ContactType::Channel);
             assert_eq!(conversation.preview().unwrap(), Some(body));
-            assert!(bob
-                .conversations()
-                .await
-                .unwrap()
-                .iter()
-                .any(|conversation| conversation.id() == &channel_id));
+            assert!(
+                bob.conversations()
+                    .await
+                    .unwrap()
+                    .iter()
+                    .any(|conversation| conversation.id() == &channel_id)
+            );
 
             assert!(alice.leave_channel(&channel_id).await.is_ok());
             assert!(alice.contact(&channel_id).await.unwrap().is_none());
@@ -1339,14 +1371,16 @@ mod channels {
             assert!(error.contains("Only a channel owner or moderator"));
 
             // The owner may promote and demote members.
-            assert!(bob
-                .set_channel_members_role(&channel_id, &[alice_id], Role::Moderator)
-                .await
-                .is_ok());
-            assert!(bob
-                .set_channel_members_role(&channel_id, &[alice_id], Role::Member)
-                .await
-                .is_ok());
+            assert!(
+                bob.set_channel_members_role(&channel_id, &[alice_id], Role::Moderator)
+                    .await
+                    .is_ok()
+            );
+            assert!(
+                bob.set_channel_members_role(&channel_id, &[alice_id], Role::Member)
+                    .await
+                    .is_ok()
+            );
 
             // Ownership and banning have dedicated operations.
             let error = bob
@@ -1390,18 +1424,21 @@ mod channels {
                 assert!(error.contains("No members specified"));
             }
 
-            assert!(bob
-                .ban_channel_members(&channel_id, &[alice_id])
-                .await
-                .is_ok());
-            assert!(bob
-                .unban_channel_members(&channel_id, &[alice_id])
-                .await
-                .is_ok());
-            assert!(bob
-                .remove_channel_members(&channel_id, &[alice_id])
-                .await
-                .is_ok());
+            assert!(
+                bob.ban_channel_members(&channel_id, &[alice_id])
+                    .await
+                    .is_ok()
+            );
+            assert!(
+                bob.unban_channel_members(&channel_id, &[alice_id])
+                    .await
+                    .is_ok()
+            );
+            assert!(
+                bob.remove_channel_members(&channel_id, &[alice_id])
+                    .await
+                    .is_ok()
+            );
             assert!(alice.leave_channel(&channel_id).await.is_err());
 
             assert!(bob.remove_channel(&channel_id).await.is_ok());
@@ -1414,10 +1451,8 @@ mod channels {
     #[serial]
     async fn test_channel_session_key_rotation() {
         let (rotated, _rotated_rx) = mpsc::unbounded_channel();
-        let bob = create_client_with_channel_listener(
-            TestUser::Bob,
-            ChannelRotationCapture { rotated },
-        );
+        let bob =
+            create_client_with_channel_listener(TestUser::Bob, ChannelRotationCapture { rotated });
         let alice = Client::new(build_options(TestUser::Alice));
 
         with_clients(bob, alice, async |bob, alice| {
@@ -1431,10 +1466,7 @@ mod channels {
                 .session_id();
 
             // Only the channel owner may rotate the session key.
-            assert!(alice
-                .rotate_channel_session_key(&channel_id)
-                .await
-                .is_err());
+            assert!(alice.rotate_channel_session_key(&channel_id).await.is_err());
             assert!(bob.rotate_channel_session_key(&channel_id).await.is_ok());
 
             //  let rotated_channel = time::timeout(Duration::from_secs(15), rotated_rx.recv())

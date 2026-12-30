@@ -27,16 +27,12 @@ use std::{
 
 use serde::{Deserialize, Serialize};
 
-use boson_api::{utils, CryptoIdentity, Id};
+use boson_api::{CryptoIdentity, Id, utils};
 
 use crate::{
-    did_constants as constants,
+    DIDUrl, Error, Result, VerificationMethod, Vouch, did_constants as constants,
     proof::{Proof, ProofPurpose, ProofType},
-    w3c::{
-        VerifiableCredential as VC,
-        VerifiablePresentationBuilder as VPBuilder,
-    },
-    DIDUrl, Error, Result, VerificationMethod, Vouch,
+    w3c::{VerifiableCredential as VC, VerifiablePresentationBuilder as VPBuilder},
 };
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -48,35 +44,20 @@ pub struct VerifiablePresentation {
     )]
     contexts: Option<Vec<String>>,
 
-    #[serde(
-        rename = "id",
-        default,
-        skip_serializing_if = "utils::is_default"
-    )]
+    #[serde(rename = "id", default, skip_serializing_if = "utils::is_default")]
     id: Option<String>,
 
-    #[serde(
-        rename = "type",
-        default,
-        skip_serializing_if = "utils::is_default"
-    )]
+    #[serde(rename = "type", default, skip_serializing_if = "utils::is_default")]
     types: Option<Vec<String>>,
 
-    #[serde(
-        rename = "holder",
-        with = "crate::w3c::format::did_id"
-    )]
+    #[serde(rename = "holder", with = "crate::w3c::format::did_id")]
     holder: Id,
 
     #[serde(rename = "verifiableCredential")]
     #[serde(skip_serializing_if = "Vec::is_empty")]
     credentials: Vec<VC>,
 
-    #[serde(
-        rename = "proof",
-        default,
-        skip_serializing_if = "Option::is_none"
-    )]
+    #[serde(rename = "proof", default, skip_serializing_if = "Option::is_none")]
     proof: Option<Proof>,
 }
 

@@ -19,7 +19,7 @@
 // SOFTWARE.
 
 use boson::director::{self, Client, Device, NodeStatus, Profile, Service, UserRegistration};
-use boson::{signature, Id};
+use boson::{Id, signature};
 use clap::Args;
 use std::{env, time::UNIX_EPOCH};
 
@@ -105,7 +105,13 @@ pub(crate) struct DeviceAddArgs {
 
 /// `boson-cli user show`
 pub(crate) async fn user_show(cli: &ConnectionOptions, args: &UserShowArgs) -> Result<()> {
-    user_command(cli, args.user_id.as_deref(), args.user_key.as_deref(), args.devices).await
+    user_command(
+        cli,
+        args.user_id.as_deref(),
+        args.user_key.as_deref(),
+        args.devices,
+    )
+    .await
 }
 
 /// `boson-cli user register`
@@ -313,12 +319,13 @@ async fn regdev_command(
 
     // Check if device is already registered
     if let Ok(devices) = client.list_devices().await
-        && let Some(existing) = devices.iter().find(|d| d.id() == &device_id) {
-            println!("Device {device_id} is already registered under user {user_id}.");
-            println!();
-            print_single_device(existing);
-            return Ok(());
-        }
+        && let Some(existing) = devices.iter().find(|d| d.id() == &device_id)
+    {
+        println!("Device {device_id} is already registered under user {user_id}.");
+        println!();
+        print_single_device(existing);
+        return Ok(());
+    }
 
     let rand_suffix = hex::encode(&Id::random().as_bytes()[..4]);
     let dev_name = device_name_arg

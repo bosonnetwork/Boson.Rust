@@ -25,7 +25,7 @@ use serde_json::Map;
 
 use boson_api::{CryptoIdentity, Identity};
 
-use crate::{card::Service, BosonIdentityObjectBuilder, Card, Credential, Error, Result};
+use crate::{BosonIdentityObjectBuilder, Card, Credential, Error, Result, card::Service};
 
 pub struct CardBuilder {
     identity: CryptoIdentity,

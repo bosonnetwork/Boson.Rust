@@ -24,9 +24,9 @@ use serde::Serialize;
 use serde_json::Value;
 use unicode_normalization::UnicodeNormalization;
 
-use boson_api::{as_secs, CryptoIdentity, Id};
+use boson_api::{CryptoIdentity, Id, as_secs};
 
-use crate::{did_constants, DIDUrl, Error, Result};
+use crate::{DIDUrl, Error, Result, did_constants};
 
 pub(crate) trait BosonIdentityObjectBuilder {
     type BosonIdentityObject;
@@ -56,7 +56,9 @@ pub(crate) trait BosonIdentityObjectBuilder {
 
     fn normalize_json_value(value: Value) -> Result<Value> {
         match value {
-            Value::Null => Err(Error::invalid_input("Claim/property value must not be null")),
+            Value::Null => Err(Error::invalid_input(
+                "Claim/property value must not be null",
+            )),
             Value::Bool(b) => Ok(Value::Bool(b)),
             Value::Number(n) => {
                 if n.is_f64() {

@@ -20,7 +20,7 @@
 
 use futures::StreamExt;
 use std::{collections::HashMap, time::Duration};
-use tokio_util::time::{delay_queue::Key, DelayQueue};
+use tokio_util::time::{DelayQueue, delay_queue::Key};
 
 use super::handler::{BoxHandler, Callable, LocalBoxHandler};
 

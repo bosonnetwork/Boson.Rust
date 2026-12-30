@@ -18,20 +18,10 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
-use std::sync::{
-    Arc,
-    Mutex,
-};
+use std::sync::{Arc, Mutex};
 
-use clap::{
-    error,
-    ArgMatches,
-    Command,
-};
-use boson::{
-    messaging::Client,
-    Id,
-};
+use boson::{Id, messaging::Client};
+use clap::{ArgMatches, Command, error};
 
 macro_rules! println {
     () => {

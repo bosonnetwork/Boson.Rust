@@ -21,7 +21,7 @@
 use crate::{
     dht::DHT,
     eligible_peers::EligiblePeers,
-    msg::{msg, Body, LookupResponse},
+    msg::{Body, LookupResponse, msg},
     rpc::RpcCall,
     task::{LookupTask, LookupTaskData, Task, TaskData},
 };

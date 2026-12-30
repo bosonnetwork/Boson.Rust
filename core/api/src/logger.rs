@@ -22,8 +22,8 @@ use std::{
     fs::{File, OpenOptions},
     io::{self, Write},
     sync::{
-        atomic::{AtomicBool, Ordering},
         Arc, Mutex, Once,
+        atomic::{AtomicBool, Ordering},
     },
 };
 
@@ -34,9 +34,9 @@ const TARGET_WIDTH: usize = 8;
 const LEVEL_WIDTH: usize = 4;
 
 const COLOR_RESET: &str = "\x1b[0m";
-const COLOR_ERR: &str = "\x1b[31m";    // red
-const COLOR_WARN: &str = "\x1b[33m";   // yellow
-const COLOR_INFO: &str = "\x1b[32m";   // green
+const COLOR_ERR: &str = "\x1b[31m"; // red
+const COLOR_WARN: &str = "\x1b[33m"; // yellow
+const COLOR_INFO: &str = "\x1b[32m"; // green
 
 static LOGGER: Logger = Logger::new();
 static LOGGER_INIT: Once = Once::new();
@@ -74,7 +74,8 @@ impl Logger {
                 .open(file)
                 .map_err(|e| {
                     println!("Failed to open log file {file}: {e}. Unable to log output to file.")
-                }).ok()
+                })
+                .ok()
         });
 
         let mut state = self.state.lock().unwrap();
@@ -83,7 +84,8 @@ impl Logger {
     }
 
     fn set_console_output(&self, enabled: bool) {
-        self.console_output_enabled.store(enabled, Ordering::Release);
+        self.console_output_enabled
+            .store(enabled, Ordering::Release);
     }
 
     fn set_console_handler(&self, handler: Option<ConsoleOutputHandler>) {

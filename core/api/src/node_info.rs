@@ -18,21 +18,18 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
+use crate::{ApiError, ApiResult, Id, Network};
+use serde::{
+    Deserialize, Deserializer, Serialize, Serializer,
+    de::{self, SeqAccess, Visitor},
+    ser::SerializeTuple,
+};
 use std::{
     fmt,
     hash::{Hash, Hasher},
     net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr},
     result::Result as StdResult,
 };
-use serde::{
-    de::{self, SeqAccess, Visitor},
-    ser::SerializeTuple,
-    Deserialize,
-    Deserializer,
-    Serialize,
-    Serializer,
-};
-use crate::{ApiError, ApiResult, Id, Network};
 
 #[derive(Serialize, Deserialize)]
 #[serde(into = "NodeInfoRaw", try_from = "NodeInfoRaw")]
@@ -106,7 +103,12 @@ impl NodeInfo {
             Network::IPv6
         };
 
-        Ok(Self {id, addr4, addr6, default_family})
+        Ok(Self {
+            id,
+            addr4,
+            addr6,
+            default_family,
+        })
     }
 
     pub const fn id(&self) -> &Id {
@@ -489,7 +491,13 @@ impl<'de> Deserialize<'de> for NodeInfoRaw {
                 if addr4.is_none() && addr6.is_none() {
                     return Err(bad_length());
                 }
-                Ok(NodeInfoRaw {id, addr4, port4, addr6, port6})
+                Ok(NodeInfoRaw {
+                    id,
+                    addr4,
+                    port4,
+                    addr6,
+                    port6,
+                })
             }
         }
         de.deserialize_tuple(5, ImplVisitor)

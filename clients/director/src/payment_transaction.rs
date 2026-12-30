@@ -18,8 +18,7 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
-use serde_json::{json, Value};
-
+use serde_json::{Value, json};
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct PaymentTransaction {

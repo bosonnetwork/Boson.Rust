@@ -1,26 +1,14 @@
+use crate::internal::{PhotonChannel, PhotonContact, PhotonMessage};
+use crate::{
+    Error, SessionInfo, channel::Channel, channel::ChannelMember,
+    channel_listener::ChannelListener, connection_listener::ConnectionListener, contact::Contact,
+    contact_listener::ContactListener, friend_request::FriendRequestListener, message::Message,
+    message_listener::MessageListener, session_listener::SessionListener,
+};
+use boson_api::Id;
 use std::sync::{
     Arc,
     atomic::{AtomicBool, AtomicU64, Ordering},
-};
-use boson_api::Id;
-use crate::{
-    connection_listener::ConnectionListener,
-    message_listener::MessageListener,
-    channel_listener::ChannelListener,
-    contact_listener::ContactListener,
-    session_listener::SessionListener,
-    friend_request::FriendRequestListener,
-    message::Message,
-    channel::Channel,
-    channel::ChannelMember,
-    contact::Contact,
-    Error,
-    SessionInfo
-};
-use crate::internal::{
-    PhotonMessage,
-    PhotonChannel,
-    PhotonContact,
 };
 
 pub(crate) struct ClientListeners {
@@ -130,10 +118,7 @@ impl ClientListeners {
             return;
         }
         self.ready.store(false, Ordering::Release);
-        dispatch(
-            self.connection.clone(),
-            |l| l.on_connecting()
-        );
+        dispatch(self.connection.clone(), |l| l.on_connecting());
     }
 
     pub(crate) fn on_connected(&self) {
@@ -141,10 +126,7 @@ impl ClientListeners {
             return;
         }
         self.connected.store(true, Ordering::Release);
-        dispatch(
-            self.connection.clone(),
-            |l| l.on_connected()
-        );
+        dispatch(self.connection.clone(), |l| l.on_connected());
     }
 
     pub(crate) fn on_ready(&self) {
@@ -152,10 +134,7 @@ impl ClientListeners {
             return;
         }
         self.ready.store(true, Ordering::Release);
-        dispatch(
-            self.connection.clone(),
-            |l| l.on_ready()
-        );
+        dispatch(self.connection.clone(), |l| l.on_ready());
     }
 
     pub(crate) fn on_disconnected(&self) {
@@ -164,10 +143,7 @@ impl ClientListeners {
         }
         self.connected.store(false, Ordering::Release);
         self.ready.store(false, Ordering::Release);
-        dispatch(
-            self.connection.clone(),
-            |l| l.on_disconnected()
-        );
+        dispatch(self.connection.clone(), |l| l.on_disconnected());
     }
 
     pub(crate) fn on_connection_failed(&self, error: Error) {
@@ -177,148 +153,126 @@ impl ClientListeners {
         self.running.store(false, Ordering::Release);
         self.connected.store(false, Ordering::Release);
         self.ready.store(false, Ordering::Release);
-        dispatch(
-            self.connection.clone(),
-            move |l| l.on_connection_failed(&error)
-        );
+        dispatch(self.connection.clone(), move |l| {
+            l.on_connection_failed(&error)
+        });
     }
 
     pub(crate) fn on_message(&self, message: PhotonMessage) {
         let message: Message = message.into();
-        self.dispatch_if_current(
-            &self.message,
-            move |l| l.on_message(&message)
-        );
+        self.dispatch_if_current(&self.message, move |l| l.on_message(&message));
     }
 
     pub(crate) fn on_sent(&self, message: PhotonMessage) {
         let message: Message = message.into();
-        self.dispatch_if_current(
-            &self.message,
-            move |l| l.on_sent(&message)
-        );
+        self.dispatch_if_current(&self.message, move |l| l.on_sent(&message));
     }
 
     pub(crate) fn on_channel_created(&self, channel: PhotonChannel) {
         let channel: Channel = channel.into();
-        self.dispatch_if_current(
-            &self.channel,
-            move |l| l.on_channel_created(&channel)
-        );
+        self.dispatch_if_current(&self.channel, move |l| l.on_channel_created(&channel));
     }
 
     pub(crate) fn on_channel_deleted(&self, channel: PhotonChannel) {
         let channel: Channel = channel.into();
-        self.dispatch_if_current(
-            &self.channel,
-            move |l| l.on_channel_deleted(&channel)
-        );
+        self.dispatch_if_current(&self.channel, move |l| l.on_channel_deleted(&channel));
     }
 
     pub(crate) fn on_joined_channel(&self, channel: PhotonChannel) {
         let channel: Channel = channel.into();
-        self.dispatch_if_current(
-            &self.channel,
-            move |l| l.on_joined_channel(&channel)
-        );
+        self.dispatch_if_current(&self.channel, move |l| l.on_joined_channel(&channel));
     }
 
     pub(crate) fn on_left_channel(&self, channel: PhotonChannel) {
         let channel: Channel = channel.into();
-        self.dispatch_if_current(
-            &self.channel,
-            move |l| l.on_left_channel(&channel)
-        );
+        self.dispatch_if_current(&self.channel, move |l| l.on_left_channel(&channel));
     }
 
-    pub(crate) fn on_channel_ownership_transferred(&self, channel: PhotonChannel, old_owner: Id, new_owner: Id) {
+    pub(crate) fn on_channel_ownership_transferred(
+        &self,
+        channel: PhotonChannel,
+        old_owner: Id,
+        new_owner: Id,
+    ) {
         let channel: Channel = channel.into();
-        self.dispatch_if_current(
-            &self.channel,
-            move |l| {
-                l.on_channel_ownership_transferred(&channel, &old_owner, &new_owner)
-            }
-        );
+        self.dispatch_if_current(&self.channel, move |l| {
+            l.on_channel_ownership_transferred(&channel, &old_owner, &new_owner)
+        });
     }
 
     pub(crate) fn on_channel_session_key_rotated(&self, channel: PhotonChannel) {
         let channel: Channel = channel.into();
-        self.dispatch_if_current(
-            &self.channel,
-            move |l| l.on_channel_session_key_rotated(&channel)
-        );
+        self.dispatch_if_current(&self.channel, move |l| {
+            l.on_channel_session_key_rotated(&channel)
+        });
     }
 
     pub(crate) fn on_channel_updated(&self, channel: PhotonChannel) {
         let channel: Channel = channel.into();
-        self.dispatch_if_current(
-            &self.channel,
-            move |l| l.on_channel_updated(&channel)
-        );
+        self.dispatch_if_current(&self.channel, move |l| l.on_channel_updated(&channel));
     }
 
     pub(crate) fn on_channel_member_joined(&self, channel: PhotonChannel, member: ChannelMember) {
         let channel: Channel = channel.into();
-        self.dispatch_if_current(
-            &self.channel,
-            move |l| l.on_channel_member_joined(&channel, &member)
-        );
+        self.dispatch_if_current(&self.channel, move |l| {
+            l.on_channel_member_joined(&channel, &member)
+        });
     }
 
     pub(crate) fn on_channel_member_left(&self, channel: PhotonChannel, member: ChannelMember) {
         let channel: Channel = channel.into();
-        self.dispatch_if_current(
-            &self.channel,
-            move |l| l.on_channel_member_left(&channel, &member)
-        );
+        self.dispatch_if_current(&self.channel, move |l| {
+            l.on_channel_member_left(&channel, &member)
+        });
     }
 
-    pub(crate) fn on_channel_members_removed(&self, channel: PhotonChannel, members: Vec<ChannelMember>) {
+    pub(crate) fn on_channel_members_removed(
+        &self,
+        channel: PhotonChannel,
+        members: Vec<ChannelMember>,
+    ) {
         let channel: Channel = channel.into();
-        self.dispatch_if_current(
-            &self.channel,
-            move |l| {
-                l.on_channel_members_removed(&channel, &members)
-            }
-        );
+        self.dispatch_if_current(&self.channel, move |l| {
+            l.on_channel_members_removed(&channel, &members)
+        });
     }
 
-    pub(crate) fn on_channel_members_banned(&self, channel: PhotonChannel, members: Vec<ChannelMember>) {
+    pub(crate) fn on_channel_members_banned(
+        &self,
+        channel: PhotonChannel,
+        members: Vec<ChannelMember>,
+    ) {
         let channel: Channel = channel.into();
-        self.dispatch_if_current(
-            &self.channel,
-            move |l| {
-                l.on_channel_members_banned(&channel, &members)
-            }
-        );
+        self.dispatch_if_current(&self.channel, move |l| {
+            l.on_channel_members_banned(&channel, &members)
+        });
     }
 
-    pub(crate) fn on_channel_members_unbanned(&self, channel: PhotonChannel, members: Vec<ChannelMember>) {
+    pub(crate) fn on_channel_members_unbanned(
+        &self,
+        channel: PhotonChannel,
+        members: Vec<ChannelMember>,
+    ) {
         let channel: Channel = channel.into();
-        self.dispatch_if_current(
-            &self.channel,
-            move |l| {
-                l.on_channel_members_unbanned(&channel, &members)
-            }
-        );
+        self.dispatch_if_current(&self.channel, move |l| {
+            l.on_channel_members_unbanned(&channel, &members)
+        });
     }
 
-    pub(crate) fn on_channel_members_role_changed(&self, channel: PhotonChannel, members: Vec<ChannelMember>) {
+    pub(crate) fn on_channel_members_role_changed(
+        &self,
+        channel: PhotonChannel,
+        members: Vec<ChannelMember>,
+    ) {
         let channel: Channel = channel.into();
-        self.dispatch_if_current(
-            &self.channel,
-            move |l| {
-                l.on_channel_members_role_changed(&channel, &members)
-            }
-        );
+        self.dispatch_if_current(&self.channel, move |l| {
+            l.on_channel_members_role_changed(&channel, &members)
+        });
     }
 
     pub(crate) fn on_contact_added(&self, contact: PhotonContact) {
         let contact: Contact = contact.into();
-        self.dispatch_if_current(
-            &self.contact,
-            move |l| l.on_contact_added(&contact)
-        );
+        self.dispatch_if_current(&self.contact, move |l| l.on_contact_added(&contact));
     }
 
     pub(crate) fn on_contacts_updated(&self, contacts: Vec<PhotonContact>) {
@@ -326,48 +280,32 @@ impl ClientListeners {
             .into_iter()
             .map(|contact| contact.into())
             .collect::<Vec<_>>();
-        self.dispatch_if_current(
-            &self.contact,
-            move |l| l.on_contacts_updated(&contacts)
-        );
+        self.dispatch_if_current(&self.contact, move |l| l.on_contacts_updated(&contacts));
     }
 
     pub(crate) fn on_contacts_removed(&self, contact_ids: Vec<Id>) {
-        self.dispatch_if_current(
-            &self.contact,
-            move |l| l.on_contacts_removed(contact_ids.as_slice())
-        );
+        self.dispatch_if_current(&self.contact, move |l| {
+            l.on_contacts_removed(contact_ids.as_slice())
+        });
     }
 
     pub(crate) fn on_contacts_cleared(&self) {
-        self.dispatch_if_current(
-            &self.contact,
-            |l| l.on_contacts_cleared()
-        );
+        self.dispatch_if_current(&self.contact, |l| l.on_contacts_cleared());
     }
 
     pub(crate) fn on_new_session(&self, session: SessionInfo) {
-        self.dispatch_if_current(
-            &self.session,
-            move |l| l.on_new_session(&session)
-        );
+        self.dispatch_if_current(&self.session, move |l| l.on_new_session(&session));
     }
 
     pub(crate) fn on_friend_request(&self, user_id: Id, hello: Option<String>) {
-        self.dispatch_if_current(
-            &self.friend_request,
-            move |l| {
-                l.on_friend_request(&user_id, hello.as_deref())
-            }
-        );
+        self.dispatch_if_current(&self.friend_request, move |l| {
+            l.on_friend_request(&user_id, hello.as_deref())
+        });
     }
 
     pub(crate) fn on_friend_request_accepted(&self, user_id: Id) {
-        self.dispatch_if_current(
-            &self.friend_request,
-            move |l| {
-                l.on_friend_request_accepted(&user_id)
-            }
-        );
+        self.dispatch_if_current(&self.friend_request, move |l| {
+            l.on_friend_request_accepted(&user_id)
+        });
     }
 }

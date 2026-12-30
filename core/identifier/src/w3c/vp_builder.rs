@@ -26,10 +26,9 @@ use unicode_normalization::UnicodeNormalization;
 use boson_api::{CryptoIdentity, Identity};
 
 use crate::{
-    did_constants as constants,
+    BosonIdentityObjectBuilder, Error, Result, VerificationMethod, did_constants as constants,
     proof::{Proof, ProofPurpose, ProofType},
     w3c::{VerifiableCredential, VerifiablePresentation as VP},
-    BosonIdentityObjectBuilder, Error, Result, VerificationMethod,
 };
 
 pub struct VerifiablePresentationBuilder {
@@ -48,9 +47,11 @@ impl VerifiablePresentationBuilder {
             .map(|s| s.nfc().collect::<String>())
             .collect();
 
-        let contexts = [constants::W3C_VC_CONTEXT,
+        let contexts = [
+            constants::W3C_VC_CONTEXT,
             constants::BOSON_VC_CONTEXT,
-            constants::W3C_ED25519_CONTEXT]
+            constants::W3C_ED25519_CONTEXT,
+        ]
         .iter()
         .map(|s| s.nfc().collect::<String>())
         .collect();
@@ -161,7 +162,9 @@ impl BosonIdentityObjectBuilder for VerifiablePresentationBuilder {
         );
 
         let signed_at = Self::now();
-        let view = unsigned.to_unsigned_boson_vouch().stamp_signed_at(signed_at);
+        let view = unsigned
+            .to_unsigned_boson_vouch()
+            .stamp_signed_at(signed_at);
         let signature = self.holder.sign(&view.to_sign_data())?;
         let proof = Proof::new(
             ProofType::Ed25519Signature2020,

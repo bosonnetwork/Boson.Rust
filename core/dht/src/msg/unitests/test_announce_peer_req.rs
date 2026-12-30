@@ -18,7 +18,7 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
-use crate::{msg::announce_peer_req::AnnouncePeerRequest};
+use crate::msg::announce_peer_req::AnnouncePeerRequest;
 use boson_api::{Id, PeerInfo};
 
 fn make_peer() -> PeerInfo {

@@ -23,7 +23,7 @@ use std::{
     path::{Path, PathBuf},
 };
 
-use boson::{activeproxy::Options, signature::KeyPair, Id};
+use boson::{Id, activeproxy::Options, signature::KeyPair};
 use serial_test::serial;
 
 struct ConfigFile(PathBuf);
