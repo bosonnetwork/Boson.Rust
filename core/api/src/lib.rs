@@ -42,6 +42,7 @@ pub mod version;
 pub mod yaml;
 
 pub use boson_crypto::{cryptobox, hash, key_derivation, random, signature};
+pub use serde_json as json;
 
 pub use crate::{
     announce_result::{

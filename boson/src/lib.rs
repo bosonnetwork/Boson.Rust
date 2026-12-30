@@ -26,6 +26,7 @@
 
 pub use boson_api as api;
 pub use boson_api::cbor;
+pub use boson_api::json;
 pub use boson_api::yaml;
 pub use boson_crypto as crypto;
 
@@ -106,3 +107,21 @@ pub use boson_active_proxy_client as activeproxy;
 
 #[cfg(feature = "active-proxy")]
 pub use boson_active_proxy_client::{Client, Options};
+
+#[cfg(test)]
+mod tests {
+    use crate::json::{self, Map, Value, json};
+
+    #[test]
+    fn json_reexport_exposes_serde_json_types_and_macro() {
+        let value: Value = json!({ "name": "boson", "port": 39001 });
+        let mut map = Map::new();
+        map.insert("name".to_string(), Value::String("boson".to_string()));
+        map.insert("port".to_string(), Value::from(39001));
+        assert_eq!(value, Value::Object(map));
+
+        let encoded = json::to_string(&value).unwrap();
+        let decoded: Value = json::from_str(&encoded).unwrap();
+        assert_eq!(decoded, value);
+    }
+}
