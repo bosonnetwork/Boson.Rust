@@ -26,6 +26,7 @@
 
 pub use boson_api as api;
 pub use boson_api::cbor;
+pub use boson_api::yaml;
 pub use boson_crypto as crypto;
 
 #[cfg(feature = "identifier")]

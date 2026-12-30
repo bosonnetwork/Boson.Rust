@@ -285,7 +285,7 @@ impl Options {
 
     pub fn parse(yaml: impl AsRef<str>) -> Result<Self> {
         let expanded_yaml = expand_environ_vars(yaml.as_ref())?;
-        serde_yaml::from_str::<SerdeOptions>(&expanded_yaml)?.try_into()
+        boson_api::yaml::from_str::<SerdeOptions>(&expanded_yaml)?.try_into()
     }
 
     pub fn read(yaml: impl AsRef<str>) -> Result<Self> {

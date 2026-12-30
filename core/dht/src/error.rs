@@ -67,7 +67,7 @@ pub enum Error {
     /// CBOR encoding or decoding failed.
     Cbor(boson_api::cbor::Error),
     /// YAML configuration parsing failed.
-    Yaml(serde_yaml::Error),
+    Yaml(boson_api::yaml::Error),
 }
 
 impl Error {
@@ -142,8 +142,8 @@ impl From<boson_api::cbor::Error> for Error {
     }
 }
 
-impl From<serde_yaml::Error> for Error {
-    fn from(error: serde_yaml::Error) -> Self {
+impl From<boson_api::yaml::Error> for Error {
+    fn from(error: boson_api::yaml::Error) -> Self {
         Self::Yaml(error)
     }
 }
