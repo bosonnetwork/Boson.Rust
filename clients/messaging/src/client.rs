@@ -1020,6 +1020,7 @@ mod tests {
 
         let (conn1_seen_tx, conn1_seen_rx) = oneshot::channel::<()>();
         let (conn1_release_tx, conn1_release_rx) = oneshot::channel::<()>();
+        let (subscribed_tx, subscribed_rx) = oneshot::channel::<()>();
 
         let server_task = tokio::spawn(async move {
             // Connection 1: receive CONNECT, signal test, wait for release, then attempt
@@ -1043,6 +1044,7 @@ mod tests {
                 .write_all(&[0x90, 6, sub_body[0], sub_body[1], 0x00, 0x01, 0x01, 0x01])
                 .await
                 .unwrap();
+            let _ = subscribed_tx.send(());
 
             conn1_task.await.unwrap();
             broker_sock2
@@ -1088,6 +1090,10 @@ mod tests {
             .unwrap();
         assert!(client.is_running());
         assert!(client.is_connected());
+        tokio::time::timeout(Duration::from_secs(2), subscribed_rx)
+            .await
+            .expect("retry connection should complete SUBSCRIBE/SUBACK")
+            .unwrap();
 
         // Release connection 1 to send NotAuthorized and verify attempt 2 stays healthy.
         let _ = conn1_release_tx.send(());
@@ -1109,6 +1115,7 @@ mod tests {
 
         let (client_sock1, mut broker_sock1) = duplex(2048);
         let (client_sock2, mut broker_sock2) = duplex(2048);
+        let (subscribed_tx, subscribed_rx) = oneshot::channel::<()>();
 
         let server_task = tokio::spawn(async move {
             // Attempt 1: terminal NotAuthorized (0x87).
@@ -1127,6 +1134,7 @@ mod tests {
                 .write_all(&[0x90, 6, sub_body[0], sub_body[1], 0x00, 0x01, 0x01, 0x01])
                 .await
                 .unwrap();
+            let _ = subscribed_tx.send(());
             broker_sock2
         });
 
@@ -1158,6 +1166,10 @@ mod tests {
         client.start().await.unwrap();
         assert!(client.is_running());
         assert!(client.is_connected());
+        tokio::time::timeout(Duration::from_secs(2), subscribed_rx)
+            .await
+            .expect("retry connection should complete SUBSCRIBE/SUBACK")
+            .unwrap();
 
         client.stop().await.unwrap();
         assert!(!client.is_running());
