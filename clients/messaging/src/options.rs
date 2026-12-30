@@ -193,7 +193,7 @@ impl OptionsBuilder {
 
     pub fn parse(yaml: impl AsRef<str>) -> Result<Self> {
         let expanded = expand_environ_vars(yaml.as_ref())?;
-        serde_yaml::from_str::<SerdeOptions>(&expanded)
+        boson_api::yaml::from_str::<SerdeOptions>(&expanded)
             .map_err(|e| {
                 Error::invalid_input(format!("Invalid content in messaging client config: {e}"))
             })?

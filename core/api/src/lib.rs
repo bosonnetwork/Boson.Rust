@@ -39,6 +39,7 @@ pub mod peer_info;
 pub mod subscription;
 pub mod value;
 pub mod version;
+pub mod yaml;
 
 pub use boson_crypto::{cryptobox, hash, key_derivation, random, signature};
 

@@ -48,7 +48,7 @@ pub enum Error {
     /// Socket or filesystem I/O failed.
     Io(std::io::Error),
     /// YAML configuration parsing failed.
-    Yaml(serde_yaml::Error),
+    Yaml(boson_api::yaml::Error),
     /// Custom error returned by a user-supplied [`crate::AnnouncePeerHandler`].
     Other(Box<dyn std::error::Error + Send + Sync + 'static>),
 }
@@ -109,8 +109,8 @@ impl From<std::io::Error> for Error {
     }
 }
 
-impl From<serde_yaml::Error> for Error {
-    fn from(error: serde_yaml::Error) -> Self {
+impl From<boson_api::yaml::Error> for Error {
+    fn from(error: boson_api::yaml::Error) -> Self {
         Self::Yaml(error)
     }
 }
