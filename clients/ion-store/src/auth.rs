@@ -25,7 +25,7 @@ use std::{
 };
 
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine as _};
-use serde_cbor::Value as Cbor;
+use boson_api::cbor::{self, Value as Cbor};
 
 use boson_api::{signature::KeyPair, Id};
 
@@ -97,19 +97,19 @@ impl TokenSource {
 
     fn build_token(&self, iat: i64, exp: i64) -> Result<String> {
         let issuer = Id::from(self.device_key.public_key());
-        let protected = serde_cbor::to_vec(&BTreeMap::from([(1i64, Cbor::Integer(-8))]))?;
+        let protected = cbor::to_vec(&BTreeMap::from([(1i64, Cbor::Integer((-8).into()))]))?;
         let claims = BTreeMap::from([
             (1i64, Cbor::Bytes(issuer.as_bytes().to_vec())),
             (2i64, Cbor::Bytes(self.user_id.as_bytes().to_vec())),
             (3i64, Cbor::Bytes(self.service_peer_id.as_bytes().to_vec())),
-            (4i64, Cbor::Integer(exp as i128)),
-            (5i64, Cbor::Integer(iat as i128)),
-            (6i64, Cbor::Integer(iat as i128)),
+            (4i64, Cbor::Integer(exp.into())),
+            (5i64, Cbor::Integer(iat.into())),
+            (6i64, Cbor::Integer(iat.into())),
             (9i64, Cbor::Text("api:client".to_owned())),
             (12i64, Cbor::Bytes(issuer.as_bytes().to_vec())),
         ]);
-        let payload = serde_cbor::to_vec(&claims)?;
-        let signing_data = serde_cbor::to_vec(&Cbor::Array(vec![
+        let payload = cbor::to_vec(&claims)?;
+        let signing_data = cbor::to_vec(&Cbor::Array(vec![
             Cbor::Text("Signature1".to_owned()),
             Cbor::Bytes(protected.clone()),
             Cbor::Bytes(Vec::new()),
@@ -118,9 +118,9 @@ impl TokenSource {
         let signature = self.device_key.private_key().sign(&signing_data)?.to_vec();
 
         let mut token = vec![0xd2];
-        token.extend(serde_cbor::to_vec(&Cbor::Array(vec![
+        token.extend(cbor::to_vec(&Cbor::Array(vec![
             Cbor::Bytes(protected),
-            Cbor::Map(BTreeMap::new()),
+            Cbor::Map(Vec::new()),
             Cbor::Bytes(payload),
             Cbor::Bytes(signature),
         ]))?);

@@ -46,10 +46,10 @@ mod tests {
         assert_eq!(req.expected_seq(), 8);
         assert_eq!(req.peer(), &peer);
 
-        let encoded = serde_cbor::to_vec(&req).expect("Serialization failed");
+        let encoded = boson_api::cbor::to_vec(&req).expect("Serialization failed");
         // println!("encoded: {}", hex::encode(&encoded));
         let decoded: AnnouncePeerRequest =
-            serde_cbor::from_slice(&encoded).expect("Deserialization failed");
+            boson_api::cbor::from_slice(&encoded).expect("Deserialization failed");
 
         assert_eq!(decoded.token(), 42);
         assert_eq!(decoded.expected_seq(), 8);
@@ -65,10 +65,10 @@ mod tests {
         assert_eq!(req.expected_seq(), -1);
         assert_eq!(req.peer(), &peer);
 
-        let encoded = serde_cbor::to_vec(&req).expect("Serialization failed");
+        let encoded = boson_api::cbor::to_vec(&req).expect("Serialization failed");
         // println!("encoded: {}", hex::encode(&encoded));
         let decoded: AnnouncePeerRequest =
-            serde_cbor::from_slice(&encoded).expect("Deserialization failed");
+            boson_api::cbor::from_slice(&encoded).expect("Deserialization failed");
 
         assert_eq!(decoded.token(), 42);
         assert_eq!(decoded.expected_seq(), -1);

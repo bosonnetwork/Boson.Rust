@@ -23,9 +23,12 @@ use std::{
     time::SystemTime
 };
 use serde::{Serialize, Deserialize};
-use serde_cbor::Value;
 
-use boson_api::{utils, Id};
+use boson_api::{
+    cbor::{self, Value},
+    utils,
+    Id,
+};
 use crate::{
     Error,
     Message,
@@ -221,7 +224,7 @@ impl PhotonMessage {
     }
 
     pub(crate) fn serialize(&self) -> Vec<u8> {
-        serde_cbor::to_vec(self).expect("Serializing PhotonMessage failed")
+        cbor::to_vec(self).expect("Serializing PhotonMessage failed")
     }
 }
 

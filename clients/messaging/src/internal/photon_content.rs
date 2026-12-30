@@ -23,10 +23,10 @@ use std::{
     hash::Hash,
 };
 
+use boson_api::cbor::{self, Value};
 use log::warn;
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
-use serde_cbor::Value;
 
 use crate::{
     content_disposition::ContentDisposition,
@@ -102,7 +102,7 @@ impl MessageContentHandler for PhotonContent {
     where
         Self: Sized,
     {
-        serde_cbor::value::from_value(self.body.clone())
+        cbor::from_value(&self.body)
             .map_err(|error| Error::encoding(error.to_string()))
     }
 
@@ -113,7 +113,7 @@ impl MessageContentHandler for PhotonContent {
                 Ok(String::from_utf8_lossy(bytes).into_owned())
             }
             (ContentFormat::Object, body) => {
-                let value: serde_json::Value = serde_cbor::value::from_value(body.clone())
+                let value: serde_json::Value = cbor::from_value(body)
                     .map_err(|error| Error::encoding(error.to_string()))?;
                 serde_json::to_string(&value)
                     .map_err(|error| Error::encoding(error.to_string()))
@@ -128,7 +128,7 @@ impl MessageContentHandler for PhotonContent {
         match (&self.format, self.body()) {
             (ContentFormat::Text, Value::Text(text)) => Ok(text.as_bytes().to_vec()),
             (ContentFormat::Binary, Value::Bytes(bytes)) => Ok(bytes.clone()),
-            (ContentFormat::Object, body) => serde_cbor::to_vec(body)
+            (ContentFormat::Object, body) => cbor::to_vec(body)
                 .map_err(|error| Error::encoding(error.to_string())),
             _ => Err(Error::invalid_input(
                 "Message body does not match its format",
@@ -144,7 +144,7 @@ impl MessageContentHandler for PhotonContent {
             return Err(Error::invalid_input(
                 "Message content is not an object"));
         }
-        serde_cbor::value::from_value(self.body.clone())
+        cbor::from_value(&self.body)
             .map_err(|error| Error::encoding(error.to_string()))
     }
 
@@ -221,7 +221,7 @@ impl PhotonContent {
     ) -> Result<Self> {
         let object = serde_json::to_value(object)
             .map_err(|error| Error::encoding(error.to_string()))?;
-        let body = serde_cbor::value::to_value(object)
+        let body = cbor::to_value(&object)
             .map_err(|error| Error::encoding(error.to_string()))?;
         Self::new(headers, ContentFormat::Object, body)
     }
@@ -257,13 +257,13 @@ impl PhotonContent {
     }
 
     pub fn parse(data: &[u8]) -> Result<Self> {
-        let content: Self = serde_cbor::from_slice(data)
+        let content: Self = cbor::from_slice(data)
             .map_err(|error| Error::encoding(error.to_string()))?;
         Self::new(content.headers, content.format, content.body)
     }
 
     pub(crate) fn serialize(&self) -> Vec<u8> {
-        serde_cbor::to_vec(self).expect("Serializing PhotonContent failed")
+        cbor::to_vec(self).expect("Serializing PhotonContent failed")
     }
 }
 

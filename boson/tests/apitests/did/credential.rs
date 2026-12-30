@@ -73,9 +73,9 @@ mod tests {
         assert_eq!(cred.to_string(), cred2.to_string());
         assert!(cred2.is_genuine());
 
-        let cbor = serde_cbor::to_vec(&cred).unwrap();
+        let cbor = boson::cbor::to_vec(&cred).unwrap();
         println!("Credential CBOR: {:?}", cbor);
-        let rc = serde_cbor::from_slice::<Credential>(&cbor);
+        let rc = boson::cbor::from_slice::<Credential>(&cbor);
         assert!(rc.is_ok());
         let cred3 = rc.unwrap();
         assert_eq!(cred, cred3);
@@ -151,9 +151,9 @@ mod tests {
         assert_eq!(cred.to_string(), cred2.to_string());
         assert!(cred2.is_genuine());
 
-        let cbor = serde_cbor::to_vec(&cred).unwrap();
+        let cbor = boson::cbor::to_vec(&cred).unwrap();
         println!("Credential CBOR: {:?}", cbor);
-        let rc = serde_cbor::from_slice::<Credential>(&cbor);
+        let rc = boson::cbor::from_slice::<Credential>(&cbor);
         assert!(rc.is_ok());
         let cred3 = rc.unwrap();
         assert_eq!(cred, cred3);
@@ -285,7 +285,7 @@ mod tests {
         assert_claims(&from_json);
 
         let from_cbor: Credential =
-            serde_cbor::from_slice(&serde_cbor::to_vec(&cred).unwrap()).unwrap();
+            boson::cbor::from_slice(&boson::cbor::to_vec(&cred).unwrap()).unwrap();
         assert_eq!(cred, from_cbor);
         assert!(from_cbor.is_genuine());
         assert_claims(&from_cbor);

@@ -314,7 +314,7 @@ impl VerifiablePresentation {
     }
 
     pub fn to_bytes(&self) -> Result<Vec<u8>> {
-        Ok(serde_cbor::to_vec(self)?)
+        Ok(boson_api::cbor::to_vec(self)?)
     }
 
     pub fn to_pretty_string(&self) -> Result<String> {
@@ -346,13 +346,13 @@ impl TryFrom<&[u8]> for VerifiablePresentation {
     type Error = Error;
 
     fn try_from(data: &[u8]) -> Result<Self> {
-        Ok(serde_cbor::from_slice(data)?)
+        Ok(boson_api::cbor::from_slice(data)?)
     }
 }
 
 impl From<&VerifiablePresentation> for Vec<u8> {
     fn from(vp: &VerifiablePresentation) -> Self {
-        serde_cbor::to_vec(&vp).unwrap()
+        boson_api::cbor::to_vec(&vp).unwrap()
     }
 }
 

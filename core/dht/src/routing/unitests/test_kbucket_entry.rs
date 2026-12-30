@@ -94,11 +94,11 @@ mod tests {
 
         println!("id: {}", entry.id());
 
-        let encoded = serde_cbor::to_vec(&entry).expect("Failed to serialize KBucketEntry");
+        let encoded = boson_api::cbor::to_vec(&entry).expect("Failed to serialize KBucketEntry");
 
         println!("encoded: {:?}", encoded);
         let decoded: KBucketEntry =
-            serde_cbor::from_slice(&encoded).expect("Failed to deserialize KBucketEntry");
+            boson_api::cbor::from_slice(&encoded).expect("Failed to deserialize KBucketEntry");
 
         assert_eq!(decoded.id(), entry.id());
         assert_eq!(decoded.socket_addr(), entry.socket_addr());

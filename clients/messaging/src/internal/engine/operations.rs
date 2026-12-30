@@ -19,7 +19,7 @@
 // SOFTWARE.
 
 use std::time::SystemTime;
-use serde_cbor::Value;
+use boson_api::cbor::Value;
 use sha2::{Digest, Sha256};
 use log::{warn, info, debug, error};
 use super::mqtt;

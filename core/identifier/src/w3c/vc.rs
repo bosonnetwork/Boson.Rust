@@ -374,7 +374,7 @@ impl VerifiableCredential {
     }
 
     pub fn to_bytes(&self) -> Result<Vec<u8>> {
-        Ok(serde_cbor::to_vec(self)?)
+        Ok(boson_api::cbor::to_vec(self)?)
     }
 
     pub fn to_pretty_string(&self) -> Result<String> {
@@ -406,13 +406,13 @@ impl TryFrom<&[u8]> for VerifiableCredential {
     type Error = Error;
 
     fn try_from(data: &[u8]) -> Result<Self> {
-        Ok(serde_cbor::from_slice(data)?)
+        Ok(boson_api::cbor::from_slice(data)?)
     }
 }
 
 impl From<&VerifiableCredential> for Vec<u8> {
     fn from(vc: &VerifiableCredential) -> Self {
-        serde_cbor::to_vec(&vc).unwrap()
+        boson_api::cbor::to_vec(&vc).unwrap()
     }
 }
 

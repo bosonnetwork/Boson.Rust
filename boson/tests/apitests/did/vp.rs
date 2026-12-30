@@ -101,9 +101,9 @@ mod tests {
         let vp_new = rc.unwrap();
         assert_eq!(vp, vp_new);
 
-        let cbor = serde_cbor::to_vec(&vp).unwrap();
+        let cbor = boson::cbor::to_vec(&vp).unwrap();
         // println!("VP CBOR: {:?}", cbor);
-        let rc = serde_cbor::from_slice::<VP>(&cbor);
+        let rc = boson::cbor::from_slice::<VP>(&cbor);
         assert!(rc.is_ok());
         let vp_new = rc.unwrap();
         assert_eq!(vp, vp_new);
@@ -137,7 +137,7 @@ mod tests {
         assert_eq!(vp, vp_new);
 
         let vouch_parsed: Vouch =
-            serde_cbor::from_slice(&serde_cbor::to_vec(&vouch).unwrap()).unwrap();
+            boson::cbor::from_slice(&boson::cbor::to_vec(&vouch).unwrap()).unwrap();
         assert!(vouch_parsed.is_genuine());
         assert!(vouch_parsed.vp().is_none());
         let vp_from_parsed = VP::from_vouch(&vouch_parsed);
@@ -258,9 +258,9 @@ mod tests {
         let vp_new = rc.unwrap();
         assert_eq!(vp, vp_new);
 
-        let cbor = serde_cbor::to_vec(&vp).unwrap();
+        let cbor = boson::cbor::to_vec(&vp).unwrap();
         // println!("VP CBOR: {:?}", cbor);
-        let rc = serde_cbor::from_slice::<VP>(&cbor);
+        let rc = boson::cbor::from_slice::<VP>(&cbor);
         assert!(rc.is_ok());
         let vp_new = rc.unwrap();
         assert_eq!(vp, vp_new);

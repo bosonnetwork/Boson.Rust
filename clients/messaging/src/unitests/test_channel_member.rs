@@ -18,9 +18,10 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
-use serde_cbor::Value;
-
-use boson_api::Id;
+use boson_api::{
+    cbor::{self, Value},
+    Id,
+};
 use crate::channel::Role;
 use crate::internal::PhotonChannelMember;
 use crate::ChannelMemberHandler;
@@ -37,8 +38,8 @@ fn test_serde() {
     for role in roles {
         let id = Id::random();
         let member = PhotonChannelMember::new(id, role, 12);
-        let encoded = serde_cbor::to_vec(&member).unwrap();
-        let decoded = serde_cbor::from_slice::<Value>(&encoded).unwrap();
+        let encoded = cbor::to_vec(&member).unwrap();
+        let decoded = cbor::from_slice::<Value>(&encoded).unwrap();
 
         assert_eq!(member.id(), &id);
         assert_eq!(member.role(), role);
@@ -48,11 +49,14 @@ fn test_serde() {
             panic!("Channel member must serialize as a map");
         };
         assert_eq!(
-            fields.get(&Value::Text("r".into())),
+            fields
+                .iter()
+                .find(|(key, _)| *key == Value::Text("r".into()))
+                .map(|(_, value)| value),
             Some(&Value::Integer((role as i32).into()))
         );
 
-        let decoded = serde_cbor::from_slice::<PhotonChannelMember>(&encoded).unwrap();
+        let decoded = cbor::from_slice::<PhotonChannelMember>(&encoded).unwrap();
         assert_eq!(decoded, member);
         assert_eq!(decoded.id(), member.id());
         assert_eq!(decoded.role(), role);

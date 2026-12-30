@@ -476,7 +476,7 @@ impl DIDDocument {
     }
 
     pub fn to_bytes(&self) -> Result<Vec<u8>> {
-        Ok(serde_cbor::to_vec(self)?)
+        Ok(boson_api::cbor::to_vec(self)?)
     }
 
     pub fn to_pretty_string(&self) -> Result<String> {
@@ -523,7 +523,7 @@ impl TryFrom<&[u8]> for DIDDocument {
     type Error = Error;
 
     fn try_from(data: &[u8]) -> Result<Self> {
-        let document: Self = serde_cbor::from_slice(data)?;
+        let document: Self = boson_api::cbor::from_slice(data)?;
         document.validate_structure()?;
         Ok(document)
     }
@@ -531,7 +531,7 @@ impl TryFrom<&[u8]> for DIDDocument {
 
 impl From<&DIDDocument> for Vec<u8> {
     fn from(doc: &DIDDocument) -> Self {
-        serde_cbor::to_vec(doc).unwrap()
+        boson_api::cbor::to_vec(doc).unwrap()
     }
 }
 

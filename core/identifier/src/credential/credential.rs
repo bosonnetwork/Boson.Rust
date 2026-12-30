@@ -250,7 +250,7 @@ impl Credential {
     fn to_cbor_sign_data(&self) -> Vec<u8> {
         let mut unsigned = self.clone();
         unsigned.signature.clear();
-        serde_cbor::to_vec(&unsigned).unwrap_or_default()
+        boson_api::cbor::to_vec(&unsigned).unwrap_or_default()
     }
 
     pub fn vc(&self) -> Option<&VC> {
@@ -266,7 +266,7 @@ impl Credential {
     }
 
     pub fn to_bytes(&self) -> Result<Vec<u8>> {
-        Ok(serde_cbor::to_vec(self)?)
+        Ok(boson_api::cbor::to_vec(self)?)
     }
 
     pub fn to_pretty_string(&self) -> Result<String> {
@@ -383,7 +383,7 @@ impl TryFrom<&[u8]> for Credential {
     type Error = Error;
 
     fn try_from(data: &[u8]) -> Result<Self> {
-        Ok(serde_cbor::from_slice(data)?)
+        Ok(boson_api::cbor::from_slice(data)?)
     }
 }
 
@@ -397,7 +397,7 @@ impl FromStr for Credential {
 
 impl From<&Credential> for Vec<u8> {
     fn from(cred: &Credential) -> Self {
-        serde_cbor::to_vec(cred).unwrap()
+        boson_api::cbor::to_vec(cred).unwrap()
     }
 }
 

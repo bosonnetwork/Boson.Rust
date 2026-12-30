@@ -38,9 +38,9 @@ mod tests {
         assert!(!msg.want6());
         assert!(!msg.want_token());
 
-        let encoded = serde_cbor::to_vec(&msg).expect("Serialization failed");
+        let encoded = boson_api::cbor::to_vec(&msg).expect("Serialization failed");
         let decoded: FindValueRequest =
-            serde_cbor::from_slice(&encoded).expect("Deserialization failed");
+            boson_api::cbor::from_slice(&encoded).expect("Deserialization failed");
 
         assert_eq!(decoded.target(), &value_id);
         assert_eq!(decoded.expected_seq(), expected_seq);
@@ -63,9 +63,9 @@ mod tests {
         assert!(msg.want6());
         assert!(!msg.want_token());
 
-        let encoded = serde_cbor::to_vec(&msg).expect("Serialization failed");
+        let encoded = boson_api::cbor::to_vec(&msg).expect("Serialization failed");
         let decoded: FindValueRequest =
-            serde_cbor::from_slice(&encoded).expect("Deserialization failed");
+            boson_api::cbor::from_slice(&encoded).expect("Deserialization failed");
 
         assert_eq!(decoded.target(), &value_id);
         assert_eq!(decoded.expected_seq(), -1);

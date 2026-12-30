@@ -85,9 +85,9 @@ mod tests {
         let rsp =
             FindNodeResponse::new(Some(vec![node4.clone()]), Some(vec![node6.clone()]), token);
 
-        let necoded = serde_cbor::to_vec(&rsp).expect("Serialization failed");
+        let necoded = boson_api::cbor::to_vec(&rsp).expect("Serialization failed");
         let decoded =
-            serde_cbor::from_slice::<FindNodeResponse>(&necoded).expect("Deserialization failed");
+            boson_api::cbor::from_slice::<FindNodeResponse>(&necoded).expect("Deserialization failed");
 
         assert_eq!(decoded.token(), token);
         assert_eq!(decoded.nodes4().is_some(), true);
@@ -109,9 +109,9 @@ mod tests {
         let token = 12345;
         let rsp = FindNodeResponse::new(Some(vec![node1.clone(), node2.clone()]), None, token);
 
-        let necoded = serde_cbor::to_vec(&rsp).expect("Serialization failed");
+        let necoded = boson_api::cbor::to_vec(&rsp).expect("Serialization failed");
         let decoded =
-            serde_cbor::from_slice::<FindNodeResponse>(&necoded).expect("Deserialization failed");
+            boson_api::cbor::from_slice::<FindNodeResponse>(&necoded).expect("Deserialization failed");
 
         assert_eq!(decoded.token(), token);
         assert_eq!(decoded.nodes4().is_some(), true);
@@ -126,17 +126,13 @@ mod tests {
     #[test]
     fn test_serde_without_token() {
         let node = make_node_info4();
-        let encoded = serde_cbor::to_vec(&serde_cbor::Value::Map(
-            vec![(
-                serde_cbor::Value::Text("n4".to_string()),
-                serde_cbor::value::to_value(vec![node.clone()]).expect("Failed to encode nodes"),
-            )]
-            .into_iter()
-            .collect(),
-        ))
+        let encoded = boson_api::cbor::to_vec(&boson_api::cbor::Value::Map(vec![(
+            boson_api::cbor::Value::Text("n4".to_string()),
+            boson_api::cbor::to_value(&vec![node.clone()]).expect("Failed to encode nodes"),
+        )]))
         .expect("Failed to serialize response without token");
 
-        let decoded = serde_cbor::from_slice::<FindNodeResponse>(&encoded)
+        let decoded = boson_api::cbor::from_slice::<FindNodeResponse>(&encoded)
             .expect("Failed to deserialize response without token");
 
         assert_eq!(decoded.nodes4().unwrap(), [node]);

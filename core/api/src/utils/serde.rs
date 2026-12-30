@@ -369,7 +369,7 @@ pub mod peers {
         if se.is_human_readable() {
             peers.serialize(se)
         } else {
-            let packed = serde_cbor::to_vec(peers).map_err(serde::ser::Error::custom)?;
+            let packed = crate::cbor::to_vec(peers).map_err(serde::ser::Error::custom)?;
             se.serialize_bytes(&packed)
         }
     }
@@ -391,7 +391,7 @@ pub mod peers {
             where
                 E: de::Error,
             {
-                serde_cbor::from_slice(packed)
+                crate::cbor::from_slice(packed)
                     .map_err(|e| E::custom(format!("decoding packed peers failed: {e}")))
             }
 

@@ -54,8 +54,8 @@ mod tests {
         assert_eq!(val.sequence_number(), 0);
         assert_eq!(val.data(), &data);
 
-        let ser = serde_cbor::to_vec(&val).expect("Failed to serialize value");
-        let des: Value = serde_cbor::from_slice(&ser).expect("Failed to deserialize value");
+        let ser = crate::cbor::to_vec(&val).expect("Failed to serialize value");
+        let des: Value = crate::cbor::from_slice(&ser).expect("Failed to deserialize value");
         assert_eq!(val, des);
 
         assert_eq!(des.is_mutable(), false);
@@ -99,8 +99,8 @@ mod tests {
         assert_eq!(val.private_key(), Some(kp.private_key()));
         assert_eq!(val.nonce(), None);
 
-        let ser = serde_cbor::to_vec(&val).expect("Failed to serialize value");
-        let des: Value = serde_cbor::from_slice(&ser).expect("Failed to deserialize value");
+        let ser = crate::cbor::to_vec(&val).expect("Failed to serialize value");
+        let des: Value = crate::cbor::from_slice(&ser).expect("Failed to deserialize value");
 
         assert_eq!(des.is_mutable(), true);
         assert_eq!(des.is_signed(), true);
@@ -166,8 +166,8 @@ mod tests {
         assert_eq!(val.public_key(), Some(&kp.public_key().into()));
         assert_eq!(val.private_key(), Some(kp.private_key()));
 
-        let ser = serde_cbor::to_vec(&val).expect("Failed to serialize value");
-        let des: Value = serde_cbor::from_slice(&ser).expect("Failed to deserialize value");
+        let ser = crate::cbor::to_vec(&val).expect("Failed to serialize value");
+        let des: Value = crate::cbor::from_slice(&ser).expect("Failed to deserialize value");
 
         assert_eq!(des.is_mutable(), true);
         assert_eq!(des.is_signed(), true);

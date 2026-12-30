@@ -18,13 +18,10 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
-use std::collections::BTreeMap;
-use serde_cbor::{
-    value::from_value,
-    Value
+use boson_api::{
+    cbor::{self, from_value, Value},
+    Id,
 };
-
-use boson_api::Id;
 use crate::{
     channel::{Permission, Role},
     internal::{ChannelInfo, PhotonChannelMember},
@@ -62,8 +59,8 @@ fn test_serde() {
     assert_eq!(origin.updated_at(), 200);
     assert_eq!(origin.members().len(), 1);
 
-    let encoded = serde_cbor::to_vec(&origin).unwrap();
-    let decoded: ChannelInfo = serde_cbor::from_slice(&encoded).unwrap();
+    let encoded = cbor::to_vec(&origin).unwrap();
+    let decoded: ChannelInfo = cbor::from_slice(&encoded).unwrap();
     assert_eq!(decoded, origin);
 }
 
@@ -72,26 +69,27 @@ fn test_serde_missing_fields() {
     let channel_id = Id::random();
     let owner_id = Id::random();
     let session_id = Id::random();
-    let map = [
+    let map = vec![
         (Value::Text("id".into()),  Value::Bytes(channel_id.as_bytes().to_vec())),
         (Value::Text("o".into()),   Value::Bytes(owner_id.as_bytes().to_vec())),
         (Value::Text("sid".into()), Value::Bytes(session_id.as_bytes().to_vec())),
-        (Value::Text("p".into()),   Value::Integer(0)),
-    ].into_iter().collect::<BTreeMap<_, _>>();
+        (Value::Text("p".into()),   Value::Integer(0i32.into())),
+    ];
 
     for field in ["id", "o", "sid", "p"] {
         let mut updated = map.clone();
-        updated.remove(&Value::Text(field.into()));
+        updated.retain(|(key, _)| *key != Value::Text(field.into()));
 
-        let rc = from_value::<ChannelInfo>(Value::Map(updated));
+        let rc = from_value::<ChannelInfo>(&Value::Map(updated));
         assert!(rc.is_err(), "{field}");
     }
 
-    for permission in [-1, 4] {
+    for permission in [-1i32, 4i32] {
         let mut updated = map.clone();
-        updated.insert(Value::Text("p".into()), Value::Integer(permission));
+        updated.retain(|(key, _)| *key != Value::Text("p".into()));
+        updated.push((Value::Text("p".into()), Value::Integer(permission.into())));
 
-        let info = from_value::<ChannelInfo>(Value::Map(updated));
+        let info = from_value::<ChannelInfo>(&Value::Map(updated));
         assert!(info.is_err());
     }
 }

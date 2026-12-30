@@ -30,11 +30,11 @@ mod tests {
         let nodeid = Id::random();
         let req = FindNodeRequest::new(nodeid.clone(), true, false, true);
 
-        let encoded = serde_cbor::to_vec(&req).expect("Serialization failed");
+        let encoded = boson_api::cbor::to_vec(&req).expect("Serialization failed");
 
         println!("11encoded (hex): 0x{}", hex::encode(&encoded));
         let decoded =
-            serde_cbor::from_slice::<FindNodeRequest>(&encoded).expect("Deserialization failed");
+            boson_api::cbor::from_slice::<FindNodeRequest>(&encoded).expect("Deserialization failed");
 
         assert_eq!(decoded.target(), &nodeid);
         assert_eq!(decoded.want(), 0x05);
@@ -50,10 +50,10 @@ mod tests {
         println!(">> nodeid: {}", nodeid);
         let req = FindNodeRequest::new(nodeid.clone(), true, true, false);
 
-        let encoded = serde_cbor::to_vec(&req).expect("Serialization failed");
+        let encoded = boson_api::cbor::to_vec(&req).expect("Serialization failed");
         println!("22encoded (hex): 0x{}", hex::encode(&encoded));
         let decoded =
-            serde_cbor::from_slice::<FindNodeRequest>(&encoded).expect("Deserialization failed");
+            boson_api::cbor::from_slice::<FindNodeRequest>(&encoded).expect("Deserialization failed");
 
         assert_eq!(decoded.target(), &nodeid);
         assert_eq!(decoded.want(), 0x03);

@@ -150,7 +150,7 @@ pub(crate) fn display_rtinfo(path: &Path, title: &str) {
         return;
     }
 
-    let rt: CachedRoutingTable = match serde_cbor::from_slice(&bytes) {
+    let rt: CachedRoutingTable = match boson::cbor::from_slice(&bytes) {
         Ok(rt) => rt,
         Err(e) => {
             red_print!("Status:      Failed to parse CBOR routing table: {e}");

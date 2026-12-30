@@ -36,9 +36,9 @@ mod tests {
         let expected_count = 10;
         let req = FindPeerRequest::new(peerid, true, false, expected_seq, expected_count);
 
-        let encoded = serde_cbor::to_vec(&req).expect("Serialization failed");
+        let encoded = boson_api::cbor::to_vec(&req).expect("Serialization failed");
         let decoded: FindPeerRequest =
-            serde_cbor::from_slice(&encoded).expect("Deserialization failed");
+            boson_api::cbor::from_slice(&encoded).expect("Deserialization failed");
 
         assert_eq!(decoded.want4(), true);
         assert_eq!(decoded.want6(), false);
@@ -55,9 +55,9 @@ mod tests {
         let expected_count = 3;
         let req = FindPeerRequest::new(peerid, false, true, -1, expected_count);
 
-        let encoded = serde_cbor::to_vec(&req).expect("Serialization failed");
+        let encoded = boson_api::cbor::to_vec(&req).expect("Serialization failed");
         let decoded: FindPeerRequest =
-            serde_cbor::from_slice(&encoded).expect("Deserialization failed");
+            boson_api::cbor::from_slice(&encoded).expect("Deserialization failed");
 
         assert_eq!(decoded.target(), &peerid);
         assert_eq!(decoded.want4(), false);
@@ -76,17 +76,17 @@ mod tests {
         println!("JSON: {}", json);
         assert_eq!(json["t"], peerid.to_base58());
 
-        let cbor = serde_cbor::to_vec(&request).expect("CBOR serialization failed");
-        let value: serde_cbor::Value = serde_cbor::from_slice(&cbor).expect("CBOR decoding failed");
+        let cbor = boson_api::cbor::to_vec(&request).expect("CBOR serialization failed");
+        let value: boson_api::cbor::Value = boson_api::cbor::from_slice(&cbor).expect("CBOR decoding failed");
         let entries = match value {
-            serde_cbor::Value::Map(entries) => entries,
+            boson_api::cbor::Value::Map(entries) => entries,
             _ => panic!("expected a CBOR map"),
         };
         let target = entries
             .iter()
-            .find(|(key, _)| *key == &serde_cbor::Value::Text("t".to_string()))
+            .find(|(key, _)| *key == boson_api::cbor::Value::Text("t".to_string()))
             .map(|(_, value)| value)
             .expect("missing target field");
-        assert!(matches!(target, serde_cbor::Value::Bytes(bytes) if bytes.len() == Id::BYTES));
+        assert!(matches!(target, boson_api::cbor::Value::Bytes(bytes) if bytes.len() == Id::BYTES));
     }
 }

@@ -25,13 +25,13 @@ use std::{
 };
 
 use base64::{Engine as _, engine::general_purpose::URL_SAFE_NO_PAD};
+use boson_api::cbor::{self, Value as Cbor};
 use boson_api::{CryptoIdentity, Id, Identity};
 use reqwest::{
     Client, Method, RequestBuilder, Response, StatusCode,
     header::{ACCEPT, DATE},
 };
 use serde::de::DeserializeOwned;
-use serde_cbor::Value as Cbor;
 use serde_json::Value as JsonValue;
 use tokio::time::{Instant, timeout};
 use url::Url;
@@ -232,10 +232,11 @@ impl TokenSource {
             HiggsError::Authentication(Arc::new(error))
         }
         let device_id = self.device.id();
-        let issued_at = now - BACKDATE_SECS;
-        let expiration = now + i128::from(TOKEN_LIFETIME.as_secs());
-        let protected = serde_cbor::to_vec(&BTreeMap::from([(1, -8i64)])).map_err(auth_err)?;
-        let payload = serde_cbor::to_vec(&BTreeMap::from([
+        let issued_at = cbor::Integer::try_from(now - BACKDATE_SECS).map_err(auth_err)?;
+        let expiration =
+            cbor::Integer::try_from(now + i128::from(TOKEN_LIFETIME.as_secs())).map_err(auth_err)?;
+        let protected = cbor::to_vec(&BTreeMap::from([(1, -8i64)])).map_err(auth_err)?;
+        let payload = cbor::to_vec(&BTreeMap::from([
             (1i64, Cbor::Bytes(device_id.as_bytes().to_vec())),
             (2, Cbor::Bytes(self.user_id.as_bytes().to_vec())),
             (3, Cbor::Bytes(self.peer_id.as_bytes().to_vec())),
@@ -246,7 +247,7 @@ impl TokenSource {
             (12, Cbor::Bytes(device_id.as_bytes().to_vec())),
         ]))
         .map_err(auth_err)?;
-        let signing_data = serde_cbor::to_vec(&Cbor::Array(vec![
+        let signing_data = cbor::to_vec(&Cbor::Array(vec![
             Cbor::Text("Signature1".to_owned()),
             Cbor::Bytes(protected.clone()),
             Cbor::Bytes(Vec::new()),
@@ -257,9 +258,9 @@ impl TokenSource {
 
         let mut token = vec![0xd2];
         token.extend(
-            serde_cbor::to_vec(&Cbor::Array(vec![
+            cbor::to_vec(&Cbor::Array(vec![
                 Cbor::Bytes(protected),
-                Cbor::Map(BTreeMap::new()),
+                Cbor::Map(Vec::new()),
                 Cbor::Bytes(payload),
                 Cbor::Bytes(signature),
             ]))

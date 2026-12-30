@@ -70,9 +70,9 @@ mod tests {
         assert_eq!(vouch.to_string(), vouch2.to_string());
         assert!(vouch2.is_genuine());
 
-        let cbor = serde_cbor::to_vec(&vouch).unwrap();
+        let cbor = boson::cbor::to_vec(&vouch).unwrap();
         println!("vouch cbor: {:?}", cbor);
-        let rc = serde_cbor::from_slice::<Vouch>(&cbor);
+        let rc = boson::cbor::from_slice::<Vouch>(&cbor);
         assert!(rc.is_ok());
         let vouch3 = rc.unwrap();
         assert_eq!(vouch, vouch3);
@@ -169,9 +169,9 @@ mod tests {
         assert_eq!(vouch.to_string(), vouch2.to_string());
         assert!(vouch2.is_genuine());
 
-        let cbor = serde_cbor::to_vec(&vouch).unwrap();
+        let cbor = boson::cbor::to_vec(&vouch).unwrap();
         println!("vouch cbor: {:?}", cbor);
-        let rc = serde_cbor::from_slice::<Vouch>(&cbor);
+        let rc = boson::cbor::from_slice::<Vouch>(&cbor);
         assert!(rc.is_ok());
         let vouch3 = rc.unwrap();
         assert_eq!(vouch, vouch3);

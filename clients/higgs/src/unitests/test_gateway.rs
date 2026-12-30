@@ -30,9 +30,10 @@ use crate::{HiggsError, HiggsNode, Options};
 use base64::{Engine as _, engine::general_purpose::URL_SAFE_NO_PAD};
 use boson_api::{
     Id, LookupOption, Node, NodeErrorKind, NodeInfo, PeerInfo, SignedBuilder, SubscriptionListener,
-    Value, signature::KeyPair,
+    Value,
+    cbor::{self, Value as Cbor},
+    signature::KeyPair,
 };
-use serde_cbor::Value as Cbor;
 use serde_json::{Value as Json, json};
 use tokio::{
     io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader},
@@ -137,19 +138,22 @@ impl Request {
                     .unwrap(),
             )
             .unwrap();
-        let Cbor::Array(fields) = serde_cbor::from_slice(&token[1..]).unwrap() else {
+        let Cbor::Array(fields) = cbor::from_slice(&token[1..]).unwrap() else {
             panic!("expected COSE Sign1 array");
         };
         let Cbor::Bytes(payload) = &fields[2] else {
             panic!("expected CWT payload");
         };
-        let Cbor::Map(claims) = serde_cbor::from_slice(payload).unwrap() else {
+        let Cbor::Map(claims) = cbor::from_slice(payload).unwrap() else {
             panic!("expected CWT claims");
         };
-        let Cbor::Integer(iat) = claims[&Cbor::Integer(6)] else {
+        let Some((_, Cbor::Integer(iat))) = claims
+            .iter()
+            .find(|(key, _)| *key == Cbor::Integer(6u8.into()))
+        else {
             panic!("expected an issued-at time");
         };
-        iat
+        i128::from(*iat)
     }
 
     async fn respond(mut self, status: &str, headers: &str, body: &str) {

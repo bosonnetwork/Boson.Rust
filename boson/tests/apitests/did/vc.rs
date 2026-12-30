@@ -107,9 +107,9 @@ mod tests {
         let vc_new = rc.unwrap();
         assert_eq!(vc, vc_new);
 
-        let cbor = serde_cbor::to_vec(&vc).unwrap();
+        let cbor = boson::cbor::to_vec(&vc).unwrap();
         //println!("VC cbor: {:?}", cbor);
-        let rc = serde_cbor::from_slice::<VC>(&cbor);
+        let rc = boson::cbor::from_slice::<VC>(&cbor);
         assert!(rc.is_ok());
         let vc_new = rc.unwrap();
         assert_eq!(vc, vc_new);
@@ -122,7 +122,7 @@ mod tests {
         assert!(vc_new.is_genuine());
 
         let cred_parsed: Credential =
-            serde_cbor::from_slice(&serde_cbor::to_vec(&cred).unwrap()).unwrap();
+            boson::cbor::from_slice(&boson::cbor::to_vec(&cred).unwrap()).unwrap();
         assert!(cred_parsed.is_genuine());
         assert!(cred_parsed.vc().is_none());
         let vc_from_parsed = VC::from(&cred_parsed);
@@ -251,9 +251,9 @@ mod tests {
         let vc_new = rc.unwrap();
         assert_eq!(vc, vc_new);
 
-        let cbor = serde_cbor::to_vec(&vc).unwrap();
+        let cbor = boson::cbor::to_vec(&vc).unwrap();
         //println!("VC cbor: {:?}", cbor);
-        let rc = serde_cbor::from_slice::<VC>(&cbor);
+        let rc = boson::cbor::from_slice::<VC>(&cbor);
         assert!(rc.is_ok());
         let vc_new = rc.unwrap();
         assert_eq!(vc, vc_new);
@@ -317,7 +317,7 @@ mod tests {
         assert!(vc_json.is_genuine());
         assert_vc_claims(&vc_json);
 
-        let vc_cbor: VC = serde_cbor::from_slice(&serde_cbor::to_vec(&vc).unwrap()).unwrap();
+        let vc_cbor: VC = boson::cbor::from_slice(&boson::cbor::to_vec(&vc).unwrap()).unwrap();
         assert_eq!(vc, vc_cbor);
         assert!(vc_cbor.is_genuine());
         assert_vc_claims(&vc_cbor);
@@ -334,7 +334,7 @@ mod tests {
         assert_vc_claims(&vc_from_json_cred);
 
         let cred_cbor: Credential =
-            serde_cbor::from_slice(&serde_cbor::to_vec(&cred).unwrap()).unwrap();
+            boson::cbor::from_slice(&boson::cbor::to_vec(&cred).unwrap()).unwrap();
         assert!(cred_cbor.is_genuine());
         assert!(cred_cbor.vc().is_none());
         let vc_from_cbor_cred = VC::from(&cred_cbor);

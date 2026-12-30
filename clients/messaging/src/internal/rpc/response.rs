@@ -21,9 +21,11 @@
 use std::result::Result as StdResult;
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
-use serde_cbor::Value as CborValue;
 
-use boson_api::Id;
+use boson_api::{
+    cbor::{self, Value as CborValue},
+    Id,
+};
 use crate::{Error, Result};
 use crate::internal::{
     ChannelInfo,
@@ -70,7 +72,7 @@ impl Value {
     }
 
     fn decode<T: DeserializeOwned>(value: CborValue) -> Result<T> {
-        serde_cbor::value::from_value(value).map_err(|error|
+        cbor::from_value(&value).map_err(|error|
             Error::encoding(format!("Malformed response parameters: {error}"))
         )
     }
@@ -158,7 +160,7 @@ impl RpcResponse {
     }
 
     pub(crate) fn deserialize(payload: &[u8]) -> Result<Self> {
-        serde_cbor::from_slice(payload).map_err(|e|
+        cbor::from_slice(payload).map_err(|e|
             Error::encoding(format!(
                 "deserializing rpc response error: {e}")
             )

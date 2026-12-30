@@ -96,8 +96,8 @@ mod tests {
     fn test_serde_cbor() {
         let id_str = "0x4833af415161cbd0a3ef83aa59a55fbadc9bd520a886a8fa214a3d09b6676cb8";
         let id = Id::try_from(id_str).expect("invalid hex Id");
-        let ser = serde_cbor::to_vec(&id).expect("failed to serialize Id to CBOR");
-        let des: Id = serde_cbor::from_slice(&ser).expect("failed to deserialize Id from CBOR");
+        let ser = crate::cbor::to_vec(&id).expect("failed to serialize Id to CBOR");
+        let des: Id = crate::cbor::from_slice(&ser).expect("failed to deserialize Id from CBOR");
         let id2_str = des.to_hexstr();
         assert_eq!(id_str, id2_str);
         assert_eq!(id, des);
