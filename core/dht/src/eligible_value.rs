@@ -56,7 +56,7 @@ impl EligibleValue {
         if self
             .value
             .as_ref()
-            .map_or(true, |v| value.sequence_number() > v.sequence_number())
+            .is_none_or(|v| value.sequence_number() > v.sequence_number())
         {
             self.value = Some(value);
             self.latest = latest;
@@ -69,6 +69,6 @@ impl EligibleValue {
     }
 
     pub(crate) fn value(&self) -> Option<Value> {
-        self.value.as_ref().map(|v| v.clone())
+        self.value.clone()
     }
 }

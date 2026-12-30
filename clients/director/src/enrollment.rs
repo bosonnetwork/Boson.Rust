@@ -133,14 +133,13 @@ impl EnrollmentState {
     }
 }
 
-/// Java-compatible name for [`Enrollment`].
-
 impl Enrollment {
     pub fn state_enum(&self) -> Option<EnrollmentState> {
         EnrollmentState::parse(&self.state)
     }
 }
 
+/// Java-compatible name for [`Enrollment`].
 pub type EnrollmentRecord = Enrollment;
 fn now_millis() -> u64 {
     std::time::SystemTime::now()

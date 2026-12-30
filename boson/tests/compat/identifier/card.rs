@@ -15,11 +15,10 @@ use boson::{CryptoIdentity, Identity};
 const JAVA_PROBE: &str = "tests/compat/identifier/java/CardCompatProbe.java";
 
 fn find_java_classpath() -> Option<String> {
-    if let Ok(classpath) = env::var("BOSON_JAVA_COMPAT_CLASSPATH") {
-        if !classpath.trim().is_empty() {
+    if let Ok(classpath) = env::var("BOSON_JAVA_COMPAT_CLASSPATH")
+        && !classpath.trim().is_empty() {
             return Some(classpath);
         }
-    }
 
     let manifest = Path::new(env!("CARGO_MANIFEST_DIR"));
     let lib = manifest.join("../../boson-3.2.1/lib");

@@ -227,7 +227,7 @@ impl VerifiablePresentation {
     pub fn credential_by_didurl(&self, id: &DIDUrl) -> Option<&VC> {
         self.credentials
             .iter()
-            .find(|&vc| vc.id() == &id.to_string())
+            .find(|&vc| vc.id() == id.to_string())
     }
 
     pub fn proof(&self) -> Option<&Proof> {
@@ -364,7 +364,7 @@ impl From<&VerifiablePresentation> for Vouch {
 
 impl From<&Vouch> for VerifiablePresentation {
     fn from(vouch: &Vouch) -> Self {
-        Self::from_vouch(&vouch)
+        Self::from_vouch(vouch)
     }
 }
 

@@ -106,16 +106,16 @@ mod tests {
         let node = make_node();
         let mut cn: CandidateNode = node.clone().into();
 
-        assert_eq!(cn.is_replied(), false);
-        assert_eq!(cn.is_acked(), false);
+        assert!(!cn.is_replied());
+        assert!(!cn.is_acked());
         assert_eq!(cn.token(), 0);
 
         cn.set_replied();
         cn.set_acked();
         cn.set_token(77);
 
-        assert_eq!(cn.is_replied(), true);
-        assert_eq!(cn.is_acked(), true);
+        assert!(cn.is_replied());
+        assert!(cn.is_acked());
         assert_eq!(cn.token(), 77);
     }
 
@@ -124,12 +124,12 @@ mod tests {
         let node = make_node();
         let mut cn: CandidateNode = node.clone().into();
 
-        assert_eq!(cn.is_reachable(), false);
-        assert_eq!(cn.is_unreachable(), false);
+        assert!(!cn.is_reachable());
+        assert!(!cn.is_unreachable());
 
         cn.set_reachable(true);
-        assert_eq!(cn.is_reachable(), true);
-        assert_eq!(cn.is_unreachable(), false);
+        assert!(cn.is_reachable());
+        assert!(!cn.is_unreachable());
 
         cn.set_sent();
         cn.clear_sent();
@@ -138,7 +138,7 @@ mod tests {
         cn.set_sent();
 
         assert_eq!(cn.pinged(), 3);
-        assert_eq!(cn.is_unreachable(), true);
-        assert_eq!(cn.is_eligible(), false);
+        assert!(cn.is_unreachable());
+        assert!(!cn.is_eligible());
     }
 }

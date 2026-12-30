@@ -95,7 +95,7 @@ impl MessageContentHandler for PhotonContent {
         let headers = self.headers_map();
         let value = headers.get(ContentDisposition::HEADER_NAME)?;
         let value = value.as_str()?;
-        Some(ContentDisposition::parse(value).ok()?)
+        ContentDisposition::parse(value).ok()
     }
 
     fn body<T: DeserializeOwned>(&self) -> Result<T>

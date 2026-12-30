@@ -303,11 +303,10 @@ impl MessagingStore for SqliteStore {
             return Ok(());
         }
 
-        if let Some(parent) = path.parent() {
-            if !parent.as_os_str().is_empty() {
+        if let Some(parent) = path.parent()
+            && !parent.as_os_str().is_empty() {
                 fs::create_dir_all(parent).map_err(db_err)?;
             }
-        }
 
         let database_url = path.to_string_lossy();
         let mut connection = SqliteConnection::establish(&database_url).map_err(db_err)?;

@@ -217,14 +217,8 @@ async fn execute_command(
     readiness: &ConnectionReadiness,
 ) {
     match matches.subcommand() {
-        Some(("announce", m)) => match m.subcommand() {
-            Some(("peer", m)) => cmds::announce_peer::run(m, node, node_private_key).await,
-            _ => {}
-        },
-        Some(("store", m)) => match m.subcommand() {
-            Some(("value", m)) => cmds::store_value::run(m, node).await,
-            _ => {}
-        },
+        Some(("announce", m)) => if let Some(("peer", m)) = m.subcommand() { cmds::announce_peer::run(m, node, node_private_key).await },
+        Some(("store", m)) => if let Some(("value", m)) = m.subcommand() { cmds::store_value::run(m, node).await },
         Some(("find", m)) => match m.subcommand() {
             Some(("node", m)) => cmds::find_node::run(m, node).await,
             Some(("peer", m)) => cmds::find_peer::run(m, node).await,

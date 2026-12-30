@@ -350,9 +350,9 @@ impl ClientEngine {
                     }
                     debug!(
                         "Subscribing to topics: [{}, {}, {}]",
-                        &Topic::UserInbox,
-                        &Topic::UserOutbox,
-                        &Topic::DeviceInbox
+                        Topic::UserInbox,
+                        Topic::UserOutbox,
+                        Topic::DeviceInbox
                     );
                     if let Err(error) = self.subscribe_topics().await {
                         error!("Failed to subscribe topics: {error}");
@@ -493,9 +493,9 @@ impl ClientEngine {
 
         debug!(
             "Subscribing to topics: [{}, {}, {}]",
-            &Topic::UserInbox,
-            &Topic::UserOutbox,
-            &Topic::DeviceInbox
+            Topic::UserInbox,
+            Topic::UserOutbox,
+            Topic::DeviceInbox
         );
 
         let cloned_server = self.clone();
@@ -636,12 +636,14 @@ mod tests {
         (engine, dir)
     }
 
-    fn test_engine_with_listener() -> (
+    type TestEngineFixture = (
         Rc<ClientEngine>,
         Arc<AtomicBool>,
         Arc<Mutex<Vec<Option<ConnectionRefusal>>>>,
         TempDir,
-    ) {
+    );
+
+    fn test_engine_with_listener() -> TestEngineFixture {
         let dir = TempDir(std::env::temp_dir().join(format!("boson-mqtt-test-{}", Id::random())));
         std::fs::create_dir_all(&dir.0).unwrap();
         let failures = Arc::new(Mutex::new(Vec::new()));
@@ -938,10 +940,7 @@ mod tests {
 
         // Drive poll_event until SUBACK arrives so SUBSCRIBE is verified on the wire.
         let suback = loop {
-            match engine.poll_event().await.unwrap() {
-                Event::Incoming(Incoming::SubAck(suback)) => break suback,
-                _ => {}
-            }
+            if let Event::Incoming(Incoming::SubAck(suback)) = engine.poll_event().await.unwrap() { break suback }
         };
         assert_eq!(suback.return_codes.len(), 3);
         assert!(failures.lock().unwrap().is_empty());

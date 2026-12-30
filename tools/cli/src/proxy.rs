@@ -39,7 +39,7 @@ pub(crate) async fn start(options: Options) {
         .config
         .as_deref()
         .map(str::to_owned)
-        .unwrap_or(format!("{DEFAULT_CONFIG}"));
+        .unwrap_or(DEFAULT_CONFIG.to_string());
 
     let opts = match APOptions::load(&config) {
         Ok(v) => v,

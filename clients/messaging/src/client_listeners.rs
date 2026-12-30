@@ -49,6 +49,7 @@ where
 
 impl ClientListeners {
     #[cfg(test)]
+    #[allow(clippy::too_many_arguments)]
     pub(crate) fn new(
         connection: Arc<dyn ConnectionListener>,
         message: Arc<dyn MessageListener>,

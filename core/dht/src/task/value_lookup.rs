@@ -93,7 +93,7 @@ impl Task for ValueLookupTask {
     }
 
     fn prepare(&mut self) {
-        self.seed_candidates(self.target().clone());
+        self.seed_candidates(*self.target());
     }
 
     fn iterate(&mut self) {
@@ -108,7 +108,7 @@ impl Task for ValueLookupTask {
 
             let target = next.clone().into();
             let msg = msg::find_value_request(
-                self.target().clone(),
+                *self.target(),
                 network.is_ipv4(),
                 network.is_ipv6(),
                 self.result.expected_seq(),

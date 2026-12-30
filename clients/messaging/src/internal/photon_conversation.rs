@@ -187,9 +187,9 @@ impl ConversationHandler for PhotonConversation {
     }
 }
 
-impl Into<Conversation> for PhotonConversation {
-    fn into(self) -> Conversation {
-        Box::new(self)
+impl From<PhotonConversation> for Conversation {
+    fn from(val: PhotonConversation) -> Self {
+        Box::new(val)
     }
 }
 

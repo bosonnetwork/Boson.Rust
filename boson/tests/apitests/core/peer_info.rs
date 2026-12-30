@@ -31,15 +31,15 @@ mod tests {
         assert!(rc.is_ok());
 
         let peer = rc.unwrap();
-        assert_eq!(peer.has_private_key(), true);
-        assert_eq!(peer.private_key().is_some(), true);
+        assert!(peer.has_private_key());
+        assert!(peer.private_key().is_some());
         assert_eq!(peer.endpoint(), endpoint);
         assert_eq!(peer.sequence_number(), 0);
         assert_ne!(peer.fingerprint(), 0);
         assert_eq!(peer.nodeid(), None);
-        assert_eq!(peer.is_authenticated(), false);
-        assert_eq!(peer.has_extra(), false);
-        assert_eq!(peer.is_valid(), true);
+        assert!(!peer.is_authenticated());
+        assert!(!peer.has_extra());
+        assert!(peer.is_valid());
     }
 
     #[test] // case2
@@ -54,19 +54,19 @@ mod tests {
         let peer = rc.unwrap();
 
         assert_eq!(peer.id(), &Id::from(keypair.public_key()));
-        assert_eq!(peer.has_private_key(), true);
-        assert_eq!(peer.private_key().is_some(), true);
+        assert!(peer.has_private_key());
+        assert!(peer.private_key().is_some());
         assert_eq!(peer.private_key(), Some(keypair.private_key().as_bytes()));
         assert_eq!(peer.nodeid(), None);
         assert_eq!(peer.node_signature(), None);
-        assert_eq!(peer.is_authenticated(), false);
+        assert!(!peer.is_authenticated());
         assert_eq!(peer.endpoint(), endpoint);
         assert_eq!(peer.sequence_number(), 100);
         assert_eq!(peer.fingerprint(), 5);
-        assert_eq!(peer.has_extra(), false);
+        assert!(!peer.has_extra());
         assert_eq!(peer.extra_data(), None);
         assert_eq!(peer.signature().len(), 64);
-        assert_eq!(peer.is_valid(), true);
+        assert!(peer.is_valid());
     }
 
     #[test] // case3
@@ -82,19 +82,19 @@ mod tests {
             .build();
         let peer = rc.unwrap();
 
-        assert_eq!(peer.has_private_key(), true);
-        assert_eq!(peer.private_key().is_some(), true);
+        assert!(peer.has_private_key());
+        assert!(peer.private_key().is_some());
         assert_eq!(peer.nodeid(), Some(node.id()));
-        assert_eq!(peer.node_signature().is_some(), true);
+        assert!(peer.node_signature().is_some());
         assert_eq!(peer.node_signature().unwrap().len(), 64);
-        assert_eq!(peer.is_authenticated(), true);
+        assert!(peer.is_authenticated());
         assert_eq!(peer.endpoint(), endpoint);
         assert_eq!(peer.sequence_number(), 101);
         assert_eq!(peer.fingerprint(), 100);
-        assert_eq!(peer.has_extra(), false);
+        assert!(!peer.has_extra());
         assert_eq!(peer.extra_data(), None);
         assert_eq!(peer.signature().len(), 64);
-        assert_eq!(peer.is_valid(), true);
+        assert!(peer.is_valid());
     }
 
     #[test] // case4
@@ -113,20 +113,20 @@ mod tests {
         let peer = rc.unwrap();
 
         assert_eq!(peer.id(), &Id::from(peer_kp.public_key()));
-        assert_eq!(peer.has_private_key(), true);
-        assert_eq!(peer.private_key().is_some(), true);
+        assert!(peer.has_private_key());
+        assert!(peer.private_key().is_some());
         assert_eq!(peer.private_key(), Some(peer_kp.private_key().as_bytes()));
         assert_eq!(peer.nodeid(), Some(node.id()));
-        assert_eq!(peer.node_signature().is_some(), true);
+        assert!(peer.node_signature().is_some());
         assert_eq!(peer.node_signature().unwrap().len(), 64);
-        assert_eq!(peer.is_authenticated(), true);
+        assert!(peer.is_authenticated());
         assert_eq!(peer.endpoint(), endpoint);
         assert_eq!(peer.sequence_number(), 101);
         assert_eq!(peer.fingerprint(), 100);
-        assert_eq!(peer.has_extra(), false);
+        assert!(!peer.has_extra());
         assert_eq!(peer.extra_data(), None);
         assert_eq!(peer.signature().len(), 64);
-        assert_eq!(peer.is_valid(), true);
+        assert!(peer.is_valid());
     }
 
     #[test] // case5
@@ -151,8 +151,8 @@ mod tests {
         assert_eq!(peer1.private_key(), peer2.private_key());
         assert_eq!(peer1.nodeid(), peer2.nodeid());
         assert_eq!(peer1.node_signature(), peer2.node_signature());
-        assert_eq!(peer1.is_authenticated(), false);
-        assert_eq!(peer2.is_authenticated(), false);
+        assert!(!peer1.is_authenticated());
+        assert!(!peer2.is_authenticated());
         assert_eq!(peer1.sequence_number(), peer2.sequence_number());
         assert_eq!(peer1.endpoint(), peer2.endpoint());
         assert_eq!(peer1.fingerprint(), peer2.fingerprint());
@@ -232,7 +232,7 @@ mod tests {
         assert_eq!(deserialized.nodeid(), None);
         assert_eq!(deserialized.node_signature(), None);
         assert_eq!(deserialized.extra_data(), None);
-        assert_eq!(deserialized.has_private_key(), false);
+        assert!(!deserialized.has_private_key());
         assert!(deserialized.is_valid());
     }
 
@@ -258,11 +258,11 @@ mod tests {
         assert_eq!(peer.id(), deserialized.id());
         assert_eq!(peer.nodeid(), deserialized.nodeid());
         assert_eq!(peer.node_signature(), deserialized.node_signature());
-        assert_eq!(peer.is_authenticated(), true);
+        assert!(peer.is_authenticated());
         assert_eq!(peer.sequence_number(), deserialized.sequence_number());
         assert_eq!(peer.endpoint(), deserialized.endpoint());
         assert_eq!(peer.fingerprint(), deserialized.fingerprint());
-        assert_eq!(deserialized.has_private_key(), false);
+        assert!(!deserialized.has_private_key());
         assert!(deserialized.is_valid());
     }
 

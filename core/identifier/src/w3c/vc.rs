@@ -106,6 +106,7 @@ pub struct VerifiableCredential {
 }
 
 impl VerifiableCredential {
+    #[allow(clippy::too_many_arguments)]
     pub(crate) fn unsigned(
         contexts: Vec<String>,
         id: String,
@@ -189,7 +190,7 @@ impl VerifiableCredential {
                 continue;
             };
             for ctx in ctxs {
-                if !contexts.contains(&ctx) {
+                if !contexts.contains(ctx) {
                     contexts.push(ctx);
                 }
             }
@@ -198,7 +199,7 @@ impl VerifiableCredential {
         let did_url = DIDUrl::new(credential.subject().id(), None, None, Some(credential.id()));
 
         let subject = CredentialSubject::new(
-            credential.subject().id().clone(),
+            *credential.subject().id(),
             credential.subject().claims_map().clone(),
         );
 
@@ -216,7 +217,7 @@ impl VerifiableCredential {
             types: Some(types.iter().map(|s| s.to_string()).collect()),
             name: credential.name().map(|v| v.to_string()),
             description: credential.description().map(|v| v.to_string()),
-            issuer: credential.issuer().clone(),
+            issuer: *credential.issuer(),
             valid_from: credential.valid_from(),
             valid_until: credential.valid_until(),
             subject,
@@ -344,10 +345,10 @@ impl VerifiableCredential {
             types,
             self.name.clone(),
             self.description.clone(),
-            Some(self.issuer.clone()),
+            Some(self.issuer),
             self.valid_from,
             self.valid_until,
-            self.subject.id.clone(),
+            self.subject.id,
             self.subject.claims.clone(),
             Some(self.clone()),
         )
@@ -424,7 +425,7 @@ impl From<&VerifiableCredential> for Credential {
 
 impl From<&Credential> for VerifiableCredential {
     fn from(credential: &Credential) -> Self {
-        Self::from_cred(&credential)
+        Self::from_cred(credential)
     }
 }
 
@@ -496,7 +497,7 @@ impl CredentialSubject {
         &self.claims
     }
 
-    pub fn claims<'a, T>(&'a self) -> HashMap<&'a str, T>
+    pub fn claims<T>(&self) -> HashMap<&str, T>
     where
         T: serde::de::DeserializeOwned,
     {

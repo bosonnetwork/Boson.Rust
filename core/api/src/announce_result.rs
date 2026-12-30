@@ -476,9 +476,7 @@ mod tests {
             .is_err()
         );
         assert!(
-            serde_json::from_str::<AnnounceResult>(&format!(
-                "{{\"targets\":[{{\"outcome\":\"refused\"}}]}}"
-            ))
+            serde_json::from_str::<AnnounceResult>("{\"targets\":[{\"outcome\":\"refused\"}]}")
             .is_err()
         );
         assert!(

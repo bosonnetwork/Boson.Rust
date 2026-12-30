@@ -136,11 +136,10 @@ async fn wait_for_friend_request(
 ) -> FriendRequest {
     time::timeout(Duration::from_secs(15), async {
         loop {
-            if let Some(request) = client.get_friend_request(user_id).await.unwrap() {
-                if request.created() == created_at && request.is_accepted() == accepted {
+            if let Some(request) = client.get_friend_request(user_id).await.unwrap()
+                && request.created() == created_at && request.is_accepted() == accepted {
                     return request;
                 }
-            }
             time::sleep(Duration::from_millis(50)).await;
         }
     })
@@ -155,11 +154,10 @@ async fn wait_for_any_friend_request(
 ) -> FriendRequest {
     time::timeout(Duration::from_secs(15), async {
         loop {
-            if let Some(request) = client.get_friend_request(user_id).await.unwrap() {
-                if request.is_accepted() == accepted {
+            if let Some(request) = client.get_friend_request(user_id).await.unwrap()
+                && request.is_accepted() == accepted {
                     return request;
                 }
-            }
             time::sleep(Duration::from_millis(50)).await;
         }
     })

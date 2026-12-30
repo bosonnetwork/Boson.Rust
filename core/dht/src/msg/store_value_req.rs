@@ -115,12 +115,12 @@ fn default_expected_seq() -> i32 {
     -1
 }
 
-impl Into<StoreValueRequestRaw> for StoreValueRequest {
-    fn into(self) -> StoreValueRequestRaw {
-        let value = self.value;
+impl From<StoreValueRequest> for StoreValueRequestRaw {
+    fn from(val: StoreValueRequest) -> Self {
+        let value = val.value;
         StoreValueRequestRaw {
-            token: self.token,
-            expected_seq: self.expected_seq,
+            token: val.token,
+            expected_seq: val.expected_seq,
             seq: value.sequence_number(),
             public_key: value.public_key().cloned(),
             recipient: value.recipient().cloned(),
@@ -159,7 +159,7 @@ impl TryFrom<StoreValueRequestRaw> for StoreValueRequest {
 
 impl fmt::Display for StoreValueRequest {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let json = serde_json::to_value(&self).map_err(|_| fmt::Error)?;
+        let json = serde_json::to_value(self).map_err(|_| fmt::Error)?;
         write!(f, "{}", json)
     }
 }

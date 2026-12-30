@@ -52,6 +52,6 @@ mod tests {
 
         let token = man.generate_token(&nodeid, &addr, &target);
         let result = man.verify_token(token, &nodeid, &addr, &target);
-        assert_eq!(result, true);
+        assert!(result);
     }
 }

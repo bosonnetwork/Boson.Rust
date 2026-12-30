@@ -20,6 +20,7 @@
 
 //! Boson compact cards, services, and the card builder.
 
+#[allow(clippy::module_inception)]
 mod card;
 pub(crate) mod builder;
 

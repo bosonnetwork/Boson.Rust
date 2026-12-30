@@ -185,7 +185,7 @@ impl Auth {
         let size = Self::BYTES + padding.len();
         let mut packet = Vec::with_capacity(size);
         packet.extend_from_slice(&(size as u16).to_be_bytes());
-        packet.push(PacketType::Auth(AuthType::default()).value());
+        packet.push(PacketType::Auth(AuthType).value());
         packet.extend_from_slice(&self.device_id);
         packet.extend_from_slice(&cipher);
         Ok(packet)
@@ -349,7 +349,7 @@ impl AuthAck {
         let size = HEADER_BYTES + cipher.len();
         let mut packet = Vec::with_capacity(size);
         packet.extend_from_slice(&(size as u16).to_be_bytes());
-        packet.push(PacketType::AuthAck(AuthType::default()).value());
+        packet.push(PacketType::AuthAck(AuthType).value());
         packet.extend_from_slice(&cipher);
         Ok(packet)
     }
@@ -476,7 +476,7 @@ impl Attach {
         let size = Self::BYTES + padding.len();
         let mut packet = Vec::with_capacity(size);
         packet.extend_from_slice(&(size as u16).to_be_bytes());
-        packet.push(PacketType::Attach(AttachType::default()).value());
+        packet.push(PacketType::Attach(AttachType).value());
         packet.extend_from_slice(&self.device_id);
         packet.extend_from_slice(&cipher);
         Ok(packet)
@@ -530,7 +530,7 @@ impl AttachAck {
     pub(crate) const BYTES: usize = HEADER_BYTES;
 
     pub(crate) fn encode() -> Vec<u8> {
-        encode_empty_payload(PacketType::AttachAck(AttachType::default()))
+        encode_empty_payload(PacketType::AttachAck(AttachType))
     }
 
     pub(crate) fn decode(_packet: &[u8]) -> Result<Self> {
@@ -545,7 +545,7 @@ impl Ping {
     pub(crate) const BYTES: usize = HEADER_BYTES;
 
     pub(crate) fn encode() -> Vec<u8> {
-        encode_empty_payload(PacketType::Ping(PingType::default()))
+        encode_empty_payload(PacketType::Ping(PingType))
     }
 
     pub(crate) fn decode(_packet: &[u8]) -> Result<Self> {
@@ -560,7 +560,7 @@ impl PingAck {
     pub(crate) const BYTES: usize = HEADER_BYTES;
 
     pub(crate) fn encode() -> Vec<u8> {
-        encode_empty_payload(PacketType::PingAck(PingType::default()))
+        encode_empty_payload(PacketType::PingAck(PingType))
     }
 
     pub(crate) fn decode(_packet: &[u8]) -> Result<Self> {
@@ -628,7 +628,7 @@ impl Connect {
         let size = Self::BYTES + padding.len();
         let mut packet = Vec::with_capacity(size);
         packet.extend_from_slice(&(size as u16).to_be_bytes());
-        packet.push(PacketType::Connect(ConnType::default()).value());
+        packet.push(PacketType::Connect(ConnType).value());
         packet.extend_from_slice(&cipher);
         Ok(packet)
     }
@@ -708,7 +708,7 @@ impl ConnectAck {
 
         let mut packet = Vec::with_capacity(size);
         packet.extend_from_slice(&(size as u16).to_be_bytes());
-        packet.push(PacketType::ConnectAck(ConnType::default()).value());
+        packet.push(PacketType::ConnectAck(ConnType).value());
         packet.push(random_ack_byte(self.succeeded));
         packet.extend_from_slice(&padding);
         packet
@@ -730,7 +730,7 @@ impl Disconnect {
     pub(crate) const BYTES: usize = HEADER_BYTES;
 
     pub(crate) fn encode() -> Vec<u8> {
-        encode_empty_payload(PacketType::Disconnect(DisconnType::default()))
+        encode_empty_payload(PacketType::Disconnect(DisconnType))
     }
 
     pub(crate) fn decode(_packet: &[u8]) -> Result<Self> {
@@ -745,7 +745,7 @@ impl DisconnectAck {
     pub(crate) const BYTES: usize = HEADER_BYTES;
 
     pub(crate) fn encode() -> Vec<u8> {
-        encode_empty_payload(PacketType::DisconnectAck(DisconnType::default()))
+        encode_empty_payload(PacketType::DisconnectAck(DisconnType))
     }
 
     pub(crate) fn decode(_packet: &[u8]) -> Result<Self> {
@@ -780,7 +780,7 @@ impl Data {
         let size = HEADER_BYTES + cipher.len();
         let mut packet = Vec::with_capacity(size);
         packet.extend_from_slice(&(size as u16).to_be_bytes());
-        packet.push(PacketType::Data(DataType::default()).value());
+        packet.push(PacketType::Data(DataType).value());
         packet.extend_from_slice(&cipher);
         Ok(packet)
     }
@@ -847,7 +847,7 @@ impl Error {
         let size = HEADER_BYTES + cipher.len();
         let mut packet = Vec::with_capacity(size);
         packet.extend_from_slice(&(size as u16).to_be_bytes());
-        packet.push(PacketType::Error(ErrType::default()).value());
+        packet.push(PacketType::Error(ErrType).value());
         packet.extend_from_slice(&cipher);
         Ok(packet)
     }

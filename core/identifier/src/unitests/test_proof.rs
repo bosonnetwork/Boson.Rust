@@ -37,7 +37,7 @@ mod tests {
         let proof = Proof::new(
             ProofType::Ed25519Signature2020,
             created,
-            VerificationMethod::reference("did:boson:1234567890".into()),
+            VerificationMethod::reference("did:boson:1234567890"),
             ProofPurpose::AssertionMethod,
             vec![0u8; signature::Signature::BYTES],
         );

@@ -39,7 +39,7 @@ mod tests {
     fn test_task_defaults() {
         let target = Id::random();
         let dht = make_dht();
-        let task = NodeLookupTask::new(dht.clone(), target.clone(), true);
+        let task = NodeLookupTask::new(dht.clone(), target, true);
 
         assert_eq!(task.target(), &target);
         assert_eq!(task.candidate_size(), 0);
@@ -53,7 +53,7 @@ mod tests {
     fn test_task_with_options() {
         let target = Id::random();
         let dht = make_dht();
-        let mut task = NodeLookupTask::new(dht.clone(), target.clone(), false);
+        let mut task = NodeLookupTask::new(dht.clone(), target, false);
 
         task.with_bootstrap(true);
         task.with_want_token(true);

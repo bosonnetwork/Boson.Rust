@@ -98,7 +98,7 @@ fn make_peer_with_key(kp: KeyPair, endpoint: &str, fingerprint: u64, seq: i32) -
 
 fn make_authenticated_peer(endpoint: &str, fingerprint: u64) -> (PeerInfo, Id) {
     let node_identity = CryptoIdentity::new();
-    let node_id = node_identity.id().clone();
+    let node_id = *node_identity.id();
     let rc = PeerInfo::builder(endpoint)
         .with_fingerprint(fingerprint)
         .with_node(&node_identity)
@@ -343,7 +343,7 @@ mod tests {
         assert_eq!(peers.len(), 1);
         assert_peer_roundtrip(&peers[0], &authenticated_peer);
 
-        let wrong_node = CryptoIdentity::new().id().clone();
+        let wrong_node = *CryptoIdentity::new().id();
         let rc = s.get_peers_authenticated_by(authenticated_peer.id(), &wrong_node);
         assert!(rc.is_ok());
         let peers = rc.unwrap();

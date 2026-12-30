@@ -219,8 +219,7 @@ pub(crate) trait Task {
         } else if self.is_completed() {
             l.completed(task);
             l.ended(task);
-        } else {
-        }
+        } 
 
         self.data_mut().listener = Some(l);
     }
@@ -400,11 +399,11 @@ pub(crate) trait Task {
         let mut call = RpcCall::new(target, msg);
         call.set_listener(listener);
 
-        handler.map(|v| v.cb(&()));
+        if let Some(v) = handler { v.cb(&()) }
         self.data_mut().inflights.insert(call.txid());
 
         let dht = self.dht();
-        let _ = tokio::task::spawn_local(async move {
+        tokio::task::spawn_local(async move {
             let rs = dht.rs();
             let _ = rs.send_call(call).map_err(|e| log::error!("{e}"));
         });

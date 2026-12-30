@@ -164,6 +164,7 @@ impl ClientEngine {
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 pub(super) fn seal_for(
     user_identity: &CryptoIdentity,
     device_id: &Id,
@@ -183,13 +184,14 @@ pub(super) fn seal_for(
             })?,
         None => body,
     };
-    let created_at = i64::try_from(timestamp)
-        .map_err(|_| Error::encoding("Message timestamp is negative"))?;
+    if timestamp < 0 {
+        return Err(Error::encoding("Message timestamp is negative"));
+    }
     let message = PhotonMessage::bytes(
         PhotonMessage::message_id(device_id, timestamp)?,
         *recipient,
         MessageType::from_i32(message_type).unwrap(),
-        created_at,
+        timestamp,
         Value::Bytes(body),
     );
     let encoded = message.serialize();
@@ -273,14 +275,14 @@ impl ClientEngine {
                     let conversation = self.conversation_or_create(&conversation_id).await?;
                     let mut conversation = conversation.borrow_mut();
                     let session = self.ensure_session_context(&mut conversation)?;
-                    session.tx_crypto_context()?.encrypt(&payload)?
+                    session.tx_crypto_context()?.encrypt(payload)?
                 }
                 MessageType::Control => {
                     if message.recipient() == self.peer_id() {
                         payload.to_vec()
                     } else {
                         self.user_identity
-                            .encrypt(message.recipient(), &payload)
+                            .encrypt(message.recipient(), payload)
                             .map_err(|error| {
                                 Error::encoding(format!(
                                     "Encrypting message payload failed: {error}"
@@ -295,7 +297,7 @@ impl ClientEngine {
                 }
                 MessageType::Handshake => self
                     .user_identity
-                    .encrypt(message.recipient(), &payload)
+                    .encrypt(message.recipient(), payload)
                     .map_err(|error| {
                         Error::encoding(format!(
                             "Encrypting message payload failed: {error}"

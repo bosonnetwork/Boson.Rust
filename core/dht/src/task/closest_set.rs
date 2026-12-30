@@ -69,13 +69,13 @@ impl ClosestSet {
         left: &Rc<RefCell<CandidateNode>>,
         right: &Rc<RefCell<CandidateNode>>,
     ) -> Ordering {
-        let left_id = left.borrow().id().clone();
-        let right_id = right.borrow().id().clone();
+        let left_id = *left.borrow().id();
+        let right_id = *right.borrow().id();
         target.three_way_compare(&left_id, &right_id)
     }
 
     pub(crate) fn add(&mut self, cn: Rc<RefCell<CandidateNode>>) {
-        let id = cn.borrow().id().clone();
+        let id = *cn.borrow().id();
         self.closest.insert_sorted_by(id, cn, |_, left, _, right| {
             Self::candidate_order(&self.target, left, right)
         });
@@ -87,7 +87,7 @@ impl ClosestSet {
         );
 
         if self.closest.len() > self.capacity {
-            let last_id = self.closest.last().unwrap().0.clone();
+            let last_id = *self.closest.last().unwrap().0;
             _ = self.closest.shift_remove(&last_id);
 
             if last_id == id {
@@ -117,14 +117,14 @@ impl ClosestSet {
 
     pub(crate) fn head(&self) -> Id {
         match self.closest.first() {
-            Some((id, _)) => id.clone(),
+            Some((id, _)) => *id,
             None => self.target.distance(&Id::MAX_ID),
         }
     }
 
     pub(crate) fn tail(&self) -> Id {
         match self.closest.last() {
-            Some((id, _)) => id.clone(),
+            Some((id, _)) => *id,
             None => self.target.distance(&Id::MAX_ID),
         }
     }

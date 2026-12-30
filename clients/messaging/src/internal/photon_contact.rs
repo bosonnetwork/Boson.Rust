@@ -237,9 +237,9 @@ impl ContactHandler for PhotonContact {
         PhotonContactEditor::new(self.clone()).into()
     }
 }
-impl Into<Contact> for PhotonContact {
-    fn into(self) -> Contact {
-        Box::new(self)
+impl From<PhotonContact> for Contact {
+    fn from(val: PhotonContact) -> Self {
+        Box::new(val)
     }
 }
 
@@ -469,9 +469,9 @@ impl ContactEditorHandler for PhotonContactEditor {
     }
 }
 
-impl Into<Box<dyn ContactEditorHandler>> for PhotonContactEditor {
-    fn into(self) -> Box<dyn ContactEditorHandler> {
-        Box::new(self)
+impl From<PhotonContactEditor> for Box<dyn ContactEditorHandler> {
+    fn from(val: PhotonContactEditor) -> Self {
+        Box::new(val)
     }
 }
 

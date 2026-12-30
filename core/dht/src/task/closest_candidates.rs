@@ -95,7 +95,7 @@ impl ClosestCandidates {
                 break;
             }
 
-            let id = item.id().clone();
+            let id = *item.id();
             if !self.dedups_ids.insert(id) {
                 continue;
             }
@@ -106,7 +106,7 @@ impl ClosestCandidates {
                 continue;
             }
 
-            let cn = Rc::new(RefCell::new(item.into()));
+            let cn = Rc::new(RefCell::new(item));
             self.closest.insert_sorted_by(id, cn, |_, a, _, b| {
                 Self::candidate_order(&self.target, a, b)
             });
@@ -124,7 +124,7 @@ impl ClosestCandidates {
                 .iter()
                 .rev()
                 .find(|(_, cn)| !cn.borrow().is_inflight())
-                .map(|(id, _)| id.clone());
+                .map(|(id, _)| *id);
 
             let Some(id) = candidate_to_evict else {
                 break;
@@ -144,8 +144,8 @@ impl ClosestCandidates {
         a: &Rc<RefCell<CandidateNode>>,
         b: &Rc<RefCell<CandidateNode>>,
     ) -> Ordering {
-        let id_a = a.borrow().id().clone();
-        let id_b = b.borrow().id().clone();
+        let id_a = *a.borrow().id();
+        let id_b = *b.borrow().id();
 
         match target.three_way_compare(&id_a, &id_b) {
             Ordering::Less => Ordering::Less,
@@ -177,14 +177,14 @@ impl ClosestCandidates {
 
     pub(crate) fn tail(&self) -> Id {
         match self.closest.last() {
-            Some((id, _)) => id.clone(),
+            Some((id, _)) => *id,
             _ => self.target.distance(&Id::MAX_ID),
         }
     }
 
     pub(crate) fn head(&self) -> Id {
         match self.closest.first() {
-            Some((id, _)) => id.clone(),
+            Some((id, _)) => *id,
             _ => self.target.distance(&Id::MAX_ID),
         }
     }
@@ -201,7 +201,7 @@ impl ClosestCandidates {
         let ids = self
             .closest
             .iter()
-            .filter_map(|(id, cn)| _filter(cn).then_some(id.clone()))
+            .filter_map(|(id, cn)| _filter(cn).then_some(*id))
             .collect::<Vec<_>>();
 
         for id in ids {

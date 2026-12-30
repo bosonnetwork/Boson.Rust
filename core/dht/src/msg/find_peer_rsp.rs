@@ -93,13 +93,13 @@ struct FindPeerResponseRaw {
     peers: Vec<PeerInfo>,
 }
 
-impl Into<FindPeerResponseRaw> for FindPeerResponse {
-    fn into(self) -> FindPeerResponseRaw {
+impl From<FindPeerResponse> for FindPeerResponseRaw {
+    fn from(val: FindPeerResponse) -> Self {
         FindPeerResponseRaw {
-            nodes4: self.nodes4().map(|v| v.to_vec()),
-            nodes6: self.nodes6().map(|v| v.to_vec()),
-            token: self.token(),
-            peers: self.peers().map(|v| v.to_vec()).unwrap_or(Vec::new()),
+            nodes4: val.nodes4().map(|v| v.to_vec()),
+            nodes6: val.nodes6().map(|v| v.to_vec()),
+            token: val.token(),
+            peers: val.peers().map(|v| v.to_vec()).unwrap_or_default(),
         }
     }
 }
@@ -128,7 +128,7 @@ impl TryFrom<FindPeerResponseRaw> for FindPeerResponse {
 
 impl fmt::Display for FindPeerResponse {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let json = serde_json::to_value(&self).map_err(|_| fmt::Error)?;
+        let json = serde_json::to_value(self).map_err(|_| fmt::Error)?;
         write!(f, "{}", json)
     }
 }

@@ -43,7 +43,6 @@ use boson_api::{EasyHandler, Id};
  *   slow than the for-loops. so we should avoid the stream operations
  *   on the KBucket entries and the cache entries, use for-loop instead.
  */
-
 pub(crate) struct KBucket {
     prefix: Prefix,
     home_bucket: bool,
@@ -131,7 +130,7 @@ impl KBucket {
         let needs_ping = self.entries.iter().any(|(_, v)| v.needs_ping());
         let needs_refresh = self
             .last_refreshed
-            .map_or(true, |v| boson_api::elapsed_ms!(v) > KBucket::REFRESH_INTERVAL);
+            .is_none_or(|v| boson_api::elapsed_ms!(v) > KBucket::REFRESH_INTERVAL);
         needs_refresh && needs_ping
     }
 
@@ -230,9 +229,9 @@ impl KBucket {
             .entries
             .iter()
             .find(|(_, v)| test_cb(v))
-            .map(|(k, _)| k.clone());
+            .map(|(k, _)| *k);
 
-        key.map(|ref k| self.entries.remove(k)).flatten()
+        key.and_then(|ref k| self.entries.remove(k))
     }
 
     /*
@@ -259,14 +258,14 @@ impl fmt::Display for KBucket {
         if self.home_bucket {
             write!(f, "[Home]")?;
         }
-        write!(f, "\n")?;
+        writeln!(f)?;
         if self.entries.is_empty() {
-            write!(f, " entries[N/A]\n")?;
+            writeln!(f, " entries[N/A]")?;
         } else {
-            write!(f, " entries[{}]\n", self.entries.len())?;
+            writeln!(f, " entries[{}]", self.entries.len())?;
         }
         for v in self.entries.values() {
-            write!(f, " - {}\n", v)?;
+            writeln!(f, " - {}", v)?;
         }
         Ok(())
     }

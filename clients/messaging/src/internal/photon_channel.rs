@@ -209,9 +209,9 @@ impl AsRef<dyn ChannelHandler> for PhotonChannel {
     }
 }
 
-impl Into<Channel> for PhotonChannel {
-    fn into(self) -> Channel {
-        Box::new(self)
+impl From<PhotonChannel> for Channel {
+    fn from(val: PhotonChannel) -> Self {
+        Box::new(val)
     }
 }
 

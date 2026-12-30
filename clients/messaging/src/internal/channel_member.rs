@@ -63,9 +63,9 @@ impl ChannelMemberHandler for PhotonChannelMember {
     }
 }
 
-impl Into<Box<dyn ChannelMemberHandler>> for PhotonChannelMember {
-    fn into(self) -> Box<dyn ChannelMemberHandler> {
-        Box::new(self)
+impl From<PhotonChannelMember> for Box<dyn ChannelMemberHandler> {
+    fn from(val: PhotonChannelMember) -> Self {
+        Box::new(val)
     }
 }
 

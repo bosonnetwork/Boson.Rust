@@ -34,6 +34,7 @@ mod msg {
     pub(crate) mod find_value_rsp;
     pub(crate) mod lookup_req;
     pub(crate) mod lookup_rsp;
+    #[allow(clippy::module_inception)]
     pub(crate) mod msg;
     pub(crate) mod store_value_req;
 
@@ -59,6 +60,7 @@ mod task {
     pub(crate) mod closest_set;
 
     pub(crate) mod lookup_task;
+    #[allow(clippy::module_inception)]
     pub(crate) mod task;
     pub(crate) mod task_listener;
     pub(crate) mod task_manager;
@@ -69,20 +71,6 @@ mod task {
     pub(crate) mod ping_refresh;
     pub(crate) mod value_announce;
     pub(crate) mod value_lookup;
-
-    #[cfg(test)]
-    mod unitests {
-        mod test_candidate_node;
-        mod test_closest_candidates;
-        mod test_closest_set;
-        mod test_node_lookup;
-        mod test_peer_announce;
-        mod test_peer_lookup;
-        mod test_task_manager;
-        mod test_utils;
-        mod test_value_announce;
-        mod test_value_lookup;
-    }
 
     pub(crate) use {
         candidate_node::CandidateNode,
@@ -97,6 +85,20 @@ mod task {
         value_announce::ValueAnnounceTask,
         value_lookup::ValueLookupTask,
     };
+
+    #[cfg(test)]
+    mod unitests {
+        mod test_candidate_node;
+        mod test_closest_candidates;
+        mod test_closest_set;
+        mod test_node_lookup;
+        mod test_peer_announce;
+        mod test_peer_lookup;
+        mod test_task_manager;
+        mod test_utils;
+        mod test_value_announce;
+        mod test_value_lookup;
+    }
 }
 
 mod routing {
@@ -106,6 +108,11 @@ mod routing {
     pub(crate) mod prefix;
     pub(crate) mod routing_table;
 
+    pub(crate) use {
+        kbucket::KBucket, kbucket_entry::KBucketEntry, kclosest_nodes::KClosestNodes,
+        prefix::Prefix, routing_table::RoutingTable,
+    };
+
     #[cfg(test)]
     mod unitests {
         mod test_kbucket_entry;
@@ -113,11 +120,6 @@ mod routing {
         mod test_prefix;
         mod test_routing_table;
     }
-
-    pub(crate) use {
-        kbucket::KBucket, kbucket_entry::KBucketEntry, kclosest_nodes::KClosestNodes,
-        prefix::Prefix, routing_table::RoutingTable,
-    };
 }
 
 mod rpc {
@@ -195,7 +197,7 @@ pub(crate) mod utils {
 
     pub(crate) fn is_mapped_ipv4(ip: &IpAddr) -> bool {
         match ip {
-            IpAddr::V4(_) => return false,
+            IpAddr::V4(_) => false,
             IpAddr::V6(v6) => {
                 let mapped_ipv4_prefix = vec![0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0xff, 0xff];
                 let octets = v6.octets().to_vec();

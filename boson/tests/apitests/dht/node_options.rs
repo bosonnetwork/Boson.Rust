@@ -44,7 +44,7 @@ impl ConfigFile {
     }
 
     fn path(&self) -> &Path {
-        &self.0.as_path()
+        self.0.as_path()
     }
 }
 
@@ -99,21 +99,21 @@ mod tests {
         assert_eq!(options.port(), dht::DEFAULT_DHT_PORT);
         assert_eq!(options.data_dir(), ".");
         assert_eq!(options.log_file(), None);
-        assert_eq!(options.log_console(), true);
-        assert_eq!(options.developer_mode(), false);
+        assert!(options.log_console());
+        assert!(!options.developer_mode());
         assert_eq!(options.bootstrap_nodes().len(), 0);
     }
 
     #[test]
     fn test_parse_options() {
         let private_key = KeyPair::random().into_private_key();
-        let content = yaml(&private_key.to_hexstr(), "parse-data", "parse.db", "parse.log");
+        let content = yaml(private_key.to_hexstr(), "parse-data", "parse.db", "parse.log");
         let config = ConfigFile::new(&content);
         let content = fs::read_to_string(config.path()).unwrap();
 
         let options = NodeOptions::read(content).unwrap();
 
-        assert_eq!(options.host4().is_some(), true);
+        assert!(options.host4().is_some());
         assert_eq!(options.host6(), None);
         assert_eq!(options.port(), 39011);
         assert_eq!(options.private_key(), &private_key);
@@ -163,7 +163,7 @@ mod tests {
     fn test_load_then_overridden() {
         let loaded_key = KeyPair::random().into_private_key();
         let replacement_key = KeyPair::random().into_private_key();
-        let config = ConfigFile::new(&yaml(&loaded_key.to_hexstr(), "loaded-data", "loaded.db", "loaded.log"));
+        let config = ConfigFile::new(&yaml(loaded_key.to_hexstr(), "loaded-data", "loaded.db", "loaded.log"));
         let replacement_bootstrap = NodeInfo::new(Id::random(), "127.0.0.1:39015".parse().unwrap());
 
         let options = NodeOptions::load(config.path())

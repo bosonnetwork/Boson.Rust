@@ -186,7 +186,7 @@ impl ShellUi {
             tokio::select! {
                 result = tokio::signal::ctrl_c() => {
                     if let Err(e) = result {
-                        return Err(io::Error::new(io::ErrorKind::Other, e));
+                        return Err(io::Error::other(e));
                     }
                     let mut state = self.state.lock().unwrap();
                     if state.input_buffer.is_empty() {
@@ -226,11 +226,10 @@ impl ShellUi {
                         state.input_buffer.clear();
                         state.cursor_pos = 0;
                         state.history_idx = None;
-                        if !line.trim().is_empty() {
-                            if state.history.last().map(|s| s.as_str()) != Some(line.as_str()) {
+                        if !line.trim().is_empty()
+                            && state.history.last().map(|s| s.as_str()) != Some(line.as_str()) {
                                 state.history.push(line.clone());
                             }
-                        }
                         let redraw = state.render_command_line();
                         drop(state);
                         print_ansi(&redraw);
@@ -699,10 +698,8 @@ pub(crate) fn colorize_log_line(line: &str) -> String {
     {
         format!("\x1b[36m{clean}\x1b[0m")
     }
-    // If it already has custom ANSI codes, keep as is
-    else if line.contains("\x1b[") {
-        line.to_string()
-    } else {
+    // Keep existing ANSI codes or plain text as is
+    else {
         line.to_string()
     }
 }
@@ -713,7 +710,7 @@ fn update_active_style(active: &mut Option<String>, s: &str) {
         if ch == '\x1b' && chars.peek() == Some(&'[') {
             let mut seq = String::from("\x1b[");
             chars.next(); // consume '['
-            while let Some(next) = chars.next() {
+            for next in chars.by_ref() {
                 seq.push(next);
                 if next.is_ascii_alphabetic() {
                     break;
@@ -751,7 +748,7 @@ fn wrap_line(line: &str, width: usize) -> Vec<String> {
         if ch == '\x1b' && chars.peek() == Some(&'[') {
             token.push(ch);
             token.push(chars.next().unwrap());
-            while let Some(next) = chars.next() {
+            for next in chars.by_ref() {
                 token.push(next);
                 if next.is_ascii_alphabetic() {
                     break;
@@ -850,7 +847,7 @@ fn wrap_line(line: &str, width: usize) -> Vec<String> {
                         if c == '\x1b' && tchars.peek() == Some(&'[') {
                             let mut seq = String::from("\x1b[");
                             tchars.next();
-                            while let Some(n) = tchars.next() {
+                            for n in tchars.by_ref() {
                                 seq.push(n);
                                 if n.is_ascii_alphabetic() {
                                     break;
@@ -914,7 +911,7 @@ pub(crate) fn strip_ansi(text: &str) -> String {
             continue;
         }
         chars.next();
-        while let Some(next) = chars.next() {
+        for next in chars.by_ref() {
             if next.is_ascii_alphabetic() {
                 break;
             }
@@ -934,7 +931,7 @@ fn sanitize_ansi_text(text: &str) -> String {
         if ch == '\x1b' && chars.peek() == Some(&'[') {
             out.push(ch);
             out.push(chars.next().unwrap());
-            while let Some(next) = chars.next() {
+            for next in chars.by_ref() {
                 out.push(next);
                 if next.is_ascii_alphabetic() {
                     break;
@@ -965,7 +962,7 @@ pub(crate) fn fit_line(line: &str, width: usize) -> String {
             has_ansi = true;
             out.push(ch);
             out.push(chars.next().unwrap());
-            while let Some(next) = chars.next() {
+            for next in chars.by_ref() {
                 out.push(next);
                 if next.is_ascii_alphabetic() {
                     break;

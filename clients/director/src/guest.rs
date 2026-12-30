@@ -546,7 +546,7 @@ impl GuestClient {
     }
 
     fn url_path(&self, scope: &str, segments: &[&str]) -> Result<Url> {
-        let mut path = format!("{scope}");
+        let mut path = scope.to_string();
         for segment in segments {
             path.push('/');
             path.push_str(&percent_encode_path(segment));

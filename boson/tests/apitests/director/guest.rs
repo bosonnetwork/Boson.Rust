@@ -364,7 +364,7 @@ async fn guest_recovery_and_enrollment_flows() {
             &mut stream,
             "200 OK",
             "Content-Type: application/json\r\n",
-            format!(r#"{{"state":"approved","expiresIn":0}}"#).as_bytes(),
+            r#"{"state":"approved","expiresIn":0}"#.to_string().as_bytes(),
         )
         .await;
     });

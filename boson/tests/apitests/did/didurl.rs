@@ -92,7 +92,7 @@ mod tests {
     #[test]
     fn test_full_didurl() {
         let id = Id::random();
-        let didurl = format!("did:boson:{}/path?query#key-1", id.to_string());
+        let didurl = format!("did:boson:{}/path?query#key-1", id);
         let rc = DIDUrl::parse(&didurl);
         assert!(rc.is_ok());
 
@@ -113,7 +113,7 @@ mod tests {
     #[test]
     fn test_didurl_with_path_only() {
         let id = Id::random();
-        let didurl = format!("did:boson:{}/path", id.to_string());
+        let didurl = format!("did:boson:{}/path", id);
         let rc = DIDUrl::parse(&didurl);
         assert!(rc.is_ok());
 
@@ -134,7 +134,7 @@ mod tests {
     #[test]
     fn test_didurl_with_query_only() {
         let id = Id::random();
-        let didurl = format!("did:boson:{}?query", id.to_string());
+        let didurl = format!("did:boson:{}?query", id);
         let rc = DIDUrl::parse(&didurl);
         assert!(rc.is_ok());
 
@@ -155,7 +155,7 @@ mod tests {
     #[test]
     fn test_didurl_with_fragment_only() {
         let id = Id::random();
-        let didurl = format!("did:boson:{}#key-1", id.to_string());
+        let didurl = format!("did:boson:{}#key-1", id);
         let rc = DIDUrl::parse(&didurl);
         assert!(rc.is_ok());
 

@@ -120,7 +120,7 @@ impl OptionsBuilder {
     }
 
     pub fn with_peer(&mut self, peer: &PeerInfo) -> Result<&mut Self> {
-        self.with_peer_id(peer.id().clone());
+        self.with_peer_id(*peer.id());
         self.with_peer_endpoint(peer.endpoint())
     }
 
@@ -271,7 +271,7 @@ impl OptionsBuilder {
             .unwrap_or_else(|| data_dir.join("messaging.db"));
 
         Ok(Options {
-            peer_id: self.peer_id.clone().unwrap(),
+            peer_id: self.peer_id.unwrap(),
             peer_endpoint: self.peer_endpoint.clone().unwrap(),
             user_id: Id::from(user_key.public_key()),
             user_key: user_key.clone(),
@@ -332,17 +332,15 @@ impl OptionsBuilder {
             return Err(Error::invalid_input("device_key is required"));
         }
 
-        if let Some(uri) = &self.database_uri {
-            if uri.trim().is_empty() {
+        if let Some(uri) = &self.database_uri
+            && uri.trim().is_empty() {
                 return Err(Error::invalid_input("database URI must not be empty"));
             }
-        }
 
-        if let Some(dir) = &self.data_dir {
-            if dir.as_os_str().is_empty() {
+        if let Some(dir) = &self.data_dir
+            && dir.as_os_str().is_empty() {
                 return Err(Error::invalid_input("data_dir must not be empty"));
             }
-        }
         Ok(())
     }
 }

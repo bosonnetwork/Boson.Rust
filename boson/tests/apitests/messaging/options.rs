@@ -632,7 +632,7 @@ mod parse {
         let config = ConfigYaml::new(peer_id, &user_key, &device_key);
         let current_dir = env::current_dir().unwrap();
 
-        let options = Options::parse(&config.render()).unwrap();
+        let options = Options::parse(config.render()).unwrap();
         assert_eq!(options.data_dir(), current_dir);
         assert_eq!(options.database_uri(), "jdbc:sqlite:messaging.db");
         assert_eq!(options.database_pool_size(), 1);

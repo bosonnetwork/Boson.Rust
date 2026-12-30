@@ -197,11 +197,10 @@ impl Client {
             .await;
         if let Err(error) = start_result {
             self.advance_generation();
-            if let Some(mut verticle) = self.take_verticle() {
-                if let Err(stop_error) = verticle.stop().await {
+            if let Some(mut verticle) = self.take_verticle()
+                && let Err(stop_error) = verticle.stop().await {
                     log::error!("Stopping messaging verticle failed: {stop_error}");
                 }
-            }
             self.reset_state();
             guard.committed = true;
             return Err(error);

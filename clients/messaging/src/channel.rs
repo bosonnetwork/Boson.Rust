@@ -88,7 +88,7 @@ impl Role {
     }
 
     pub fn is_banned(&self) -> bool {
-        return matches!(self, Role::Banned)
+        matches!(self, Role::Banned)
     }
 }
 

@@ -44,7 +44,7 @@ mod tests {
     #[test]
     fn test_serde_find_value_request() {
         let target = Id::random();
-        let mut msg = msg::find_value_request(target.clone(), true, false, 7);
+        let mut msg = msg::find_value_request(target, true, false, 7);
         assert_eq!(msg.kind() as u8, Kind::Request as u8);
         assert_eq!(msg.method() as u8, Method::FindValue as u8);
 

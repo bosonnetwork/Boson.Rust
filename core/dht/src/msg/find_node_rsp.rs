@@ -73,12 +73,12 @@ struct FindNodeResponseRaw {
     token: i32,
 }
 
-impl Into<FindNodeResponseRaw> for FindNodeResponse {
-    fn into(self) -> FindNodeResponseRaw {
+impl From<FindNodeResponse> for FindNodeResponseRaw {
+    fn from(val: FindNodeResponse) -> Self {
         FindNodeResponseRaw {
-            nodes4: self.nodes4().map(|v| v.to_vec()),
-            nodes6: self.nodes6().map(|v| v.to_vec()),
-            token: self.token(),
+            nodes4: val.nodes4().map(|v| v.to_vec()),
+            nodes6: val.nodes6().map(|v| v.to_vec()),
+            token: val.token(),
         }
     }
 }
@@ -91,7 +91,7 @@ impl From<FindNodeResponseRaw> for FindNodeResponse {
 
 impl fmt::Display for FindNodeResponse {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let json = serde_json::to_value(&self).map_err(|_| fmt::Error)?;
+        let json = serde_json::to_value(self).map_err(|_| fmt::Error)?;
         write!(f, "{}", json)
     }
 }

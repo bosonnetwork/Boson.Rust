@@ -211,7 +211,7 @@ impl Client {
         };
 
         let node_id = match self.options.node_id() {
-            Some(node_id) => node_id.clone(),
+            Some(node_id) => *node_id,
             _ => self.fetch_node_id().await?,
         };
 
@@ -221,7 +221,7 @@ impl Client {
         let challenge_n = challenge.n;
         let challenge_k = challenge.k;
         let challenge_effort = challenge.effort;
-        let solver_node_id = node_id.clone();
+        let solver_node_id = node_id;
         let solution = tokio::task::spawn_blocking(move || {
             registration::solve(
                 solver_node_id.as_bytes(),
@@ -241,7 +241,7 @@ impl Client {
         self.submit_registration(
             registration,
             node_id,
-            &user_key,
+            user_key,
             initial_device_key,
             &challenge,
             solution,
@@ -261,7 +261,7 @@ impl Client {
             ));
         };
 
-        self.register_device_with_key(&key, name, app, passphrase)
+        self.register_device_with_key(key, name, app, passphrase)
             .await
     }
 

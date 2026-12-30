@@ -50,12 +50,12 @@ mod tests {
         ]);
 
         assert_eq!(candidates.size(), 3);
-        assert_eq!(candidates.reached_capacity(), true);
-        assert_eq!(candidates.is_empty(), false);
+        assert!(candidates.reached_capacity());
+        assert!(!candidates.is_empty());
         assert_eq!(candidates.head(), node1.id().clone());
         assert_eq!(candidates.tail(), node3.id().clone());
-        assert_eq!(candidates.candidate_node(node1.id()).is_some(), true);
-        assert_eq!(candidates.candidate_node(node4.id()).is_none(), true);
+        assert!(candidates.candidate_node(node1.id()).is_some());
+        assert!(candidates.candidate_node(node4.id()).is_none());
     }
 
     #[test]
@@ -69,8 +69,8 @@ mod tests {
         candidates.add(vec![first.clone().into(), second.clone().into()]);
 
         assert_eq!(candidates.size(), 1);
-        assert_eq!(candidates.candidate_node(first.id()).is_some(), true);
-        assert_eq!(candidates.candidate_node(second.id()).is_none(), true);
+        assert!(candidates.candidate_node(first.id()).is_some());
+        assert!(candidates.candidate_node(second.id()).is_none());
     }
 
     #[test]
@@ -125,8 +125,8 @@ mod tests {
         candidates.add(vec![first.clone().into(), second.clone().into()]);
 
         assert_eq!(candidates.size(), 2);
-        assert_eq!(candidates.candidate_node(first.id()).is_some(), true);
-        assert_eq!(candidates.candidate_node(second.id()).is_some(), true);
+        assert!(candidates.candidate_node(first.id()).is_some());
+        assert!(candidates.candidate_node(second.id()).is_some());
     }
 
     #[test]
@@ -146,9 +146,9 @@ mod tests {
         candidates.remove_if(|cn| cn.borrow().addr().port() != 39011);
 
         assert_eq!(candidates.size(), 1);
-        assert_eq!(candidates.candidate_node(keep.id()).is_some(), true);
-        assert_eq!(candidates.candidate_node(remove_a.id()).is_none(), true);
-        assert_eq!(candidates.candidate_node(remove_b.id()).is_none(), true);
+        assert!(candidates.candidate_node(keep.id()).is_some());
+        assert!(candidates.candidate_node(remove_a.id()).is_none());
+        assert!(candidates.candidate_node(remove_b.id()).is_none());
 
         candidates.add(vec![remove_a.clone().into(), remove_b.clone().into()]);
         assert_eq!(candidates.size(), 1);
@@ -168,16 +168,16 @@ mod tests {
             second.clone().into(),
             third.clone().into(),
         ]);
-        assert_eq!(candidates.candidate_node(third.id()).is_none(), true);
+        assert!(candidates.candidate_node(third.id()).is_none());
 
         let removed = candidates.remove(first.id());
-        assert_eq!(removed.is_some(), true);
+        assert!(removed.is_some());
 
         candidates.add(vec![first.clone().into()]);
-        assert_eq!(candidates.candidate_node(first.id()).is_none(), true);
+        assert!(candidates.candidate_node(first.id()).is_none());
 
         candidates.add(vec![third.clone().into()]);
-        assert_eq!(candidates.candidate_node(third.id()).is_some(), true);
+        assert!(candidates.candidate_node(third.id()).is_some());
     }
 
     #[test]
@@ -213,6 +213,6 @@ mod tests {
 
         assert_eq!(candidates.head(), fallback);
         assert_eq!(candidates.tail(), fallback);
-        assert_eq!(candidates.next().is_none(), true);
+        assert!(candidates.next().is_none());
     }
 }

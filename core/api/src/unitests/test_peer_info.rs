@@ -61,9 +61,9 @@ mod tests {
         let extra = Some(vec![1, 2, 3]);
 
         let peer = PeerInfo::packed(
-            pk.clone(),
+            pk,
             seq,
-            nodeid.clone(),
+            nodeid,
             node_sig.clone(),
             sig.clone(),
             fingerprint,
@@ -131,7 +131,7 @@ mod tests {
         assert_eq!(des.private_key(), None);
         assert_eq!(peer.nodeid(), des.nodeid());
         assert_eq!(peer.node_signature(), des.node_signature());
-        assert_eq!(peer.is_authenticated(), true);
+        assert!(peer.is_authenticated());
         assert_eq!(peer.sequence_number(), des.sequence_number());
         assert_eq!(peer.endpoint(), des.endpoint());
         assert_eq!(peer.fingerprint(), des.fingerprint());
@@ -165,7 +165,7 @@ mod tests {
         assert_eq!(decoded.sequence_number(), 7);
         assert_eq!(decoded.fingerprint(), 42);
         assert_eq!(decoded.extra_data(), Some(extra.as_slice()));
-        assert_eq!(decoded.has_private_key(), false);
+        assert!(!decoded.has_private_key());
         assert!(decoded.is_valid());
     }
 
@@ -205,7 +205,7 @@ mod tests {
 
         // Pack the same peer but tamper with the endpoint so the signature no longer verifies.
         let invalid = PeerInfo::packed(
-            valid.id().clone(),
+            *valid.id(),
             valid.sequence_number(),
             None,
             None,
@@ -253,7 +253,7 @@ mod tests {
 
     fn repack(peer: &PeerInfo) -> PeerInfo {
         PeerInfo::packed(
-            peer.id().clone(),
+            *peer.id(),
             peer.sequence_number(),
             peer.nodeid().cloned(),
             peer.node_signature().map(|s| s.to_vec()),

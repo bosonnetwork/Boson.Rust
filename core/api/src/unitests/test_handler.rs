@@ -3,7 +3,7 @@ use super::*;
 #[tokio::test]
 async fn test_easy_consumer() {
     let hd = LocalHandler::new(|value: &String| {
-        assert!("hello".to_string() == *value);
+        assert_eq!("hello", value);
     });
     hd.cb(&"hello".to_string());
 }
@@ -12,7 +12,7 @@ async fn test_easy_consumer() {
 async fn test_box_consumer() {
     let hd = BoxHandler::new(|value: String| {
         Box::pin(async move {
-            assert!("hello".to_string() == value);
+            assert!("hello" == value);
         })
     });
     hd.cb("hello".to_string()).await;

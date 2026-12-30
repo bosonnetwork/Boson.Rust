@@ -67,12 +67,12 @@ fn create_node(port: u16, path: &str) -> Result<Arc<KadNode>> {
         port,
         private_key,
         path,
-        format!("jdbc:sqlite:node.db"),
+        "jdbc:sqlite:node.db",
     );
 
     fs::write(&config_path, yaml)?;
     let options = NodeOptions::load(&config_path).unwrap();
-    Ok(KadNode::new(options)?)
+    KadNode::new(options)
 }
 
 #[cfg(test)]
@@ -98,7 +98,6 @@ mod tests {
         let result = node1.encrypt(node2.id(), &plain);
         let cipher = match result {
             Ok(cipher) => {
-                assert!(true);
                 assert_eq!(
                     cipher.len(),
                     plain.len() + CryptoBox::MAC_BYTES + Nonce::BYTES
@@ -106,7 +105,6 @@ mod tests {
                 cipher
             }
             Err(_) => {
-                assert!(false);
                 panic!("testcase failed");
             }
         };
@@ -114,7 +112,6 @@ mod tests {
         let result = node2.decrypt(node1.id(), &cipher);
         match result {
             Ok(decrypted) => {
-                assert!(true);
                 assert_eq!(
                     decrypted.len() + CryptoBox::MAC_BYTES + Nonce::BYTES,
                     cipher.len()
@@ -123,7 +120,6 @@ mod tests {
                 assert_eq!(plain, decrypted);
             }
             Err(_) => {
-                assert!(false);
                 panic!("testcase failed");
             }
         }
@@ -143,7 +139,9 @@ mod tests {
         let node2 = create_node(32223, &path2).unwrap();
         let rcs = tokio::join!(node1.start(), node2.start());
         for rc in [rcs.0, rcs.1] {
-            _ = rc.map_err(|e| assert!(false, "Faild to start node: {e}"))
+            if let Err(e) = rc {
+                panic!("Failed to start node: {e}");
+            }
         }
 
         let plain = create_random_bytes(32);
@@ -151,7 +149,6 @@ mod tests {
         let result = node1.encrypt_into(node2.id(), &plain, &mut cipher);
         let cipher_len = match result {
             Ok(cipher_len) => {
-                assert!(true);
                 assert_eq!(
                     cipher_len,
                     plain.len() + CryptoBox::MAC_BYTES + Nonce::BYTES
@@ -159,7 +156,6 @@ mod tests {
                 cipher_len
             }
             Err(_) => {
-                assert!(false);
                 panic!("testcase failed");
             }
         };
@@ -168,7 +164,6 @@ mod tests {
         let result = node2.decrypt_into(node1.id(), &cipher[..cipher_len], &mut decrypted);
         match result {
             Ok(decrypted_len) => {
-                assert!(true);
                 assert_eq!(
                     decrypted_len + CryptoBox::MAC_BYTES + Nonce::BYTES,
                     cipher_len
@@ -177,7 +172,6 @@ mod tests {
                 assert_eq!(plain, decrypted[..decrypted_len]);
             }
             Err(_) => {
-                assert!(false);
                 panic!("testcase failed");
             }
         }
@@ -203,23 +197,15 @@ mod tests {
         let result = node1.sign(&data);
         let sig = match result {
             Ok(sig) => {
-                assert!(true);
                 assert_eq!(sig.len(), signature::Signature::BYTES);
                 sig
             }
             Err(_) => {
-                assert!(false);
                 panic!("testcase failed");
             }
         };
         let result = node1.verify(&data, &sig);
-        match result {
-            Ok(_) => assert!(true),
-            Err(_) => {
-                assert!(false);
-                panic!("testcase failed");
-            }
-        };
+        assert!(result.is_ok(), "testcase failed");
 
         let _ = tokio::join!(node1.stop(), node2.stop());
         remove_working_path(&path1);
@@ -241,10 +227,10 @@ mod tests {
         let data = create_random_bytes(32);
         let mut sig = vec![0u8; signature::Signature::BYTES];
         let result = node2.sign_into(&data, &mut sig);
-        assert_eq!(result.is_ok(), true);
+        assert!(result.is_ok());
 
         let result = node2.verify(&data, &sig);
-        assert_eq!(result.is_ok(), true);
+        assert!(result.is_ok());
 
         let _ = tokio::join!(node1.stop(), node2.stop());
         remove_working_path(&path1);
@@ -276,9 +262,9 @@ mod tests {
 
         tokio::time::sleep(Duration::from_millis(1000)).await;
 
-        assert_eq!(node1.is_running(), true);
-        assert_eq!(node2.is_running(), true);
-        assert_eq!(node3.is_running(), true);
+        assert!(node1.is_running());
+        assert!(node2.is_running());
+        assert!(node3.is_running());
 
         let result = tokio::join!(
             node1.find_node(node2.id(), Some(LookupOption::Conservative)),
@@ -295,15 +281,14 @@ mod tests {
                 );
             }
             Ok(_) => {
-                assert!(true);
                 println!(
                     "\x1b[31mnot found target {} on node {}\x1b[0m",
                     ni.id(),
                     node2.id()
                 );
             }
-            _ => {
-                assert!(false);
+            Err(e) => {
+                panic!("find_node error: {e}");
             }
         }
 
@@ -317,15 +302,14 @@ mod tests {
                 );
             }
             Ok(_) => {
-                assert!(true);
                 println!(
                     "\x1b[31mnot found target {} on node {}\x1b[0m",
                     ni.id(),
                     node2.id()
                 );
             }
-            _ => {
-                assert!(false);
+            Err(e) => {
+                panic!("find_node error: {e}");
             }
         }
 
@@ -360,18 +344,17 @@ mod tests {
 
         tokio::time::sleep(Duration::from_millis(3 * 1000)).await;
 
-        assert_eq!(node1.is_running(), true);
-        assert_eq!(node2.is_running(), true);
-        assert_eq!(node3.is_running(), true);
+        assert!(node1.is_running());
+        assert!(node2.is_running());
+        assert!(node3.is_running());
 
         let data = create_random_bytes(32);
         let value = ValueBuilder::new(&data)
             .build()
             .expect("Failed to build immutable value");
 
-        match node1.store_value(&value, -1, false).await {
-            Ok(_) => assert!(true),
-            Err(e) => panic!("store value error: {}", e),
+        if let Err(e) = node1.store_value(&value, -1, false).await {
+            panic!("store value error: {}", e);
         }
 
         let _ = tokio::join!(node1.stop(), node2.stop(), node3.stop());
@@ -405,17 +388,16 @@ mod tests {
 
         //tokio::time::sleep(Duration::from_millis(3 * 1000)).await;
 
-        assert_eq!(node1.is_running(), true);
-        assert_eq!(node2.is_running(), true);
-        assert_eq!(node3.is_running(), true);
+        assert!(node1.is_running());
+        assert!(node2.is_running());
+        assert!(node3.is_running());
 
         let peer = PeerBuilder::new("https://announce.com")
             .build()
             .expect("Failed to build peer");
 
-        match node1.announce_peer(&peer, -1, false).await {
-            Ok(_) => assert!(true),
-            Err(e) => panic!("announce peer error: {}", e),
+        if let Err(e) = node1.announce_peer(&peer, -1, false).await {
+            panic!("announce peer error: {}", e);
         }
 
         let _ = tokio::join!(node1.stop(), node2.stop(), node3.stop());
@@ -449,19 +431,19 @@ mod tests {
         _ = rc2.map_err(|e| panic!("Failed to bootstrapping node1 on node3: {e}"));
         // tokio::time::sleep(Duration::from_millis(3 * 1000)).await;
 
-        assert_eq!(node1.is_running(), true);
-        assert_eq!(node2.is_running(), true);
-        assert_eq!(node3.is_running(), true);
+        assert!(node1.is_running());
+        assert!(node2.is_running());
+        assert!(node3.is_running());
 
         let data = create_random_bytes(32);
         let value = ValueBuilder::new(&data)
             .build()
             .expect("Failed to build immutable value");
 
-        match node1.store_value(&value, -1, false).await {
-            Ok(_) => assert!(true),
-            Err(_) => panic!("testcase failed"),
-        }
+        node1
+            .store_value(&value, -1, false)
+            .await
+            .expect("testcase failed");
 
         let value_id = value.id();
         let result = tokio::join!(
@@ -471,11 +453,10 @@ mod tests {
         match result.0 {
             Ok(Some(v)) => {
                 assert_eq!(value.id(), v.id());
-                assert_eq!(v.is_mutable(), false);
+                assert!(!v.is_mutable());
                 assert_eq!(value.data(), v.data());
             }
             Ok(_) => {
-                assert!(false);
                 panic!("Should have found the value");
             }
             Err(e) => panic!("Find value error: {}", e),
@@ -483,11 +464,10 @@ mod tests {
         match result.1 {
             Ok(Some(v)) => {
                 assert_eq!(value.id(), v.id());
-                assert_eq!(v.is_mutable(), false);
+                assert!(!v.is_mutable());
                 assert_eq!(value.data(), v.data());
             }
             Ok(_) => {
-                assert!(false);
                 panic!("Should have found the value");
             }
             Err(e) => panic!("Find value error: {}", e),
@@ -511,34 +491,33 @@ mod tests {
         let node3 = create_node(32226, &path3).unwrap();
 
         let (rc1, rc2, rc3) = tokio::join!(node1.start(), node2.start(), node3.start());
-        _ = rc1.map_err(|e| assert!(false, "Failed to start node1: {e}"));
-        _ = rc2.map_err(|e| assert!(false, "Failed to start node2: {e}"));
-        _ = rc3.map_err(|e| assert!(false, "Failed to start node3: {e}"));
+        _ = rc1.map_err(|e| panic!("Failed to start node1: {e}"));
+        _ = rc2.map_err(|e| panic!("Failed to start node2: {e}"));
+        _ = rc3.map_err(|e| panic!("Failed to start node3: {e}"));
 
         let ni = node1
             .node_info()
             .expect("Failed to get node info for node1");
 
         let (rc1, rc2) = tokio::join!(node2.bootstrap_one(&ni), node3.bootstrap_one(&ni));
-        _ = rc1.map_err(|e| assert!(false, "Failed to bootstrapping node1 on node2: {e}"));
-        _ = rc2.map_err(|e| assert!(false, "Failed to bootstrapping node1 on node3: {e}"));
+        _ = rc1.map_err(|e| panic!("Failed to bootstrapping node1 on node2: {e}"));
+        _ = rc2.map_err(|e| panic!("Failed to bootstrapping node1 on node3: {e}"));
 
         // tokio::time::sleep(Duration::from_millis(3 * 1000)).await;
 
-        assert_eq!(node1.is_running(), true);
-        assert_eq!(node2.is_running(), true);
-        assert_eq!(node3.is_running(), true);
+        assert!(node1.is_running());
+        assert!(node2.is_running());
+        assert!(node3.is_running());
 
         let peer = PeerBuilder::new("https://example.com")
             .build()
             .expect("Failed to build peer");
 
-        match node1.announce_peer(&peer, -1, false).await {
-            Ok(_) => assert!(true),
-            Err(e) => assert!(false, "Announce peer error: {}", e),
+        if let Err(e) = node1.announce_peer(&peer, -1, false).await {
+            panic!("Announce peer error: {}", e);
         }
 
-        let peer_id = peer.id().clone();
+        let peer_id = *peer.id();
         let result = tokio::join!(
             node2.find_peer(&peer_id, -1, 1, None),
             node3.find_peer(&peer_id, -1, 1, None)
@@ -551,7 +530,7 @@ mod tests {
                 assert_eq!(v[0].endpoint(), peer.endpoint());
                 assert_eq!(v[0].nodeid(), peer.nodeid());
             }
-            Err(e) => assert!(false, "Find peer error: {}", e),
+            Err(e) => panic!("Find peer error: {}", e),
         }
         match result.1 {
             Ok(v) => {
@@ -560,7 +539,7 @@ mod tests {
                 assert_eq!(v[0].endpoint(), peer.endpoint());
                 assert_eq!(v[0].nodeid(), peer.nodeid());
             }
-            Err(e) => assert!(false, "Find peer error: {}", e),
+            Err(e) => panic!("Find peer error: {}", e),
         }
 
         let _ = tokio::join!(node1.stop(), node2.stop(), node3.stop());
@@ -581,17 +560,17 @@ mod tests {
         let node3 = create_node(32226, &path3).unwrap();
 
         let (rc1, rc2, rc3) = tokio::join!(node1.start(), node2.start(), node3.start());
-        _ = rc1.map_err(|e| assert!(false, "Failed to start node1: {e}"));
-        _ = rc2.map_err(|e| assert!(false, "Failed to start node2: {e}"));
-        _ = rc3.map_err(|e| assert!(false, "Failed to start node3: {e}"));
+        _ = rc1.map_err(|e| panic!("Failed to start node1: {e}"));
+        _ = rc2.map_err(|e| panic!("Failed to start node2: {e}"));
+        _ = rc3.map_err(|e| panic!("Failed to start node3: {e}"));
 
         let ni = node1
             .node_info()
             .expect("Failed to get node info for node1");
 
         let (rc1, rc2) = tokio::join!(node2.bootstrap_one(&ni), node3.bootstrap_one(&ni));
-        _ = rc1.map_err(|e| assert!(false, "Failed to bootstrapping node1 on node2: {e}"));
-        _ = rc2.map_err(|e| assert!(false, "Failed to bootstrapping node1 on node3: {e}"));
+        _ = rc1.map_err(|e| panic!("Failed to bootstrapping node1 on node2: {e}"));
+        _ = rc2.map_err(|e| panic!("Failed to bootstrapping node1 on node3: {e}"));
 
         //tokio::time::sleep(Duration::from_millis(2 * 1000)).await;
 
@@ -632,17 +611,17 @@ mod tests {
         let node3 = create_node(32226, &path3).unwrap();
 
         let (rc1, rc2, rc3) = tokio::join!(node1.start(), node2.start(), node3.start());
-        _ = rc1.map_err(|e| assert!(false, "Failed to start node1: {e}"));
-        _ = rc2.map_err(|e| assert!(false, "Failed to start node2: {e}"));
-        _ = rc3.map_err(|e| assert!(false, "Failed to start node3: {e}"));
+        _ = rc1.map_err(|e| panic!("Failed to start node1: {e}"));
+        _ = rc2.map_err(|e| panic!("Failed to start node2: {e}"));
+        _ = rc3.map_err(|e| panic!("Failed to start node3: {e}"));
 
         let ni = node1
             .node_info()
             .expect("Failed to get node info for node1");
 
         let (rc1, rc2) = tokio::join!(node2.bootstrap_one(&ni), node3.bootstrap_one(&ni));
-        _ = rc1.map_err(|e| assert!(false, "Failed to bootstrapping node1 on node2: {e}"));
-        _ = rc2.map_err(|e| assert!(false, "Failed to bootstrapping node1 on node3: {e}"));
+        _ = rc1.map_err(|e| panic!("Failed to bootstrapping node1 on node2: {e}"));
+        _ = rc2.map_err(|e| panic!("Failed to bootstrapping node1 on node3: {e}"));
 
         // tokio::time::sleep(Duration::from_millis(2 * 1000)).await;
 
@@ -652,7 +631,7 @@ mod tests {
 
         let _ = tokio::join!(node1.announce_peer(&peer, -1, false));
 
-        let peer_id = peer.id().clone();
+        let peer_id = *peer.id();
         let result = node1.get_peer(&peer_id, peer.fingerprint()).await;
         match result {
             Ok(Some(v)) => {
@@ -682,17 +661,17 @@ mod tests {
         let node3 = create_node(32226, &path3).unwrap();
 
         let (rc1, rc2, rc3) = tokio::join!(node1.start(), node2.start(), node3.start());
-        _ = rc1.map_err(|e| assert!(false, "Failed to start node1: {e}"));
-        _ = rc2.map_err(|e| assert!(false, "Failed to start node2: {e}"));
-        _ = rc3.map_err(|e| assert!(false, "Failed to start node3: {e}"));
+        _ = rc1.map_err(|e| panic!("Failed to start node1: {e}"));
+        _ = rc2.map_err(|e| panic!("Failed to start node2: {e}"));
+        _ = rc3.map_err(|e| panic!("Failed to start node3: {e}"));
 
         let ni = node1
             .node_info()
             .expect("Failed to get node info for node1");
 
         let (rc1, rc2) = tokio::join!(node2.bootstrap_one(&ni), node3.bootstrap_one(&ni));
-        _ = rc1.map_err(|e| assert!(false, "Failed to bootstrapping node1 on node2: {e}"));
-        _ = rc2.map_err(|e| assert!(false, "Failed to bootstrapping node1 on node3: {e}"));
+        _ = rc1.map_err(|e| panic!("Failed to bootstrapping node1 on node2: {e}"));
+        _ = rc2.map_err(|e| panic!("Failed to bootstrapping node1 on node3: {e}"));
 
         // tokio::time::sleep(Duration::from_millis(2 * 1000)).await;
 
@@ -725,17 +704,17 @@ mod tests {
         let node3 = create_node(32226, &path3).unwrap();
 
         let (rc1, rc2, rc3) = tokio::join!(node1.start(), node2.start(), node3.start());
-        _ = rc1.map_err(|e| assert!(false, "Failed to start node1: {e}"));
-        _ = rc2.map_err(|e| assert!(false, "Failed to start node2: {e}"));
-        _ = rc3.map_err(|e| assert!(false, "Failed to start node3: {e}"));
+        _ = rc1.map_err(|e| panic!("Failed to start node1: {e}"));
+        _ = rc2.map_err(|e| panic!("Failed to start node2: {e}"));
+        _ = rc3.map_err(|e| panic!("Failed to start node3: {e}"));
 
         let ni = node1
             .node_info()
             .expect("Failed to get node info for node1");
 
         let (rc1, rc2) = tokio::join!(node2.bootstrap_one(&ni), node3.bootstrap_one(&ni));
-        _ = rc1.map_err(|e| assert!(false, "Failed to bootstrapping node1 on node2: {e}"));
-        _ = rc2.map_err(|e| assert!(false, "Failed to bootstrapping node1 on node3: {e}"));
+        _ = rc1.map_err(|e| panic!("Failed to bootstrapping node1 on node2: {e}"));
+        _ = rc2.map_err(|e| panic!("Failed to bootstrapping node1 on node3: {e}"));
 
         // tokio::time::sleep(Duration::from_secs(2)).await;
 

@@ -93,13 +93,13 @@ fn default_expected_seq() -> i32 {
     -1
 }
 
-impl Into<FindPeerRequestRaw> for FindPeerRequest {
-    fn into(self) -> FindPeerRequestRaw {
+impl From<FindPeerRequest> for FindPeerRequestRaw {
+    fn from(val: FindPeerRequest) -> Self {
         FindPeerRequestRaw {
-            target: self.target().clone(),
-            want: self.want(),
-            expected_seq: self.expected_seq,
-            expected_count: self.expected_count,
+            target: *val.target(),
+            want: val.want(),
+            expected_seq: val.expected_seq,
+            expected_count: val.expected_count,
         }
     }
 }
@@ -119,7 +119,7 @@ impl TryFrom<FindPeerRequestRaw> for FindPeerRequest {
 
 impl fmt::Display for FindPeerRequest {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let json = serde_json::to_value(&self).map_err(|_| fmt::Error)?;
+        let json = serde_json::to_value(self).map_err(|_| fmt::Error)?;
         write!(f, "{}", json)
     }
 }

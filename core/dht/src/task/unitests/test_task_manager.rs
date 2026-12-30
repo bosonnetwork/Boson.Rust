@@ -29,16 +29,18 @@ use crate::{
     task::{task_listener::TaskListener, task_manager::TaskManager, Task, TaskData},
 };
 
+type TaskSlot = Rc<RefCell<Option<Rc<RefCell<Box<dyn Task>>>>>>;
+
 struct PendingTask {
     data: TaskData,
     started: Rc<Cell<usize>>,
-    handle: Rc<RefCell<Option<Rc<RefCell<Box<dyn Task>>>>>>,
+    handle: TaskSlot,
 }
 
 impl PendingTask {
     fn new(
         started: Rc<Cell<usize>>,
-        handle: Rc<RefCell<Option<Rc<RefCell<Box<dyn Task>>>>>>,
+        handle: TaskSlot,
     ) -> Self {
         Self {
             data: TaskData::new(),

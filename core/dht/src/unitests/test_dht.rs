@@ -104,7 +104,7 @@ mod tests {
                 let _ = dht.start(promise).await;
                 future.await.expect("start promise should resolve");
 
-                assert_eq!(dht.network().is_ipv4(), true);
+                assert!(dht.network().is_ipv4());
                 assert_eq!(dht.id(), identity.id());
                 assert_eq!(dht.ni().address().ip().to_string(), "127.0.0.1");
                 assert_eq!(dht.rt().size(), 1);
@@ -116,7 +116,7 @@ mod tests {
                 let _ = dht.start(promise).await;
                 future.await.expect("start promise should resolve");
 
-                assert_eq!(dht.network().is_ipv4(), true);
+                assert!(dht.network().is_ipv4());
                 assert_eq!(dht.id(), identity.id());
                 assert_eq!(dht.ni().address().ip().to_string(), "127.0.0.1");
                 assert_eq!(dht.rt().size(), 1);

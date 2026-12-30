@@ -20,7 +20,7 @@
 
 use diesel::prelude::*;
 use log::warn;
-use std::cell::UnsafeCell;
+use std::sync::Mutex;
 use std::time::{Duration, SystemTime};
 
 use boson_api::cryptobox::Nonce;
@@ -62,7 +62,7 @@ fn db_err(e: impl std::fmt::Display) -> Error {
 }
 
 pub(crate) struct SqliteStorage {
-    connection: UnsafeCell<Option<SqliteConnection>>,
+    connection: Mutex<Option<SqliteConnection>>,
     value_expiry: Duration,
     peer_expiry: Duration,
 }
@@ -70,14 +70,15 @@ pub(crate) struct SqliteStorage {
 impl SqliteStorage {
     pub(crate) fn new() -> Self {
         Self {
-            connection: UnsafeCell::new(None),
+            connection: Mutex::new(None),
             value_expiry: Duration::MAX,
             peer_expiry: Duration::MAX,
         }
     }
 
-    fn conn(&self) -> &mut SqliteConnection {
-        unsafe { (*self.connection.get()).as_mut().unwrap() }
+    fn with_conn<T>(&self, f: impl FnOnce(&mut SqliteConnection) -> T) -> T {
+        let mut guard = self.connection.lock().unwrap();
+        f(guard.as_mut().unwrap())
     }
 }
 
@@ -86,9 +87,6 @@ impl Drop for SqliteStorage {
         self.close();
     }
 }
-
-unsafe impl Send for SqliteStorage {}
-unsafe impl Sync for SqliteStorage {}
 
 fn valore_to_value(v: Valore) -> Value {
     Value::packed(
@@ -122,20 +120,17 @@ fn db_peer_to_info(p: DbPeer) -> PeerInfo {
 
 impl DataStorage for SqliteStorage {
     fn open(&mut self, path: &str) -> Result<()> {
-        let conn = SqliteConnection::establish(path)
+        let mut conn = SqliteConnection::establish(path)
             .map_err(|e| Error::storage(format!("Failed to open SQLite at '{}': {}", path, e)))?;
 
-        unsafe {
-            *self.connection.get() = Some(conn);
-        }
-
-        let ver = user_version(self.conn());
-        if ver < 5 && !drop_tbs(self.conn()) {
+        let ver = user_version(&mut conn);
+        if ver < 5 && !drop_tbs(&mut conn) {
             return Err(Error::storage("Failed to drop old db tables"));
         }
-        if !create_tbs(self.conn()) {
+        if !create_tbs(&mut conn) {
             return Err(Error::storage("Failed to create db tables"));
         }
+        *self.connection.lock().unwrap() = Some(conn);
         Ok(())
     }
 
@@ -146,9 +141,7 @@ impl DataStorage for SqliteStorage {
     }
 
     fn close(&mut self) {
-        unsafe {
-            *self.connection.get() = None;
-        }
+        *self.connection.lock().unwrap() = None;
     }
 
     fn purge(&mut self) {
@@ -156,14 +149,16 @@ impl DataStorage for SqliteStorage {
         let value_cutoff = now - self.value_expiry.as_millis() as i64;
         let peer_cutoff = now - self.peer_expiry.as_millis() as i64;
 
-        let _ = remove_expired_values(self.conn(), value_cutoff)
-            .map_err(|e| warn!("Purging expired values failed: {}", e));
+        self.with_conn(|conn| {
+            let _ = remove_expired_values(conn, value_cutoff)
+                .map_err(|e| warn!("Purging expired values failed: {}", e));
 
-        let _ = remove_expired_peers(self.conn(), peer_cutoff)
-            .map_err(|e| warn!("Purging expired peers failed: {}", e));
+            let _ = remove_expired_peers(conn, peer_cutoff)
+                .map_err(|e| warn!("Purging expired peers failed: {}", e));
+        });
     }
 
-    // ── values ────
+    // -- values --
     fn put_value(&mut self, value: Value, persistent: bool) -> Result<()> {
         let now = as_ms!(SystemTime::now()) as i64;
         let value_id = value.id();
@@ -179,17 +174,19 @@ impl DataStorage for SqliteStorage {
             persistent,
             updated: now,
         };
-        put_value(self.conn(), v).map(|_| ()).map_err(db_err)
+        self.with_conn(|conn| put_value(conn, v))
+            .map(|_| ())
+            .map_err(db_err)
     }
 
     fn get_value(&self, id: &Id) -> Result<Option<Value>> {
-        get_value(self.conn(), id.as_bytes())
+        self.with_conn(|conn| get_value(conn, id.as_bytes()))
             .map(|opt| opt.map(valore_to_value))
             .map_err(db_err)
     }
 
     fn get_values(&self) -> Result<Vec<Value>> {
-        get_values(self.conn())
+        self.with_conn(get_values)
             .map(|vs| vs.into_iter().map(valore_to_value).collect())
             .map_err(db_err)
     }
@@ -199,9 +196,11 @@ impl DataStorage for SqliteStorage {
         persistent: bool,
         announced_before: u64,
     ) -> Result<Vec<Value>> {
-        get_values_announced_before(self.conn(), persistent, announced_before as i64)
-            .map(|vs| vs.into_iter().map(valore_to_value).collect())
-            .map_err(db_err)
+        self.with_conn(|conn| {
+            get_values_announced_before(conn, persistent, announced_before as i64)
+        })
+        .map(|vs| vs.into_iter().map(valore_to_value).collect())
+        .map_err(db_err)
     }
 
     fn get_values_paginated(&self, _offset: usize, _limit: usize) -> Result<Vec<Value>> {
@@ -210,16 +209,17 @@ impl DataStorage for SqliteStorage {
 
     fn update_value_announced_time(&mut self, id: &Id) -> Result<()> {
         let now = as_ms!(SystemTime::now()) as i64;
-        update_value_announced_time(self.conn(), id.as_bytes(), now)
+        self.with_conn(|conn| update_value_announced_time(conn, id.as_bytes(), now))
             .map(|_| ())
             .map_err(db_err)
     }
 
     fn remove_value(&mut self, id: &Id) -> Result<bool> {
-        remove_value(self.conn(), id.as_bytes()).map_err(db_err)
+        self.with_conn(|conn| remove_value(conn, id.as_bytes()))
+            .map_err(db_err)
     }
 
-    // ── peers ───
+    // -- peers --
     fn put_peer(&mut self, peer: PeerInfo, persistent: bool) -> Result<()> {
         if !peer.is_valid() {
             return Err(Error::invalid_input("peer signature validation failed"));
@@ -238,7 +238,9 @@ impl DataStorage for SqliteStorage {
             persistent,
             updated: now,
         };
-        put_peer(self.conn(), p).map(|_| ()).map_err(db_err)
+        self.with_conn(|conn| put_peer(conn, p))
+            .map(|_| ())
+            .map_err(db_err)
     }
 
     fn put_peers(&mut self, peers_in: Vec<PeerInfo>) -> Result<()> {
@@ -249,13 +251,13 @@ impl DataStorage for SqliteStorage {
     }
 
     fn get_peer(&self, id: &Id, fingerprint: u64) -> Result<Option<PeerInfo>> {
-        get_peer(self.conn(), id.as_bytes(), fingerprint as i64)
+        self.with_conn(|conn| get_peer(conn, id.as_bytes(), fingerprint as i64))
             .map(|opt| opt.map(db_peer_to_info))
             .map_err(db_err)
     }
 
     fn get_peers(&self, id: &Id) -> Result<Vec<PeerInfo>> {
-        get_peers_by_id(self.conn(), id.as_bytes())
+        self.with_conn(|conn| get_peers_by_id(conn, id.as_bytes()))
             .map(|ps| ps.into_iter().map(db_peer_to_info).collect())
             .map_err(db_err)
     }
@@ -266,13 +268,15 @@ impl DataStorage for SqliteStorage {
         expected_seq: i32,
         limit: i32,
     ) -> Result<Vec<PeerInfo>> {
-        get_peers_with_expected_seq(self.conn(), id.as_bytes(), expected_seq, limit as i64)
-            .map(|ps| ps.into_iter().map(db_peer_to_info).collect())
-            .map_err(db_err)
+        self.with_conn(|conn| {
+            get_peers_with_expected_seq(conn, id.as_bytes(), expected_seq, limit as i64)
+        })
+        .map(|ps| ps.into_iter().map(db_peer_to_info).collect())
+        .map_err(db_err)
     }
 
     fn get_peers_authenticated_by(&self, id: &Id, node_id: &Id) -> Result<Vec<PeerInfo>> {
-        get_peers_authenticated_by(self.conn(), id.as_bytes(), node_id.as_bytes())
+        self.with_conn(|conn| get_peers_authenticated_by(conn, id.as_bytes(), node_id.as_bytes()))
             .map(|ps| ps.into_iter().map(db_peer_to_info).collect())
             .map_err(db_err)
     }
@@ -282,9 +286,11 @@ impl DataStorage for SqliteStorage {
         persistent: bool,
         announced_before: u64,
     ) -> Result<Vec<PeerInfo>> {
-        get_peers_announced_before(self.conn(), persistent, announced_before as i64)
-            .map(|vs| vs.into_iter().map(db_peer_to_info).collect())
-            .map_err(db_err)
+        self.with_conn(|conn| {
+            get_peers_announced_before(conn, persistent, announced_before as i64)
+        })
+        .map(|vs| vs.into_iter().map(db_peer_to_info).collect())
+        .map_err(db_err)
     }
 
     fn get_peers_paginated(&self, _offset: usize, _limit: usize) -> Result<Vec<PeerInfo>> {
@@ -302,23 +308,27 @@ impl DataStorage for SqliteStorage {
     }
 
     fn get_peers_all(&self) -> Result<Vec<PeerInfo>> {
-        get_peers_all(self.conn())
+        self.with_conn(get_peers_all)
             .map(|ps| ps.into_iter().map(db_peer_to_info).collect())
             .map_err(db_err)
     }
 
     fn update_peer_announced_time(&mut self, id: &Id, fingerprint: u64) -> Result<()> {
         let now = as_ms!(SystemTime::now()) as i64;
-        update_peer_announced_time(self.conn(), id.as_bytes(), fingerprint as i64, now)
-            .map(|_| ())
-            .map_err(db_err)
+        self.with_conn(|conn| {
+            update_peer_announced_time(conn, id.as_bytes(), fingerprint as i64, now)
+        })
+        .map(|_| ())
+        .map_err(db_err)
     }
 
     fn remove_peer(&mut self, id: &Id, fingerprint: u64) -> Result<bool> {
-        remove_peer(self.conn(), id.as_bytes(), fingerprint as i64).map_err(db_err)
+        self.with_conn(|conn| remove_peer(conn, id.as_bytes(), fingerprint as i64))
+            .map_err(db_err)
     }
 
     fn remove_peers(&mut self, id: &Id) -> Result<bool> {
-        remove_peers_by_id(self.conn(), id.as_bytes()).map_err(db_err)
+        self.with_conn(|conn| remove_peers_by_id(conn, id.as_bytes()))
+            .map_err(db_err)
     }
 }

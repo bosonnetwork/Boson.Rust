@@ -285,7 +285,7 @@ impl KadNode {
             info!("Re-announcing peer: {}", peer.id());
             let node = self.clone();
             let handle = task::spawn_local(async move {
-                let peer_id = peer.id().clone();
+                let peer_id = *peer.id();
                 match node.announce_peer(&peer, -1, true).await {
                     Ok(res) if res.is_announced() => info!(
                         "Re-announced peer {} to {}/{} nodes ({})",
@@ -374,11 +374,10 @@ impl KadNode {
         );
 
         let timer = self.timer_verticle.lock().unwrap().take();
-        if let Some(timer) = timer {
-            if let Err(e) = timer.stop().await {
+        if let Some(timer) = timer
+            && let Err(e) = timer.stop().await {
                 warn!("Failed to stop node timer verticle: {e}");
             }
-        }
 
         self.storage.lock().unwrap().close();
     }
@@ -669,8 +668,8 @@ impl Node for KadNode {
                 ev.update(value, true);
             }
 
-            if !ev.is_empty() && ev.is_latest() {
-                if let Err(e) = self
+            if !ev.is_empty() && ev.is_latest()
+                && let Err(e) = self
                     .storage
                     .lock()
                     .unwrap()
@@ -678,7 +677,6 @@ impl Node for KadNode {
                 {
                     warn!("Failed to cache value {} from lookup: {e}", target);
                 }
-            }
 
             Ok(ev.value())
         })
@@ -762,11 +760,10 @@ impl Node for KadNode {
             ep.add(rc?, true);
             ep.prune();
 
-            if !ep.is_empty() && ep.is_latest() {
-                if let Err(e) = self.storage.lock().unwrap().put_peers(ep.peers()) {
+            if !ep.is_empty() && ep.is_latest()
+                && let Err(e) = self.storage.lock().unwrap().put_peers(ep.peers()) {
                     warn!("Failed to cache peers for {} from lookup: {e}", target);
                 }
-            }
             Ok(ep.peers())
         })
     }
@@ -1247,11 +1244,10 @@ fn merge_family_announces(
 
     let (ar4, err4) = extract("IPv4", r4);
     let (ar6, err6) = extract("IPv6", r6);
-    if ar4.targets().is_empty() && ar6.targets().is_empty() {
-        if let Some(err) = err4.or(err6) {
+    if ar4.targets().is_empty() && ar6.targets().is_empty()
+        && let Some(err) = err4.or(err6) {
             return Err(err.into());
         }
-    }
 
     let merged = AnnounceResult::merge(&ar4, &ar6);
     if merged.is_failure() {

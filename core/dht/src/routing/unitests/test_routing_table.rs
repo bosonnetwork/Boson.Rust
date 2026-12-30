@@ -78,14 +78,14 @@ mod tests {
         let rt = RoutingTable::new(local_id);
 
         assert_eq!(rt.size(), 1);
-        assert_eq!(rt.is_empty(), false);
+        assert!(!rt.is_empty());
         assert_eq!(rt.nodeid(), &local_id);
 
         let buckets = rt.buckets();
         let bucket = buckets.first();
         assert!(bucket.is_some());
         let bucket = bucket.unwrap();
-        let prefix = bucket.borrow().prefix().clone();
+        let prefix = *bucket.borrow().prefix();
         assert!(rt.is_home_bucket(&prefix));
         assert!(rt.random_entry().is_none());
         assert!(rt.number_of_entries() == 0);
@@ -94,9 +94,9 @@ mod tests {
         let expected_entry = make_reachable_entry(id, "127.0.0.1:32000");
         rt.put(expected_entry.clone());
 
-        assert_eq!(rt.contains(&id), true);
+        assert!(rt.contains(&id));
         assert_eq!(rt.number_of_entries(), 1);
-        assert_eq!(rt.random_entry().is_some(), true);
+        assert!(rt.random_entry().is_some());
 
         let entry = rt.bucket_entry(&id);
         assert!(entry.is_some());
@@ -124,13 +124,11 @@ mod tests {
 
         assert_eq!(low_idx, 0);
         assert_eq!(high_idx, 1);
-        assert_eq!(
-            buckets[low_idx].borrow().prefix().is_prefix_of(&low_id),
-            true
+        assert!(
+            buckets[low_idx].borrow().prefix().is_prefix_of(&low_id)
         );
-        assert_eq!(
-            buckets[high_idx].borrow().prefix().is_prefix_of(&high_id),
-            true
+        assert!(
+            buckets[high_idx].borrow().prefix().is_prefix_of(&high_id)
         );
     }
 
@@ -144,14 +142,14 @@ mod tests {
 
         rt.on_request_sent(&id);
         let sent = rt.bucket_entry(&id).unwrap();
-        assert_eq!(sent.last_sent() > &SystemTime::UNIX_EPOCH, true);
+        assert!(sent.last_sent() > &SystemTime::UNIX_EPOCH);
 
         rt.on_timeout(&id);
         assert_eq!(rt.bucket_entry(&id).unwrap().failed_reqs(), 1);
 
         rt.on_responded(&id, 55);
         let responsed = rt.bucket_entry(&id).unwrap();
-        assert_eq!(responsed.is_reachable(), true);
+        assert!(responsed.is_reachable());
         assert_eq!(responsed.failed_reqs(), 0);
         //assert_eq!(responsed.rtt(), 31);
     }

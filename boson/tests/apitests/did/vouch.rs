@@ -49,7 +49,7 @@ mod tests {
         assert_eq!(vouch.credentials().len(), 1);
         assert_eq!(vouch.credentials_by_type("BosonProfile").len(), 1);
         assert_eq!(vouch.credentials_by_id("profile").len(), 1);
-        assert_eq!(vouch.signed_at().is_some(), true);
+        assert!(vouch.signed_at().is_some());
         assert_eq!(vouch.signature().len(), signature::Signature::BYTES);
 
         for cred in vouch.credentials() {

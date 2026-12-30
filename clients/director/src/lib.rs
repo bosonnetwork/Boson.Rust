@@ -155,11 +155,6 @@ pub use {
 /// Java-compatible name for [`Client`].
 pub type DirectorClient = Client;
 
-#[cfg(test)]
-mod unitests {
-    mod test_client;
-}
-
 pub(crate) fn base64url(bytes: &[u8]) -> String {
     use base64::Engine;
 
@@ -183,4 +178,9 @@ pub(crate) fn sign_device_authorization(
     message.extend_from_slice(device_id.as_bytes());
     message.extend_from_slice(nonce);
     Ok(base64url(&key.sign(&message)?))
+}
+
+#[cfg(test)]
+mod unitests {
+    mod test_client;
 }

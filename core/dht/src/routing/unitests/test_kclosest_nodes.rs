@@ -90,7 +90,7 @@ mod tests {
         let target = make_id(0x80, 1);
         let capacity = 4;
         let rt = make_split_rt();
-        let mut closest = make_closest(&rt, target.clone(), capacity);
+        let mut closest = make_closest(&rt, target, capacity);
 
         assert_eq!(closest.target(), &target);
         assert_eq!(closest.size(), 0);
@@ -100,11 +100,11 @@ mod tests {
 
         assert_eq!(closest.size(), capacity);
         assert!(closest.is_full());
-        assert!(closest.entries().len() > 0);
+        assert!(!closest.entries().is_empty());
 
         let entries: Vec<KBucketEntry> = closest.into();
         assert!(entries.len() <= capacity);
-        assert!(entries.len() > 0);
+        assert!(!entries.is_empty());
     }
 
     #[test]
@@ -114,7 +114,7 @@ mod tests {
         let mut closest = make_closest(&rt, target, 5);
         closest.fill();
 
-        let local_id = rt.nodeid().clone();
+        let local_id = *rt.nodeid();
         assert!(!closest
             .entries()
             .iter()
@@ -165,7 +165,7 @@ mod tests {
     #[test]
     fn test_set_filter_excludes_local_nodeid() {
         let rt = build_rt_with_local_entry();
-        let local_id = rt.nodeid().clone();
+        let local_id = *rt.nodeid();
         let mut closest = make_closest(&rt, make_id(0x00, 1), 4);
 
         closest.set_filter(|_| true);
@@ -218,14 +218,14 @@ mod tests {
     fn test_into_vec_kbucket_entry() {
         let rt = make_split_rt();
         let target = make_id(0x00, 4);
-        let mut closest = make_closest(&rt, target.clone(), 3);
+        let mut closest = make_closest(&rt, target, 3);
 
         closest.fill();
 
         let expected_ids: Vec<Id> = closest
             .entries()
             .iter()
-            .map(|entry| entry.id().clone())
+            .map(|entry| *entry.id())
             .collect();
         let entries: Vec<KBucketEntry> = closest.into();
 
@@ -233,7 +233,7 @@ mod tests {
         assert_eq!(
             entries
                 .iter()
-                .map(|entry| entry.id().clone())
+                .map(|entry| *entry.id())
                 .collect::<Vec<_>>(),
             expected_ids
         );

@@ -131,7 +131,7 @@ impl ClientEngine {
         for id in ids {
             _ = self.repository
                 .borrow_mut()
-                .remove_conversation(&id)
+                .remove_conversation(id)
                 .map_err(|e| error!("Failed to remove conversation {}: {}", id, e));
         }
         Ok(())
@@ -206,7 +206,7 @@ impl ClientEngine {
                 debug!("Received session list with {} sessions", sessions.len());
                 Ok(sessions)
             },
-            _ => return Err(Error::encoding(
+            _ => Err(Error::encoding(
                 "The response was not a session list.")),
         }
     }
@@ -228,7 +228,7 @@ impl ClientEngine {
                 info!("Session successfully revoked for device {device_id}");
                 Ok(())
             },
-            _ => return Err(Error::encoding(
+            _ => Err(Error::encoding(
                 "The response was not a session revoke response."))
         }
     }
@@ -430,8 +430,8 @@ impl ClientEngine {
             .load_contact(&id)
             .unwrap_or_default();
 
-        if let Some(existing) = contact {
-            if existing.contact_type() == ContactType::Auto {
+        if let Some(existing) = contact
+            && existing.contact_type() == ContactType::Auto {
                 // A user known only as an AUTO contact becomes the friend in place,
                 // keeping the existing remark/tags/muted/blocked state.
 
@@ -452,7 +452,6 @@ impl ClientEngine {
                 );
                 return self.add_friend_internal_with_mutation(friend, mutation).await;
             }
-        }
 
         let friend = PhotonFriend::create(id, session_key, remark);
         let mutation = ContactMutation::add(
@@ -670,11 +669,10 @@ impl ClientEngine {
 
         let revised = ticket.revised(encrypted_sk); // TODO: do we need regenerate signature here ?
 
-        if let Some(channel) = self.get_channel(ticket.channel_id()) {
-            if channel.has_session_key() && channel.has_member(self.user_id()) {
+        if let Some(channel) = self.get_channel(ticket.channel_id())
+            && channel.has_session_key() && channel.has_member(self.user_id()) {
                 return Err(Error::invalid_state("Already joined the channel"));
             }
-        }
 
         debug!(
             "Sending join channel request for channel ID: {:?}",
@@ -687,11 +685,10 @@ impl ClientEngine {
             Err(error) => {
                 // The join may still have succeeded when the RPC response is lost;
                 // the channel-join notification carries the local state.
-                if let Some(channel) = self.get_channel(ticket.channel_id()) {
-                    if channel.has_member(self.user_id()) {
+                if let Some(channel) = self.get_channel(ticket.channel_id())
+                    && channel.has_member(self.user_id()) {
                         return Ok(channel);
                     }
-                }
                 return Err(error);
             }
         };
@@ -818,12 +815,11 @@ impl ClientEngine {
         let Some(member) = channel.member(self.user_id()) else {
             return Err(Error::invalid_state("Not a member of the channel"));
         };
-        if let Some(ref invitee) = invitee {
-            if channel.has_member(invitee) {
+        if let Some(ref invitee) = invitee
+            && channel.has_member(invitee) {
                 return Err(Error::invalid_input(
                     "The invitee is already a channel member"));
             }
-        }
         match channel.permission() {
             Permission::Public | Permission::MemberInvite => {
                 if member.is_banned() {
@@ -992,7 +988,7 @@ impl ClientEngine {
         if origin.name() != channel.name() {
             changes = changes.set_name(channel.name().map(ToString::to_string));
         }
-        if origin.notice().as_deref() != channel.notice() {
+        if origin.notice() != channel.notice() {
             changes = changes.set_notice(channel.notice().map(ToString::to_string));
         }
         if origin.is_announced() != channel.is_announced() {

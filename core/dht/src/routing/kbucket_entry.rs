@@ -22,7 +22,6 @@ use crate::{version, rpc::TargetInfo};
 use boson_api::{Id, NodeInfo};
 use serde::{Deserialize, Serialize};
 use std::{
-    cmp::{max, min},
     fmt,
     net::SocketAddr,
     time::{Duration, SystemTime},
@@ -123,7 +122,7 @@ impl KBucketEntry {
 
     fn backoff(&self) -> u64 {
         // Assertion in test case will guard the MAX_FAILURES not causing overflow
-        Self::PING_BACKOFF_BASE_INTERVAL << min(Self::MAX_FAILURES, max(0, self.failed_reqs - 1))
+        Self::PING_BACKOFF_BASE_INTERVAL << (self.failed_reqs - 1).clamp(0, Self::MAX_FAILURES)
     }
 
     #[allow(unused)]
@@ -137,7 +136,7 @@ impl KBucketEntry {
             return None;
         }
 
-        Some(self.last_sent + Duration::from_millis(self.backoff() as u64))
+        Some(self.last_sent + Duration::from_millis(self.backoff()))
     }
 
     /// Determines whether this node needs to be pinged to verify its reachability.
@@ -151,7 +150,6 @@ impl KBucketEntry {
     ///
     /// # Returns
     /// `true` if the node needs a ping; `false` otherwise.
-
     pub(crate) fn needs_ping(&self) -> bool {
         // don't ping if recently seen to allow NAT entries to time out
         // see https://arxiv.org/pdf/1605.05606v1.pdf for numbers
@@ -253,9 +251,9 @@ impl PartialEq for KBucketEntry {
     }
 }
 
-impl Into<NodeInfo> for KBucketEntry {
-    fn into(self) -> NodeInfo {
-        self.ni
+impl From<KBucketEntry> for NodeInfo {
+    fn from(val: KBucketEntry) -> Self {
+        val.ni
     }
 }
 
@@ -298,15 +296,15 @@ struct SerdeKbucketEntry {
     ver: i32,
 }
 
-impl Into<SerdeKbucketEntry> for KBucketEntry {
-    fn into(self) -> SerdeKbucketEntry {
+impl From<KBucketEntry> for SerdeKbucketEntry {
+    fn from(val: KBucketEntry) -> Self {
         SerdeKbucketEntry {
-            ni: self.ni,
-            created: boson_api::as_ms!(self.created) as u64,
-            last_seen: boson_api::as_ms!(self.last_seen) as u64,
-            last_sent: boson_api::as_ms!(self.last_sent) as u64,
-            reachable: self.reachable,
-            ver: self.ver,
+            ni: val.ni,
+            created: boson_api::as_ms!(val.created) as u64,
+            last_seen: boson_api::as_ms!(val.last_seen) as u64,
+            last_sent: boson_api::as_ms!(val.last_sent) as u64,
+            reachable: val.reachable,
+            ver: val.ver,
         }
     }
 }
@@ -342,7 +340,7 @@ impl fmt::Display for KBucketEntry {
             write!(f, "; sent:{}", boson_api::as_secs!(self.last_sent))?;
         }
         if self.failed_reqs > 0 {
-            write!(f, "; fail: {}", self.failed_reqs - 0)?;
+            write!(f, "; fail: {}", self.failed_reqs)?;
         }
         if self.reachable {
             write!(f, "; reachable")?;

@@ -43,16 +43,14 @@ pub struct VerifiablePresentationBuilder {
 
 impl VerifiablePresentationBuilder {
     pub(crate) fn new(holder: CryptoIdentity) -> Self {
-        let types = vec![constants::DEFAULT_VP_TYPE]
+        let types = [constants::DEFAULT_VP_TYPE]
             .iter()
             .map(|s| s.nfc().collect::<String>())
             .collect();
 
-        let contexts = vec![
-            constants::W3C_VC_CONTEXT,
+        let contexts = [constants::W3C_VC_CONTEXT,
             constants::BOSON_VC_CONTEXT,
-            constants::W3C_ED25519_CONTEXT,
-        ]
+            constants::W3C_ED25519_CONTEXT]
         .iter()
         .map(|s| s.nfc().collect::<String>())
         .collect();

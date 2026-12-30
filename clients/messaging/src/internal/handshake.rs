@@ -51,7 +51,7 @@ pub(crate) struct Handshake {
 impl Handshake {
     pub(crate) fn friend_request(hello: Option<&str>, timestamp: i64) -> Self {
         Self {
-            timestamp: timestamp,
+            timestamp,
             body: Body::FriendRequest(hello.map(Into::into)),
             from: None,
         }

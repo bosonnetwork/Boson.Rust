@@ -131,6 +131,7 @@ impl PhotonMessage {
         message
     }
 
+    #[allow(clippy::too_many_arguments)]
     pub(crate) fn restore(
         rid: i64,
         version: i32,
@@ -197,6 +198,7 @@ impl PhotonMessage {
         self.rid = rid;
     }
 
+    #[allow(clippy::wrong_self_convention)]
     pub(crate) fn from_or_throw(&self) -> Result<&Id> {
         self.from.as_ref().ok_or_else(|| {
             Error::invalid_state("Message sender is not set")

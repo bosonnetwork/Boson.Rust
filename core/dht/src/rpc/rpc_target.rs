@@ -23,15 +23,15 @@ use std::{cell::RefCell, net::SocketAddr, rc::Rc};
 use crate::{routing::KBucketEntry, task::CandidateNode};
 use boson_api::{Id, NodeInfo};
 
-impl Into<Target> for NodeInfo {
-    fn into(self) -> Target {
-        Target::NodeInfo(self)
+impl From<NodeInfo> for Target {
+    fn from(val: NodeInfo) -> Self {
+        Target::NodeInfo(val)
     }
 }
 
-impl Into<Target> for KBucketEntry {
-    fn into(self) -> Target {
-        Target::KBucketEntry(self)
+impl From<KBucketEntry> for Target {
+    fn from(val: KBucketEntry) -> Self {
+        Target::KBucketEntry(val)
     }
 }
 

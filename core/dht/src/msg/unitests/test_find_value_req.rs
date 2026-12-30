@@ -29,7 +29,7 @@ mod tests {
     fn test_serde() {
         let value_id = Id::random();
         let expected_seq = 7;
-        let msg = FindValueRequest::new(value_id.clone(), true, false, expected_seq);
+        let msg = FindValueRequest::new(value_id, true, false, expected_seq);
 
         assert_eq!(msg.target(), &value_id);
         assert_eq!(msg.expected_seq(), expected_seq);
@@ -54,7 +54,7 @@ mod tests {
     fn test_serde_without_expected_seq() {
         let value_id = Id::random();
 
-        let msg = FindValueRequest::new(value_id.clone(), false, true, -1);
+        let msg = FindValueRequest::new(value_id, false, true, -1);
 
         assert_eq!(msg.target(), &value_id);
         assert_eq!(msg.expected_seq(), -1);

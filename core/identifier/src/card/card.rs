@@ -449,7 +449,7 @@ impl Hash for Service {
             .iter()
             .map(|(key, value)| (key, serde_json::to_string(value).unwrap()))
             .collect::<Vec<_>>();
-        properties.sort_by(|(left, _), (right, _)| left.cmp(right));
+        properties.sort_by_key(|(left, _)| *left);
         properties.hash(state);
     }
 }

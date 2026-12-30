@@ -27,89 +27,73 @@ mod tests {
 
     #[test]
     fn test_is_global_unicast() {
-        assert_eq!(
-            is_global_unicast(&"8.8.8.8".parse::<IpAddr>().unwrap()),
-            true
+        assert!(
+            is_global_unicast(&"8.8.8.8".parse::<IpAddr>().unwrap())
         );
-        assert_eq!(
-            is_global_unicast(&"2001:4860:4860::8888".parse::<IpAddr>().unwrap()),
-            true
+        assert!(
+            is_global_unicast(&"2001:4860:4860::8888".parse::<IpAddr>().unwrap())
         );
 
         //wildcard.
-        assert_eq!(
-            is_global_unicast(&"0.0.0.0".parse::<IpAddr>().unwrap()),
-            false
+        assert!(
+            !is_global_unicast(&"0.0.0.0".parse::<IpAddr>().unwrap())
         );
-        assert_eq!(is_global_unicast(&"::0".parse::<IpAddr>().unwrap()), false);
+        assert!(!is_global_unicast(&"::0".parse::<IpAddr>().unwrap()));
 
         //Loopback.
-        assert_eq!(
-            is_global_unicast(&"127.0.0.15".parse::<IpAddr>().unwrap()),
-            false
+        assert!(
+            !is_global_unicast(&"127.0.0.15".parse::<IpAddr>().unwrap())
         );
-        assert_eq!(is_global_unicast(&"::1".parse::<IpAddr>().unwrap()), false);
+        assert!(!is_global_unicast(&"::1".parse::<IpAddr>().unwrap()));
 
         //private/LL.
-        assert_eq!(
-            is_global_unicast(&"192.168.13.47".parse::<IpAddr>().unwrap()),
-            false
+        assert!(
+            !is_global_unicast(&"192.168.13.47".parse::<IpAddr>().unwrap())
         );
-        assert_eq!(
-            is_global_unicast(&"169.254.1.0".parse::<IpAddr>().unwrap()),
-            false
+        assert!(
+            !is_global_unicast(&"169.254.1.0".parse::<IpAddr>().unwrap())
         );
-        assert_eq!(
-            is_global_unicast(&"fe80::".parse::<IpAddr>().unwrap()),
-            false
+        assert!(
+            !is_global_unicast(&"fe80::".parse::<IpAddr>().unwrap())
         );
 
         //ULA
-        assert_eq!(is_global_unicast(&"::1".parse::<IpAddr>().unwrap()), false);
-        assert_eq!(
-            is_global_unicast(&"fc00::".parse::<IpAddr>().unwrap()),
-            false
+        assert!(!is_global_unicast(&"::1".parse::<IpAddr>().unwrap()));
+        assert!(
+            !is_global_unicast(&"fc00::".parse::<IpAddr>().unwrap())
         );
-        assert_eq!(
-            is_global_unicast(&"fd00::".parse::<IpAddr>().unwrap()),
-            false
+        assert!(
+            !is_global_unicast(&"fd00::".parse::<IpAddr>().unwrap())
         );
     }
 
     #[test]
     fn test_is_any_unicast() {
-        assert_eq!(
-            is_any_unicast(&"192.168.1.1".parse::<IpAddr>().unwrap()),
-            true
+        assert!(
+            is_any_unicast(&"192.168.1.1".parse::<IpAddr>().unwrap())
         );
-        assert_eq!(is_any_unicast(&"10.0.0.1".parse::<IpAddr>().unwrap()), true);
+        assert!(is_any_unicast(&"10.0.0.1".parse::<IpAddr>().unwrap()));
     }
 
     #[test]
     fn test_is_bogon() {
-        assert_eq!(
-            is_bogon(&"192.0.2.1:1234".parse::<SocketAddr>().unwrap()),
-            false
+        assert!(
+            !is_bogon(&"192.0.2.1:1234".parse::<SocketAddr>().unwrap())
         );
-        assert_eq!(
-            is_bogon(&"151.101.2.132:1234".parse::<SocketAddr>().unwrap()),
-            false
+        assert!(
+            !is_bogon(&"151.101.2.132:1234".parse::<SocketAddr>().unwrap())
         );
-        assert_eq!(
-            is_bogon(&"192.168.1.1:1234".parse::<SocketAddr>().unwrap()),
-            true
+        assert!(
+            is_bogon(&"192.168.1.1:1234".parse::<SocketAddr>().unwrap())
         );
-        assert_eq!(
-            is_bogon(&"10.0.0.1:1234".parse::<SocketAddr>().unwrap()),
-            true
+        assert!(
+            is_bogon(&"10.0.0.1:1234".parse::<SocketAddr>().unwrap())
         );
-        assert_eq!(
-            is_bogon(&"127.0.0.1:1234".parse::<SocketAddr>().unwrap()),
-            true
+        assert!(
+            is_bogon(&"127.0.0.1:1234".parse::<SocketAddr>().unwrap())
         );
-        assert_eq!(
-            is_bogon(&"192.168.0.8:0".parse::<SocketAddr>().unwrap()),
-            true
+        assert!(
+            is_bogon(&"192.168.0.8:0".parse::<SocketAddr>().unwrap())
         );
     }
 }

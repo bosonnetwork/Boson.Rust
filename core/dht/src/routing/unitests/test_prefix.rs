@@ -47,7 +47,7 @@ mod tests {
         let min = Id::min();
         let prefix = Prefix::new();
         assert_eq!(prefix.id(), &min);
-        assert_eq!(prefix.is_prefix_of(&min), true);
+        assert!(prefix.is_prefix_of(&min));
         assert_eq!(prefix.depth(), -1);
     }
 
@@ -55,7 +55,7 @@ mod tests {
     fn test_from_id() {
         let id = Id::random();
         let prefix = Prefix::from(&id, 5);
-        assert_eq!(prefix.is_prefix_of(&id), true);
+        assert!(prefix.is_prefix_of(&id));
         assert_eq!(prefix.depth(), 5);
     }
 
@@ -63,26 +63,26 @@ mod tests {
     fn test_is_prefix_of() {
         let hexstr = "0x4833af415161cbd0a3ef83aa59a55fbadc9bd520a886a8fa214a3d09b6676cb8";
         let rc = Id::try_from(hexstr);
-        assert_eq!(rc.is_ok(), true);
+        assert!(rc.is_ok());
         let id = rc.unwrap();
         assert_eq!(id.to_hexstr(), hexstr);
 
         let prefix = Prefix::from(&id, 64);
-        assert_eq!(prefix.is_prefix_of(&id), true);
+        assert!(prefix.is_prefix_of(&id));
 
         let hexstr = "0x4833af415161cbd0ffffffffffffffffffffffffffffffffffffffffffffffff";
         let rc = Id::try_from(hexstr);
-        assert_eq!(rc.is_ok(), true);
+        assert!(rc.is_ok());
         let id = rc.unwrap();
         assert_eq!(id.to_hexstr(), hexstr);
-        assert_eq!(prefix.is_prefix_of(&id), true);
+        assert!(prefix.is_prefix_of(&id));
 
         let hexstr = "0x4833af415161cbd1f3ef83aa59a55fbadc9bd520a886a8fa214a3d09b6676cb8";
         let rc = Id::try_from(hexstr);
-        assert_eq!(rc.is_ok(), true);
+        assert!(rc.is_ok());
         let id = rc.unwrap();
         assert_eq!(id.to_hexstr(), hexstr);
-        assert_eq!(prefix.is_prefix_of(&id), false);
+        assert!(!prefix.is_prefix_of(&id));
     }
 
     #[test]
@@ -90,35 +90,35 @@ mod tests {
         for i in 0..(Id::BITS as i32 - 2) {
             let id = Id::random();
             let prefix = Prefix::from(&id, i);
-            assert_eq!(prefix.is_splittable(), true);
+            assert!(prefix.is_splittable());
         }
 
         let id = Id::random();
         let prefix = Prefix::from(&id, Id::BITS as i32 - 1);
-        assert_eq!(prefix.is_splittable(), false);
+        assert!(!prefix.is_splittable());
     }
 
     #[test]
     fn test_is_sibling_of() {
         let hexstr = "0x4833af415161cbd0a3ef83aa59a55fbadc9bd520a886a8fa214a3d09b6676cb8";
         let rc = Id::try_from(hexstr);
-        assert_eq!(rc.is_ok(), true);
+        assert!(rc.is_ok());
         let id = rc.unwrap();
         let prefix = Prefix::from(&id, 84);
 
         let hexstr = "0x4833af415161cbd0a3ef8faa59a55fbadc9bd520a886a8fa214a3d09b6676cb8";
         let rc = Id::try_from(hexstr);
-        assert_eq!(rc.is_ok(), true);
+        assert!(rc.is_ok());
         let id = rc.unwrap();
         let prefix2 = Prefix::from(&id, 84);
 
         let hexstr = "0x4833af415161cbd0a3ef93aa59a55fbadc9bd520a886a8fa214a3d09b6676cb8";
         let rc = Id::try_from(hexstr);
-        assert_eq!(rc.is_ok(), true);
+        assert!(rc.is_ok());
         //let id = rc.unwrap();
         //let prefix3 = Prefix::from(&id, 84);
 
-        assert_eq!(prefix2.is_sibling_of(&prefix), true);
+        assert!(prefix2.is_sibling_of(&prefix));
         // TODO: assert_eq!(prefix3.is_sibling_of(&prefix), false);
     }
 
@@ -128,7 +128,7 @@ mod tests {
             let id = Id::random();
             let prefix = Prefix::from(&id, i);
             let first = prefix.first();
-            assert_eq!(prefix.is_prefix_of(&first), true);
+            assert!(prefix.is_prefix_of(&first));
         }
     }
 
@@ -138,7 +138,7 @@ mod tests {
             let id = Id::random();
             let prefix = Prefix::from(&id, i);
             let last = prefix.last();
-            assert_eq!(prefix.is_prefix_of(&last), true);
+            assert!(prefix.is_prefix_of(&last));
         }
     }
 
@@ -147,7 +147,7 @@ mod tests {
         let id = Id::random();
         let prefix = Prefix::from(&id, usize::MAX as i32);
         let parent = prefix.parent();
-        assert_eq!(prefix == parent, true);
+        assert!(prefix == parent);
     }
 
     #[test]
@@ -157,8 +157,8 @@ mod tests {
             let prefix = Prefix::from(&id, i);
             let rand_id = prefix.random_id();
 
-            assert_eq!(prefix.is_prefix_of(&id), true);
-            assert_eq!(prefix.is_prefix_of(&rand_id), true);
+            assert!(prefix.is_prefix_of(&id));
+            assert!(prefix.is_prefix_of(&rand_id));
             // assert_eq!(Id::bits_equal(id, rand_id, i), true);
         }
     }
@@ -171,10 +171,10 @@ mod tests {
             let pl = prefix.split_branch(false);
             let ph = prefix.split_branch(true);
 
-            assert_eq!(prefix.is_prefix_of(pl.id()), true);
-            assert_eq!(prefix.is_prefix_of(ph.id()), true);
-            assert_eq!(prefix == pl.parent(), true);
-            assert_eq!(prefix == ph.parent(), true);
+            assert!(prefix.is_prefix_of(pl.id()));
+            assert!(prefix.is_prefix_of(ph.id()));
+            assert!(prefix == pl.parent());
+            assert!(prefix == ph.parent());
         }
     }
 

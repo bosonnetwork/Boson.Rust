@@ -592,7 +592,7 @@ impl From<&PhotonContact> for RecordContact {
         let channel = contact.channel.as_ref();
         Self {
             id          : contact.id.as_bytes().to_vec(),
-            contact_type: contact.contact_type as i32,
+            contact_type: contact.contact_type,
             session_key : contact.session_key.clone(),
             name        : contact.name.clone(),
             remark      : contact.remark.clone(),
@@ -702,7 +702,7 @@ impl From<&PhotonMessage> for RecordMessage {
             recipient: message.recipient().as_bytes().to_vec(),
             message_type: message.message_type() as i32,
             from_id: message.from().map(|id| id.as_bytes().to_vec()),
-            created_at: created_at,
+            created_at,
             content_type,
             content_disposition,
             payload,

@@ -177,7 +177,7 @@ impl BosonIdentityObjectBuilder for CredentialBuilder {
         if let Some(err) = self.claim_error.as_ref() {
             return Err(Error::invalid_input(err.clone()));
         }
-        if self.id.as_ref().map_or(true, |v| v.is_empty()) {
+        if self.id.as_ref().is_none_or(|v| v.is_empty()) {
             return Err(Error::invalid_input("Id cannot be empty"));
         }
         if self.claims.is_empty() {

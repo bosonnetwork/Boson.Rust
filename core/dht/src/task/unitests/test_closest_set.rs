@@ -51,11 +51,11 @@ mod tests {
         let ids = closest
             .entries()
             .into_iter()
-            .map(|entry| entry.borrow().id().clone())
+            .map(|entry| *entry.borrow().id())
             .collect::<Vec<_>>();
         let expected = [1, 2, 3, 4]
             .into_iter()
-            .map(|distance| make_candidate(distance).borrow().id().clone())
+            .map(|distance| *make_candidate(distance).borrow().id())
             .collect::<Vec<_>>();
 
         assert!(closest.reached_capacity());
@@ -71,7 +71,7 @@ mod tests {
         let target = Id::MIN_ID;
         let mut closest = ClosestSet::new(target, 4);
         let candidate = make_candidate(2);
-        let id = candidate.borrow().id().clone();
+        let id = *candidate.borrow().id();
 
         assert!(closest.is_empty());
         assert!(closest.entry(&id).is_none());

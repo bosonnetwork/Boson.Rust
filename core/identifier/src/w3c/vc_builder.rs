@@ -48,16 +48,14 @@ pub struct VerifiableCredentialBuilder {
 
 impl VerifiableCredentialBuilder {
     pub(crate) fn new(issuer: CryptoIdentity) -> Self {
-        let types: Vec<String> = vec![constants::DEFAULT_VC_TYPE]
+        let types: Vec<String> = [constants::DEFAULT_VC_TYPE]
             .iter()
             .map(|s| s.nfc().collect::<String>())
             .collect();
 
-        let contexts: Vec<String> = vec![
-            constants::W3C_VC_CONTEXT,
+        let contexts: Vec<String> = [constants::W3C_VC_CONTEXT,
             constants::BOSON_VC_CONTEXT,
-            constants::W3C_ED25519_CONTEXT,
-        ]
+            constants::W3C_ED25519_CONTEXT]
         .iter()
         .map(|s| s.nfc().collect::<String>())
         .collect();

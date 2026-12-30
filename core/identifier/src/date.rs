@@ -25,6 +25,7 @@
 
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
+#[allow(clippy::module_inception)]
 pub(crate) mod date {
     use std::time::SystemTime;
 

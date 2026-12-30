@@ -413,7 +413,7 @@ impl IonStore {
                 ))
             })?;
             let chunk_size = parse_encryption_descriptor(header_value(&headers, ION_ENCRYPTION))
-                .map_err(|error| IonStoreError::decryption(error))?;
+                .map_err(IonStoreError::decryption)?;
             decrypt_payload(&body, key, chunk_size)?
         } else if decryption_key.is_some() {
             return Err(IonStoreError::decryption(format!(
@@ -427,11 +427,10 @@ impl IonStore {
         let mut metadata = HashMap::new();
         for (name, value) in &headers {
             let name = name.as_str();
-            if name.to_ascii_lowercase().starts_with("ion-") && !is_reserved(name) {
-                if let Ok(value) = value.to_str() {
+            if name.to_ascii_lowercase().starts_with("ion-") && !is_reserved(name)
+                && let Ok(value) = value.to_str() {
                     metadata.insert(ion_metadata_key(name), Value::String(value.to_owned()));
                 }
-            }
         }
         let expire_at = header_value(&headers, ION_EXPIRE_AT)
             .and_then(|value| value.parse::<u64>().ok())
@@ -600,7 +599,7 @@ fn content_disposition(name: &str) -> String {
     let ascii: String = name
         .chars()
         .map(|character| {
-            if character < '\u{20}' || character > '\u{7e}' || character == '"' || character == '\\' {
+            if !('\u{20}'..='\u{7e}').contains(&character) || character == '"' || character == '\\' {
                 '_'
             } else {
                 character
@@ -670,13 +669,12 @@ fn percent_decode(value: &str) -> String {
     let mut output = Vec::with_capacity(bytes.len());
     let mut index = 0;
     while index < bytes.len() {
-        if bytes[index] == b'%' && index + 2 < bytes.len() {
-            if let Ok(byte) = u8::from_str_radix(&value[index + 1..index + 3], 16) {
+        if bytes[index] == b'%' && index + 2 < bytes.len()
+            && let Ok(byte) = u8::from_str_radix(&value[index + 1..index + 3], 16) {
                 output.push(byte);
                 index += 3;
                 continue;
             }
-        }
         output.push(bytes[index]);
         index += 1;
     }

@@ -33,7 +33,7 @@ use boson_api::{
 
 use crate::{Error, Result};
 
-pub const DEFAULT_SCHEME: &'static str = "tcp://";
+pub const DEFAULT_SCHEME: &str = "tcp://";
 pub const DEFAULT_PORT: u16 = 9090;
 
 type AnnouncePeerFuture = Pin<Box<dyn Future<Output = Result<()>> + Send + 'static>>;
@@ -225,11 +225,11 @@ impl OptionsBuilder {
         }
 
         Ok(Options {
-            server_peerid: self.server_peerid.clone(),
+            server_peerid: self.server_peerid,
             service_host: service_host.to_string(),
             service_port: self.service_port,
-            user_id: user_id.clone(),
-            device_id: device_id.clone(),
+            user_id: *user_id,
+            device_id: *device_id,
             device_key: device_key.clone(),
             upstream_host: upstream_host.to_string(),
             upstream_port: self.upstream_port,

@@ -83,13 +83,13 @@ impl PaymentUpdate {
             Value::String(self.status.as_str().to_owned()),
         );
         for (key, value) in [
-            ("network", self.network.as_ref().map(|v| v.as_str())),
-            ("token", self.token.as_ref().map(|v| v.as_str())),
-            ("walletTo", self.wallet_to.as_ref().map(|v| v.as_str())),
-            ("walletFrom", self.wallet_from.as_ref().map(|v| v.as_str())),
+            ("network", self.network.as_deref()),
+            ("token", self.token.as_deref()),
+            ("walletTo", self.wallet_to.as_deref()),
+            ("walletFrom", self.wallet_from.as_deref()),
             (
                 "transactionId",
-                self.transaction_id.as_ref().map(|v| v.as_str()),
+                self.transaction_id.as_deref(),
             ),
         ] {
             if let Some(value) = value {

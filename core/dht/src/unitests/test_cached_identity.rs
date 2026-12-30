@@ -34,33 +34,33 @@ mod tests {
     #[test]
     fn test_identity() {
         let identity = CryptoIdentity::random();
-        let expected_id = identity.id().clone();
+        let expected_id = *identity.id();
         let cached = CachedIdentity::new(identity);
 
         assert_eq!(cached.id(), &expected_id);
 
         let inner_identity = cached.identity();
         assert_eq!(inner_identity.id(), &expected_id);
-        assert_eq!(Arc::ptr_eq(&inner_identity, &cached.identity()), true);
+        assert!(Arc::ptr_eq(&inner_identity, &cached.identity()));
     }
 
     #[test]
     fn test_context_with_same_key() {
         let cached = CachedIdentity::new(CryptoIdentity::random());
-        let peer_id = CryptoIdentity::random().id().clone();
+        let peer_id = *CryptoIdentity::random().id();
 
         let first = cached.context(&peer_id).unwrap();
         let second = cached.context(&peer_id).unwrap();
 
-        assert_eq!(Arc::ptr_eq(&first, &second), true);
+        assert!(Arc::ptr_eq(&first, &second));
         assert_eq!(first.lock().unwrap().id(), &peer_id);
     }
 
     #[test]
     fn test_context_different_keys() {
         let cached = CachedIdentity::new(CryptoIdentity::random());
-        let peer_a = CryptoIdentity::random().id().clone();
-        let peer_b = CryptoIdentity::random().id().clone();
+        let peer_a = *CryptoIdentity::random().id();
+        let peer_b = *CryptoIdentity::random().id();
 
         let ctx_a = cached.context(&peer_a).unwrap();
         let ctx_b = cached.context(&peer_b).unwrap();
@@ -73,13 +73,13 @@ mod tests {
     #[test]
     fn test_clear_cache() {
         let cached = CachedIdentity::new(CryptoIdentity::random());
-        let peer_id = CryptoIdentity::random().id().clone();
+        let peer_id = *CryptoIdentity::random().id();
 
         let first = cached.context(&peer_id).unwrap();
         cached.clear_cache();
         let second = cached.context(&peer_id).unwrap();
 
-        assert_eq!(Arc::ptr_eq(&first, &second), false);
+        assert!(!Arc::ptr_eq(&first, &second));
         assert_eq!(second.lock().unwrap().id(), &peer_id);
     }
 

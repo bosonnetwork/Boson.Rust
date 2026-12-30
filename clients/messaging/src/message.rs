@@ -182,7 +182,7 @@ pub trait MessageBuilderHandler: Send + Sync {
     fn with_content_object(self: Box<Self>, object: serde_json::Value) -> Box<dyn MessageBuilderHandler>;
 
     /// Builds and sends the message.
-    fn send(self: Box<Self>) -> Pin<Box<dyn Future<Output = Result<Box<dyn MessageHandler>>> + Send>>;
+    fn send(self: Box<Self>) -> Pin<Box<dyn Future<Output = Result<Message>> + Send>>;
 }
 
 pub type Message = Box<dyn MessageHandler>;

@@ -58,11 +58,11 @@ struct FindNodeRequestRaw {
     want: i32,
 }
 
-impl Into<FindNodeRequestRaw> for FindNodeRequest {
-    fn into(self) -> FindNodeRequestRaw {
+impl From<FindNodeRequest> for FindNodeRequestRaw {
+    fn from(val: FindNodeRequest) -> Self {
         FindNodeRequestRaw {
-            target: self.target().clone(),
-            want: self.want(),
+            target: *val.target(),
+            want: val.want(),
         }
     }
 }
@@ -80,7 +80,7 @@ impl From<FindNodeRequestRaw> for FindNodeRequest {
 
 impl fmt::Display for FindNodeRequest {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        let json = serde_json::to_value(&self).map_err(|_| fmt::Error)?;
+        let json = serde_json::to_value(self).map_err(|_| fmt::Error)?;
         write!(f, "{}", json)
     }
 }

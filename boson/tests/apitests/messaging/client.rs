@@ -155,11 +155,10 @@ async fn wait_for_friend_request(
 ) -> boson::messaging::FriendRequest {
     time::timeout(Duration::from_secs(15), async {
         loop {
-            if let Some(request) = client.get_friend_request(user_id).await.unwrap() {
-                if request.created() == created_at && request.is_accepted() == accepted {
+            if let Some(request) = client.get_friend_request(user_id).await.unwrap()
+                && request.created() == created_at && request.is_accepted() == accepted {
                     return request;
                 }
-            }
             time::sleep(Duration::from_millis(50)).await;
         }
     })
@@ -489,9 +488,9 @@ mod accessors {
     #[test]
     fn test_client_accessories() {
         let options     = synthetic_options();
-        let user_id     = options.user_id().clone();
-        let device_id   = options.device_id().clone();
-        let peer_id     = options.peer_id().clone();
+        let user_id     = *options.user_id();
+        let device_id   = *options.device_id();
+        let peer_id     = *options.peer_id();
         let endpoint    = options.peer_endpoint().as_str().to_string();
         let data_dir    = options.data_dir().to_path_buf();
         let database_uri    = options.database_uri().to_string();
@@ -584,8 +583,7 @@ mod lifecycle {
             let error = client
                 .start()
                 .await
-                .err()
-                .expect("An existing file cannot be used as the data directory");
+                .expect_err("An existing file cannot be used as the data directory");
             assert!(!error.to_string().is_empty());
             assert_client_stopped(&client);
         }

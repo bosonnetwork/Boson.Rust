@@ -114,7 +114,7 @@ impl ContentDisposition {
             true=> {
                 let mut disposition = Self::inline();
                 disposition.disposition_type = disposition_type;
-                return disposition;
+                disposition
             }
             false=> Self {
                 disposition_type,
@@ -269,7 +269,7 @@ fn decode_rfc5987(value: &str) -> Result<String> {
             pos += 1;
         }
     }
-    Ok(String::from_utf8(decoded).map_err(|_| {
+    String::from_utf8(decoded).map_err(|_| {
         Error::invalid_input(format!("Invalid RFC 5987 content disposition: {value}"))
-    })?)
+    })
 }

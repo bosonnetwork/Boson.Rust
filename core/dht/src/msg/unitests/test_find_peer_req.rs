@@ -40,11 +40,11 @@ mod tests {
         let decoded: FindPeerRequest =
             boson_api::cbor::from_slice(&encoded).expect("Deserialization failed");
 
-        assert_eq!(decoded.want4(), true);
-        assert_eq!(decoded.want6(), false);
+        assert!(decoded.want4());
+        assert!(!decoded.want6());
         assert_eq!(decoded.target(), &peerid);
 
-        assert_eq!(decoded.want_token(), false);
+        assert!(!decoded.want_token());
         assert_eq!(decoded.expected_seq(), expected_seq);
         assert_eq!(decoded.expected_count(), expected_count);
     }
@@ -60,9 +60,9 @@ mod tests {
             boson_api::cbor::from_slice(&encoded).expect("Deserialization failed");
 
         assert_eq!(decoded.target(), &peerid);
-        assert_eq!(decoded.want4(), false);
-        assert_eq!(decoded.want6(), true);
-        assert_eq!(decoded.want_token(), false);
+        assert!(!decoded.want4());
+        assert!(decoded.want6());
+        assert!(!decoded.want_token());
         assert_eq!(decoded.expected_seq(), -1);
         assert_eq!(decoded.expected_count(), expected_count);
     }

@@ -68,11 +68,10 @@ impl TokenSource {
             .cache
             .lock()
             .map_err(|_| Error::invalid_state("Ion Store token cache lock poisoned"))?;
-        if let Some(token) = cache.token.as_ref() {
-            if now < cache.expires_at - REFRESH_MARGIN_SECS {
+        if let Some(token) = cache.token.as_ref()
+            && now < cache.expires_at - REFRESH_MARGIN_SECS {
                 return Ok(token.clone());
             }
-        }
 
         let service_now = now + cache.clock_offset;
         let iat = service_now - TOKEN_BACKDATE_SECS;

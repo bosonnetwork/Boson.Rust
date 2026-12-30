@@ -119,9 +119,9 @@ fn generate_token(
 
     let digest = Sha256::digest(input);
 
-    let pos = ((digest[0] & 0xff) & 0x1f) as u8; // mod 32
-    ((((digest[pos as usize] & 0xff) as u32) << 24)
-        | (((digest[(pos as usize + 1) & 0x1f] & 0xff) as u32) << 16)
-        | (((digest[(pos as usize + 2) & 0x1f] & 0xff) as u32) << 8)
-        | ((digest[(pos as usize + 3) & 0x1f] & 0xff) as u32)) as i32
+    let pos = (digest[0] & 0x1f) as u8; // mod 32
+    (((digest[pos as usize] as u32) << 24)
+        | ((digest[(pos as usize + 1) & 0x1f] as u32) << 16)
+        | ((digest[(pos as usize + 2) & 0x1f] as u32) << 8)
+        | (digest[(pos as usize + 3) & 0x1f] as u32)) as i32
 }
