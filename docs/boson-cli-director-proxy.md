@@ -4,7 +4,7 @@ Minimal end-to-end guide for `boson-cli` from this repository. Run all commands 
 
 ## Prerequisites
 
-- Rust 1.92 (pinned by `rust-toolchain.toml`).
+- Rust 1.98 (pinned by `rust-toolchain.toml`).
 - A Director URL.
 - A Boson Active Proxy service peer ID, host, and port.
 - A local upstream service. The examples use an HTTP server on `127.0.0.1:8888`.

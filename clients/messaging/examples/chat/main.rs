@@ -25,7 +25,12 @@ use std::{
         self,
         Write,
     },
-    sync::Arc,
+    sync::{
+        mpsc,
+        Arc,
+    },
+    thread,
+    time::Duration,
 };
 use boson::{
     core::logger,
@@ -48,15 +53,13 @@ use boson::{
     },
 };
 use clap::Parser;
-use reedline::{
+use rustyline::{
+    error::ReadlineError,
+    DefaultEditor,
     ExternalPrinter,
-    Reedline,
-    Signal,
 };
 
 mod cmds;
-mod prompt;
-use prompt::MyPrompt;
 #[derive(Parser, Debug)]
 #[command(name = "chat", version = "1.0", about = "Photon chat")]
 struct Options {
@@ -74,33 +77,33 @@ async fn main() {
 
 async fn run() -> Result<()> {
     let options = Options::parse();
-    let external_printer = ExternalPrinter::new(4_096);
-    let output = ConsoleOutput::new(external_printer.clone());
+    let mut editor = DefaultEditor::new().map_err(io::Error::other)?;
+    let external_printer = editor.create_external_printer().ok();
+    let output = ConsoleOutput::spawn(external_printer);
 
-    let printer_for_cmds = external_printer.clone();
+    let output_for_cmds = output.clone();
     cmds::set_result_output(move |text| {
-        for line in text.lines() {
-            let _ = printer_for_cmds.sender().send(line.to_string());
-        }
         if text.is_empty() {
-            let _ = printer_for_cmds.sender().send(String::new());
+            output_for_cmds.println(String::new());
+        } else {
+            output_for_cmds.println(text);
         }
     });
 
     let chat_options = load_chat_options(&options, &output)?;
-    let client = create_client(chat_options, &external_printer);
+    let client = create_client(chat_options, &output);
 
     client.start().await?;
 
     let mut cli = build_cli();
-    let mut editor = Reedline::create().with_external_printer(external_printer);
-    let prompt = MyPrompt;
     cmds::print_result("Welcome to the messaging shell. Type 'help' or 'exit'.".to_string());
 
     loop {
-        output.flush_pending(&mut io::stderr().lock())?;
-        match editor.read_line(&prompt) {
-            Ok(Signal::Success(line)) => {
+        match editor.readline("photon> ") {
+            Ok(line) => {
+                if !line.trim().is_empty() {
+                    let _ = editor.add_history_entry(line.as_str());
+                }
                 let args = parse_command_line(&line);
                 if args.is_empty() {
                     continue;
@@ -124,22 +127,23 @@ async fn run() -> Result<()> {
                 }
                 match cli.clone().try_get_matches_from(args) {
                     Ok(matches) if matches.subcommand_name() == Some("clear") => {
-                        output.flush_pending(&mut io::stderr().lock())?;
-                        editor.clear_screen()?;
+                        output.flush();
+                        editor.clear_screen().map_err(io::Error::other)?;
                     }
                     Ok(matches) => cmds::execute_command(matches, &client).await,
                     Err(error) => cmds::print_result(error.to_string()),
                 }
             }
-            Ok(Signal::CtrlC | Signal::CtrlD) => break,
-            Ok(_) => continue,
+            Err(ReadlineError::Interrupted | ReadlineError::Eof) => break,
             Err(error) => {
                 cmds::print_result(format!("Input error: {error}"));
                 break;
             }
         }
     }
+    drop(editor);
     client.stop().await?;
+    output.flush();
     Ok(())
 }
 
@@ -152,13 +156,13 @@ fn build_cli() -> clap::Command {
 
 fn create_client(
     options: MessagingOptions,
-    external_printer: &ExternalPrinter<String>,
+    output: &ConsoleOutput,
 ) -> Arc<Client> {
     let client = Arc::new(Client::new(options));
-    let log_sender = external_printer.sender();
+    let log_output = output.clone();
     logger::set_console_output_handler(move |line| {
         for l in line.lines() {
-            _ = log_sender.send(l.trim_start_matches([' ', '\t', '\r']).to_string());
+            log_output.println(l.trim_start_matches([' ', '\t', '\r']));
         }
     });
     client
@@ -175,30 +179,63 @@ fn load_chat_options(options: &Options, output: &ConsoleOutput) -> Result<Messag
         .build()
 }
 
+enum OutputEvent {
+    Line(String),
+    Flush(mpsc::SyncSender<()>),
+}
+
 #[derive(Clone)]
 struct ConsoleOutput {
-    printer: ExternalPrinter<String>,
+    sender: mpsc::SyncSender<OutputEvent>,
 }
 
 impl ConsoleOutput {
-    fn new(printer: ExternalPrinter<String>) -> Self {
-        Self { printer }
+    fn spawn<P>(mut printer: Option<P>) -> Self
+    where
+        P: ExternalPrinter + Send + 'static,
+    {
+        // Decouple callers from rustyline's capacity-1 ExternalPrinter channel
+        // so background listeners and log bursts never stall waiting on the TTY.
+        let (sender, receiver) = mpsc::sync_channel::<OutputEvent>(4_096);
+        thread::spawn(move || {
+            for event in receiver {
+                match event {
+                    OutputEvent::Line(mut line) => {
+                        line.push('\n');
+                        let printed = printer
+                            .as_mut()
+                            .is_some_and(|printer| printer.print(line.clone()).is_ok());
+                        if !printed {
+                            let mut stderr = io::stderr().lock();
+                            let _ = stderr.write_all(line.as_bytes());
+                            let _ = stderr.flush();
+                        }
+                    }
+                    OutputEvent::Flush(done) => {
+                        let _ = done.send(());
+                    }
+                }
+            }
+        });
+        Self { sender }
     }
 
     fn println(&self, line: impl Into<String>) {
         let text = line.into();
+        if text.is_empty() {
+            let _ = self.sender.try_send(OutputEvent::Line(String::new()));
+            return;
+        }
         for l in text.lines() {
-            let _ = self.printer.sender().send(l.to_string());
+            let _ = self.sender.try_send(OutputEvent::Line(l.to_string()));
         }
     }
 
-    fn flush_pending(&self, writer: &mut impl Write) -> io::Result<()> {
-        // Between read_line calls, flush output before Reedline measures the cursor.
-        // Its external printer can otherwise detect a reset from unflushed lines.
-        for line in self.printer.receiver().try_iter() {
-            writeln!(writer, "{line}")?;
+    fn flush(&self) {
+        let (done_tx, done_rx) = mpsc::sync_channel(1);
+        if self.sender.try_send(OutputEvent::Flush(done_tx)).is_ok() {
+            let _ = done_rx.recv_timeout(Duration::from_millis(50));
         }
-        writer.flush()
     }
 }
 

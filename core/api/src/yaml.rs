@@ -97,8 +97,6 @@ pub fn to_vec<T: Serialize>(value: &T) -> Result<Vec<u8>, Error> {
 
 #[cfg(test)]
 mod tests {
-    use std::error::Error as _;
-
     use super::*;
 
     #[derive(Debug, PartialEq, Eq, Serialize, Deserialize)]

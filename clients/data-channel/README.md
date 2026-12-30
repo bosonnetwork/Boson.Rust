@@ -166,7 +166,7 @@ This re-exports this crate as `boson::datachannel`.
 
 Building `quiche` + `boring-sys` requires:
 
-- Rust 1.92+
+- Rust 1.98+
 - `cmake`, `perl`, and `libclang` (`libclang-dev` on Debian/Ubuntu; Xcode Command Line Tools on macOS)
 
 ## Running Tests and Benchmarks
