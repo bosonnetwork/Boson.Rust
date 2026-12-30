@@ -20,20 +20,10 @@
 
 use std::sync::Arc;
 
-use boson_api::{
-    cryptobox::Nonce,
-    CryptoIdentity,
-    Id,
-    Identity,
-    Signature,
-};
 use crate::Error;
+use boson_api::{CryptoIdentity, Id, Identity, Signature, cryptobox::Nonce};
 
-use super::{
-    ContextKind,
-    SessionContext,
-    SessionContextFactory,
-};
+use super::{ContextKind, SessionContext, SessionContextFactory};
 
 fn context(for_channel: bool, contact_id: Id) -> SessionContext {
     let user = Arc::new(CryptoIdentity::new());
@@ -52,17 +42,9 @@ fn signs_data() {
         let session = Arc::new(CryptoIdentity::new());
         let contact = CryptoIdentity::new();
         let context = if channel {
-            SessionContext::for_channel(
-                *contact.id(),
-                user.clone(),
-                session.clone(),
-            )
+            SessionContext::for_channel(*contact.id(), user.clone(), session.clone())
         } else {
-            SessionContext::for_user(
-                *contact.id(),
-                user.clone(),
-                session.clone(),
-            )
+            SessionContext::for_user(*contact.id(), user.clone(), session.clone())
         };
         assert_eq!(context.id(), session.id());
 
@@ -75,9 +57,11 @@ fn signs_data() {
         assert!(context.verify(b"message", &signed).unwrap());
         assert!(!user.verify(b"message", &signed).unwrap());
         assert!(!context.verify(b"tampered", &signed).unwrap());
-        assert!(!context
-            .verify(b"message", &user.sign(b"message").unwrap())
-            .unwrap());
+        assert!(
+            !context
+                .verify(b"message", &user.sign(b"message").unwrap())
+                .unwrap()
+        );
         assert!(!context.verify(b"message", &[0; 1]).unwrap());
     }
 }
@@ -247,14 +231,12 @@ fn caches_channel_contexts() {
 
 #[test]
 fn test_session_key_changes() {
-    use std::{cell::RefCell, rc::Rc};
     use crate::contact::ContactType;
     use crate::internal::{PhotonContact, PhotonConversation};
+    use std::{cell::RefCell, rc::Rc};
 
     let user = Arc::new(CryptoIdentity::new());
-    let self_context = Rc::new(RefCell::new(
-        user.create_crypto_context(user.id()).unwrap()
-    ));
+    let self_context = Rc::new(RefCell::new(user.create_crypto_context(user.id()).unwrap()));
     let factory = SessionContextFactory::new(user.clone(), self_context.clone());
 
     let contact_with_key = |id: Id| {
@@ -270,24 +252,36 @@ fn test_session_key_changes() {
     let contact = contact_with_key(friend);
     let mut conversation = PhotonConversation::new(contact.clone());
 
-    let first = conversation.ensure_session_context(&factory).unwrap()
-        .tx_crypto_context().unwrap()
-        .encrypt(b"one").unwrap();
+    let first = conversation
+        .ensure_session_context(&factory)
+        .unwrap()
+        .tx_crypto_context()
+        .unwrap()
+        .encrypt(b"one")
+        .unwrap();
 
     // Same stored contact: the cached transmit context keeps its nonce sequence.
     conversation.refresh_contact(contact);
-    let second = conversation.ensure_session_context(&factory).unwrap()
-        .tx_crypto_context().unwrap()
-        .encrypt(b"two").unwrap();
+    let second = conversation
+        .ensure_session_context(&factory)
+        .unwrap()
+        .tx_crypto_context()
+        .unwrap()
+        .encrypt(b"two")
+        .unwrap();
     let mut expected = Nonce::try_from(&first[..Nonce::BYTES]).unwrap();
     expected.increment();
     assert_eq!(expected.as_bytes(), &second[..Nonce::BYTES]);
 
     // A different session key must rebuild the context.
     conversation.refresh_contact(contact_with_key(friend));
-    let third = conversation.ensure_session_context(&factory).unwrap()
-        .tx_crypto_context().unwrap()
-        .encrypt(b"three").unwrap();
+    let third = conversation
+        .ensure_session_context(&factory)
+        .unwrap()
+        .tx_crypto_context()
+        .unwrap()
+        .encrypt(b"three")
+        .unwrap();
     let mut expected = Nonce::try_from(&second[..Nonce::BYTES]).unwrap();
     expected.increment();
     assert_ne!(expected.as_bytes(), &third[..Nonce::BYTES]);

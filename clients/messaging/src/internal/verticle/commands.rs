@@ -18,20 +18,13 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
-use std::{
-    future::Future,
-    pin::Pin,
-    rc::Rc,
-};
-use futures::{
-    FutureExt,
-    stream::FuturesUnordered,
-};
-use crate::{internal::engine::ClientEngine, Result};
 use super::{
+    event::{Body, Event},
     promise::Promise,
-    event::{Event, Body}
 };
+use crate::{Result, internal::engine::ClientEngine};
+use futures::{FutureExt, stream::FuturesUnordered};
+use std::{future::Future, pin::Pin, rc::Rc};
 
 pub(crate) type Pending = FuturesUnordered<Pin<Box<dyn Future<Output = ()>>>>;
 
@@ -40,36 +33,33 @@ fn respond<T: 'static>(
     promise: Promise<T>,
     command: impl Future<Output = Result<T>> + 'static,
 ) {
-    pending.push( async move {
-        promise.complete(command.await);
-    }.boxed_local());
+    pending.push(
+        async move {
+            promise.complete(command.await);
+        }
+        .boxed_local(),
+    );
 }
 
-pub(super) fn handle(
-    event: Event,
-    rpc: &Rc<ClientEngine>,
-    pending: &mut Pending
-) -> bool {
+pub(super) fn handle(event: Event, rpc: &Rc<ClientEngine>, pending: &mut Pending) -> bool {
     let rpc = rpc.clone();
     let mut stop = false;
     match event {
         Event::Start(Body((), promise)) => {
-            respond(pending, promise, async move {
-                rpc.start().await
-            });
+            respond(pending, promise, async move { rpc.start().await });
         }
         Event::Stop(Body((), promise)) => {
             stop = true;
-            respond(pending, promise, async move {
-                rpc.stop().await
-            });
+            respond(pending, promise, async move { rpc.stop().await });
         }
 
         // commands related to conversations
         Event::GetConversation(Body(id, promise)) => {
-            respond(pending, promise, async move {
-                rpc.get_conversation(&id).await
-            });
+            respond(
+                pending,
+                promise,
+                async move { rpc.get_conversation(&id).await },
+            );
         }
         Event::GetConversationList(Body((), promise)) => {
             respond(pending, promise, async move {
@@ -89,12 +79,8 @@ pub(super) fn handle(
 
         Event::GetMessagesUntil(Body((conversation_id, until, limit, offset), promise)) => {
             respond(pending, promise, async move {
-                rpc.get_messages_until(
-                    conversation_id,
-                    Some(until),
-                    limit,
-                    offset,
-                ).await
+                rpc.get_messages_until(conversation_id, Some(until), limit, offset)
+                    .await
             });
         }
         Event::GetMessagesInRange(Body((conversation_id, begin, end), promise)) => {
@@ -103,9 +89,11 @@ pub(super) fn handle(
             });
         }
         Event::RemoveMessageList(Body(ids, promise)) => {
-            respond(pending, promise, async move {
-                rpc.remove_messages(&ids).await
-            });
+            respond(
+                pending,
+                promise,
+                async move { rpc.remove_messages(&ids).await },
+            );
         }
         Event::RemoveMessagesByConversation(Body(id, promise)) => {
             respond(pending, promise, async move {
@@ -113,9 +101,7 @@ pub(super) fn handle(
             });
         }
         Event::GetSessions(Body((), promise)) => {
-            respond(pending, promise, async move {
-                rpc.get_sessions().await
-            });
+            respond(pending, promise, async move { rpc.get_sessions().await });
         }
         Event::RevokeSession(Body(device_id, promise)) => {
             respond(pending, promise, async move {
@@ -136,7 +122,7 @@ pub(super) fn handle(
             respond(pending, promise, async move {
                 match id {
                     Some(user_id) => Ok(rpc.friend_request(&user_id).into_iter().collect()),
-                    None => Ok(rpc.friend_requests())
+                    None => Ok(rpc.friend_requests()),
                 }
             });
         }
@@ -147,10 +133,7 @@ pub(super) fn handle(
         }
         Event::ContentMessage(Body((conversation_id, content), promise)) => {
             respond(pending, promise, async move {
-                rpc.send_content_message(
-                    conversation_id,
-                    content,
-                ).await
+                rpc.send_content_message(conversation_id, content).await
             });
         }
         Event::RegisterFriendSession(Body((user_id, session_key, remark), promise)) => {
@@ -159,9 +142,11 @@ pub(super) fn handle(
             });
         }
         Event::BlockUser(Body(user_id, promise)) => {
-            respond(pending, promise, async move {
-                rpc.block_user(&user_id).await
-            });
+            respond(
+                pending,
+                promise,
+                async move { rpc.block_user(&user_id).await },
+            );
         }
 
         Event::CreateChannel(Body(channel_info, promise)) => {
@@ -176,9 +161,11 @@ pub(super) fn handle(
         }
 
         Event::JoinChannel(Body(ticket, promise)) => {
-            respond(pending, promise, async move {
-                rpc.join_channel(ticket).await
-            });
+            respond(
+                pending,
+                promise,
+                async move { rpc.join_channel(ticket).await },
+            );
         }
 
         Event::LeaveChannel(Body(channel_id, promise)) => {
@@ -213,7 +200,8 @@ pub(super) fn handle(
 
         Event::SetChannelMembersRole(Body((id, mut role), promise)) => {
             respond(pending, promise, async move {
-                rpc.set_channel_members_role(&id, role.ids_take(), role.role()).await
+                rpc.set_channel_members_role(&id, role.ids_take(), role.role())
+                    .await
             });
         }
         Event::BanChannelMembers(Body((id, ids), promise)) => {
@@ -245,14 +233,14 @@ pub(super) fn handle(
             });
         }
         Event::RemoveContacts(Body(ids, promise)) => {
-            respond(pending, promise, async move {
-                rpc.remove_contacts(&ids).await
-            });
+            respond(
+                pending,
+                promise,
+                async move { rpc.remove_contacts(&ids).await },
+            );
         }
         Event::ClearContacts(Body(_, promise)) => {
-            respond(pending, promise, async move {
-                rpc.clear_contacts().await
-            });
+            respond(pending, promise, async move { rpc.clear_contacts().await });
         }
     }
     stop

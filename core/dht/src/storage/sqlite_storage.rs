@@ -23,7 +23,6 @@ use log::warn;
 use std::sync::Mutex;
 use std::time::{Duration, SystemTime};
 
-use boson_api::cryptobox::Nonce;
 use crate::storage::{
     create_tbs,
     data_storage::DataStorage,
@@ -53,7 +52,8 @@ use crate::storage::{
     update_value_announced_time,
     user_version,
 };
-use boson_api::{as_ms, Id, PeerInfo, Value};
+use boson_api::cryptobox::Nonce;
+use boson_api::{Id, PeerInfo, Value, as_ms};
 
 use crate::{Error, Result};
 
@@ -280,11 +280,9 @@ impl DataStorage for SqliteStorage {
         persistent: bool,
         announced_before: u64,
     ) -> Result<Vec<PeerInfo>> {
-        self.with_conn(|conn| {
-            get_peers_announced_before(conn, persistent, announced_before as i64)
-        })
-        .map(|vs| vs.into_iter().map(db_peer_to_info).collect())
-        .map_err(db_err)
+        self.with_conn(|conn| get_peers_announced_before(conn, persistent, announced_before as i64))
+            .map(|vs| vs.into_iter().map(db_peer_to_info).collect())
+            .map_err(db_err)
     }
 
     fn get_peers_paginated(&self, _offset: usize, _limit: usize) -> Result<Vec<PeerInfo>> {

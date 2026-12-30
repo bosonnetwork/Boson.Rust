@@ -18,13 +18,10 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
-use std::{
-    any::Any,
-    time::SystemTime,
-};
+use std::{any::Any, time::SystemTime};
 
+use crate::{Result, contact::Contact};
 use boson_api::Id;
-use crate::{contact::Contact, Result};
 
 /// A conversation between the local user and another party (person or channel).
 ///

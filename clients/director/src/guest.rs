@@ -27,20 +27,19 @@ use std::{
 use base64::Engine as _;
 use reqwest::StatusCode;
 use serde::Deserialize;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use url::Url;
 
 use boson_api::{
-    cryptobox, random_array,
+    Id, cryptobox, random_array,
     signature::{KeyPair as SignKeyPair, PrivateKey as SignPrivateKey},
-    Id,
 };
 
 use crate::{
-    base64url, AuthProvider, Client, DeviceApproval, DeviceRegistration, EnrollmentCode, Error,
-    GuestOptions, NodeStatus, PairingCode, PendingEnrollment, PendingSignIn, Plan,
-    RegistrationOptions, Result,
+    AuthProvider, Client, DeviceApproval, DeviceRegistration, EnrollmentCode, Error, GuestOptions,
+    NodeStatus, PairingCode, PendingEnrollment, PendingSignIn, Plan, RegistrationOptions, Result,
+    base64url,
 };
 
 const API_PREFIX: &str = "api/v1";
@@ -471,12 +470,12 @@ impl GuestClient {
                 "denied" => {
                     return Err(Error::RegistrationDenied(
                         "The enrollment request was denied".to_owned(),
-                    ))
+                    ));
                 }
                 "expired" => {
                     return Err(Error::RegistrationExpired(
                         "The enrollment request expired".to_owned(),
-                    ))
+                    ));
                 }
                 "claimed" => continue,
                 other => {
@@ -486,7 +485,9 @@ impl GuestClient {
                 }
             }
         }
-        Err(Error::invalid_state("The enrollment request is still waiting"))
+        Err(Error::invalid_state(
+            "The enrollment request is still waiting",
+        ))
     }
 
     async fn get_json<T: serde::de::DeserializeOwned>(

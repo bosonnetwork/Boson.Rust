@@ -213,20 +213,14 @@ mod tests {
         let result = bx1.encrypt_into(&plain, cipher.as_mut_slice(), &nonce);
         assert!(result.is_ok());
         let cipher_len = result.unwrap();
-        assert_eq!(
-            cipher_len,
-            plain.len() + CryptoBox::MAC_BYTES
-        );
+        assert_eq!(cipher_len, plain.len() + CryptoBox::MAC_BYTES);
 
         let bx2 = bx2.unwrap();
         let mut decrypted = vec![0u8; 1024];
         let result = bx2.decrypt_into(&cipher[..cipher_len], decrypted.as_mut_slice(), &nonce);
         assert!(result.is_ok());
         let decrypted_len = result.unwrap();
-        assert_eq!(
-            decrypted_len,
-            cipher_len - CryptoBox::MAC_BYTES
-        );
+        assert_eq!(decrypted_len, cipher_len - CryptoBox::MAC_BYTES);
         assert_eq!(decrypted_len, plain.len());
         assert_eq!(decrypted[..decrypted_len], plain);
     }
@@ -246,19 +240,13 @@ mod tests {
         let result = bx.encrypt(&plain, &nonce);
         assert!(result.is_ok());
         let cipher = result.unwrap();
-        assert_eq!(
-            cipher.len(),
-            plain.len() + CryptoBox::MAC_BYTES
-        );
+        assert_eq!(cipher.len(), plain.len() + CryptoBox::MAC_BYTES);
 
         let bx = bx2.unwrap();
         let result = bx.decrypt(&cipher, &nonce);
         assert!(result.is_ok());
         let decrypted = result.unwrap();
-        assert_eq!(
-            decrypted.len(),
-            cipher.len() - CryptoBox::MAC_BYTES
-        );
+        assert_eq!(decrypted.len(), cipher.len() - CryptoBox::MAC_BYTES);
         assert_eq!(decrypted.len(), plain.len());
         assert_eq!(plain, decrypted);
     }
@@ -286,10 +274,7 @@ mod tests {
         );
         assert!(result.is_ok());
         let cipher_len = result.unwrap();
-        assert_eq!(
-            cipher_len,
-            plain.len() + CryptoBox::MAC_BYTES
-        );
+        assert_eq!(cipher_len, plain.len() + CryptoBox::MAC_BYTES);
 
         let mut decrypted = vec![0u8; 1024];
         let result = boson::cryptobox::decrypt_into(
@@ -301,10 +286,7 @@ mod tests {
         );
         assert!(result.is_ok());
         let decrypted_len = result.unwrap();
-        assert_eq!(
-            decrypted_len,
-            cipher_len - CryptoBox::MAC_BYTES
-        );
+        assert_eq!(decrypted_len, cipher_len - CryptoBox::MAC_BYTES);
         assert_eq!(decrypted_len, plain.len());
         assert_eq!(decrypted[..decrypted_len], plain);
     }
@@ -315,22 +297,16 @@ mod tests {
         let kp2 = KeyPair::random();
         let nonce = Nonce::random();
         let plain = create_random_bytes(32);
-        let result =
-            boson::cryptobox::encrypt(&plain, &nonce, kp1.public_key(), kp2.private_key());
+        let result = boson::cryptobox::encrypt(&plain, &nonce, kp1.public_key(), kp2.private_key());
         assert!(result.is_ok());
         let cipher = result.unwrap();
-        assert_eq!(
-            cipher.len(),
-            plain.len() + CryptoBox::MAC_BYTES
-        );
+        assert_eq!(cipher.len(), plain.len() + CryptoBox::MAC_BYTES);
 
-        let result = boson::cryptobox::decrypt(&cipher, &nonce, kp2.public_key(), kp1.private_key());
+        let result =
+            boson::cryptobox::decrypt(&cipher, &nonce, kp2.public_key(), kp1.private_key());
         assert!(result.is_ok());
         let decrypted = result.unwrap();
-        assert_eq!(
-            decrypted.len(),
-            cipher.len() - CryptoBox::MAC_BYTES
-        );
+        assert_eq!(decrypted.len(), cipher.len() - CryptoBox::MAC_BYTES);
         assert_eq!(decrypted.len(), plain.len());
         assert_eq!(decrypted, plain);
     }
@@ -352,10 +328,7 @@ mod tests {
         );
         assert!(result.is_ok());
         let cipher_len = result.unwrap();
-        assert_eq!(
-            cipher_len,
-            plain.len() + CryptoBox::MAC_BYTES
-        );
+        assert_eq!(cipher_len, plain.len() + CryptoBox::MAC_BYTES);
 
         let result = CryptoBox::try_from((kp1.public_key(), kp2.private_key()));
         assert!(result.is_ok());
@@ -365,10 +338,7 @@ mod tests {
         let result = bx.decrypt_into(&cipher[..cipher_len], decrypted.as_mut_slice(), &nonce);
         assert!(result.is_ok());
         let decrypted_len = result.unwrap();
-        assert_eq!(
-            decrypted_len,
-            cipher_len - CryptoBox::MAC_BYTES
-        );
+        assert_eq!(decrypted_len, cipher_len - CryptoBox::MAC_BYTES);
         assert_eq!(decrypted_len, plain.len());
         assert_eq!(decrypted[..decrypted_len], plain);
     }
@@ -388,10 +358,7 @@ mod tests {
         let result = bx.encrypt_into(&plain, cipher.as_mut_slice(), &nonce);
         assert!(result.is_ok());
         let cipher_len = result.unwrap();
-        assert_eq!(
-            cipher_len,
-            plain.len() + CryptoBox::MAC_BYTES
-        );
+        assert_eq!(cipher_len, plain.len() + CryptoBox::MAC_BYTES);
 
         let mut decrypted = vec![0u8; 1024];
         let result = boson::cryptobox::decrypt_into(
@@ -403,10 +370,7 @@ mod tests {
         );
         assert!(result.is_ok());
         let decrypted_len = result.unwrap();
-        assert_eq!(
-            decrypted_len,
-            cipher_len - CryptoBox::MAC_BYTES
-        );
+        assert_eq!(decrypted_len, cipher_len - CryptoBox::MAC_BYTES);
         assert_eq!(decrypted_len, plain.len());
         assert_eq!(decrypted[..decrypted_len], plain);
     }

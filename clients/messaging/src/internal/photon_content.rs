@@ -18,10 +18,7 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
-use std::{
-    collections::HashMap,
-    hash::Hash,
-};
+use std::{collections::HashMap, hash::Hash};
 
 use boson_api::cbor::{self, Value};
 use log::warn;
@@ -29,11 +26,9 @@ use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 
 use crate::{
+    Error, MessageContentHandler, Result,
     content_disposition::ContentDisposition,
     content_type::{self, ContentType},
-    Error,
-    MessageContentHandler,
-    Result,
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -48,11 +43,7 @@ pub(crate) enum ContentFormat {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub(crate) struct PhotonContent {
-    #[serde(
-        rename = "h",
-        default,
-        skip_serializing_if = "HashMap::is_empty"
-    )]
+    #[serde(rename = "h", default, skip_serializing_if = "HashMap::is_empty")]
     headers: HashMap<String, Value>,
 
     #[serde(rename = "f")]
@@ -75,11 +66,7 @@ impl MessageContentHandler for PhotonContent {
     {
         self.headers_map()
             .into_iter()
-            .filter_map(|(key, value)| {
-                serde_json::from_value(value)
-                    .ok()
-                    .map(|value| (key, value))
-            })
+            .filter_map(|(key, value)| serde_json::from_value(value).ok().map(|value| (key, value)))
             .collect()
     }
 
@@ -102,8 +89,7 @@ impl MessageContentHandler for PhotonContent {
     where
         Self: Sized,
     {
-        cbor::from_value(&self.body)
-            .map_err(|error| Error::encoding(error.to_string()))
+        cbor::from_value(&self.body).map_err(|error| Error::encoding(error.to_string()))
     }
 
     fn as_text(&self) -> Result<String> {
@@ -113,10 +99,9 @@ impl MessageContentHandler for PhotonContent {
                 Ok(String::from_utf8_lossy(bytes).into_owned())
             }
             (ContentFormat::Object, body) => {
-                let value: serde_json::Value = cbor::from_value(body)
-                    .map_err(|error| Error::encoding(error.to_string()))?;
-                serde_json::to_string(&value)
-                    .map_err(|error| Error::encoding(error.to_string()))
+                let value: serde_json::Value =
+                    cbor::from_value(body).map_err(|error| Error::encoding(error.to_string()))?;
+                serde_json::to_string(&value).map_err(|error| Error::encoding(error.to_string()))
             }
             _ => Err(Error::invalid_input(
                 "Message body does not match its format",
@@ -128,8 +113,9 @@ impl MessageContentHandler for PhotonContent {
         match (&self.format, self.body()) {
             (ContentFormat::Text, Value::Text(text)) => Ok(text.as_bytes().to_vec()),
             (ContentFormat::Binary, Value::Bytes(bytes)) => Ok(bytes.clone()),
-            (ContentFormat::Object, body) => cbor::to_vec(body)
-                .map_err(|error| Error::encoding(error.to_string())),
+            (ContentFormat::Object, body) => {
+                cbor::to_vec(body).map_err(|error| Error::encoding(error.to_string()))
+            }
             _ => Err(Error::invalid_input(
                 "Message body does not match its format",
             )),
@@ -141,11 +127,9 @@ impl MessageContentHandler for PhotonContent {
         Self: Sized,
     {
         if self.format != ContentFormat::Object {
-            return Err(Error::invalid_input(
-                "Message content is not an object"));
+            return Err(Error::invalid_input("Message content is not an object"));
         }
-        cbor::from_value(&self.body)
-            .map_err(|error| Error::encoding(error.to_string()))
+        cbor::from_value(&self.body).map_err(|error| Error::encoding(error.to_string()))
     }
 
     fn as_list<T: DeserializeOwned>(&self) -> Result<Vec<T>>
@@ -186,13 +170,14 @@ impl PhotonContent {
                 "Message body does not match its format",
             ));
         }
-        Ok(Self {headers, format, body})
+        Ok(Self {
+            headers,
+            format,
+            body,
+        })
     }
 
-    pub fn text_with_headers(
-        headers: HashMap<String, Value>,
-        text: impl Into<String>,
-    ) -> Self {
+    pub fn text_with_headers(headers: HashMap<String, Value>, text: impl Into<String>) -> Self {
         Self {
             headers,
             format: ContentFormat::Text,
@@ -204,10 +189,7 @@ impl PhotonContent {
         Self::text_with_headers(HashMap::new(), text)
     }
 
-    pub fn binary_with_headers(
-        headers: HashMap<String, Value>,
-        binary: Vec<u8>,
-    ) -> Self {
+    pub fn binary_with_headers(headers: HashMap<String, Value>, binary: Vec<u8>) -> Self {
         Self {
             headers,
             format: ContentFormat::Binary,
@@ -219,17 +201,16 @@ impl PhotonContent {
         headers: HashMap<String, Value>,
         object: &T,
     ) -> Result<Self> {
-        let object = serde_json::to_value(object)
-            .map_err(|error| Error::encoding(error.to_string()))?;
-        let body = cbor::to_value(&object)
-            .map_err(|error| Error::encoding(error.to_string()))?;
+        let object =
+            serde_json::to_value(object).map_err(|error| Error::encoding(error.to_string()))?;
+        let body = cbor::to_value(&object).map_err(|error| Error::encoding(error.to_string()))?;
         Self::new(headers, ContentFormat::Object, body)
     }
 
     pub(crate) fn headers_map(&self) -> HashMap<String, serde_json::Value> {
         self.headers
             .iter()
-            .map(|(k,v)| {
+            .map(|(k, v)| {
                 let value = serde_json::to_value(v).unwrap_or_else(|error| {
                     warn!("Failed to convert content header '{k}' to JSON: {error}");
                     serde_json::Value::String(format!("{v:?}"))
@@ -257,8 +238,8 @@ impl PhotonContent {
     }
 
     pub fn parse(data: &[u8]) -> Result<Self> {
-        let content: Self = cbor::from_slice(data)
-            .map_err(|error| Error::encoding(error.to_string()))?;
+        let content: Self =
+            cbor::from_slice(data).map_err(|error| Error::encoding(error.to_string()))?;
         Self::new(content.headers, content.format, content.body)
     }
 

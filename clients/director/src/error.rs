@@ -189,7 +189,10 @@ impl fmt::Display for Error {
             Self::NotEnabled { message, .. } => f.write_str(message),
             Self::RegistrationExpired(msg) => f.write_str(msg),
             Self::Conflict { message, .. } => {
-                write!(f, "Director request conflicts with existing state: {message}")
+                write!(
+                    f,
+                    "Director request conflicts with existing state: {message}"
+                )
             }
             Self::ProfileChanged(msg) => write!(f, "Director profile changed: {msg}"),
             Self::RegistrationDenied(msg) => f.write_str(msg),

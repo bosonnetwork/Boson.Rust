@@ -172,14 +172,7 @@ pub fn solve(
 /// Verifies a proof of work: a valid Equihash solution for `seed || powNonce` whose effort hash
 /// meets the effort target.
 #[must_use]
-pub fn verify(
-    seed: &[u8],
-    n: u32,
-    k: u32,
-    effort: u32,
-    pow_nonce: u64,
-    indices: &[u32],
-) -> bool {
+pub fn verify(seed: &[u8], n: u32, k: u32, effort: u32, pow_nonce: u64, indices: &[u32]) -> bool {
     if seed.len() != SEED_BYTES {
         return false;
     }

@@ -20,11 +20,11 @@
 
 use std::time::{Duration, SystemTime};
 
-use boson_api::{as_secs, signature, CryptoIdentity, Identity};
+use boson_api::{CryptoIdentity, Identity, as_secs, signature};
 
 use crate::{
-    proof::{ProofPurpose, ProofType},
     Proof, VerificationMethod,
+    proof::{ProofPurpose, ProofType},
 };
 
 #[cfg(test)]

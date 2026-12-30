@@ -18,26 +18,12 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
-use std::{
-    str::FromStr,
-    sync::Arc,
-};
-use clap::{
-    arg,
-    Arg,
-    ArgMatches,
-    Command,
-};
 use boson::{
-    messaging::{
-        Client,
-        Contact,
-        ContactType,
-        InviteTicket,
-        Permission,
-    },
     Id,
+    messaging::{Client, Contact, ContactType, InviteTicket, Permission},
 };
+use clap::{Arg, ArgMatches, Command, arg};
+use std::{str::FromStr, sync::Arc};
 
 use super::parse_id;
 

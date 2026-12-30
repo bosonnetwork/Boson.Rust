@@ -19,15 +19,12 @@
 // SOFTWARE.
 
 use crate::{Error, Result};
-use boson_api::{cryptobox::Nonce, utils, Id, Value};
+use boson_api::{Id, Value, cryptobox::Nonce, utils};
 use serde::{Deserialize, Serialize};
 use std::fmt;
 
 #[derive(Clone, Serialize, Deserialize)]
-#[serde(
-    into = "StoreValueRequestRaw",
-    try_from = "StoreValueRequestRaw"
-)]
+#[serde(into = "StoreValueRequestRaw", try_from = "StoreValueRequestRaw")]
 pub(crate) struct StoreValueRequest {
     token: i32,
     expected_seq: i32,
@@ -64,43 +61,23 @@ struct StoreValueRequestRaw {
     #[serde(
         rename = "cas",
         default = "default_expected_seq",
-        with = "utils::expected_seq",
+        with = "utils::expected_seq"
     )]
     expected_seq: i32,
 
-    #[serde(
-        rename = "seq",
-        default,
-        with = "utils::num",
-    )]
+    #[serde(rename = "seq", default, with = "utils::num")]
     seq: i32,
 
-    #[serde(
-        rename = "k",
-        default,
-        with = "utils::id_opt",
-    )]
+    #[serde(rename = "k", default, with = "utils::id_opt")]
     public_key: Option<Id>,
 
-    #[serde(
-        rename = "rec",
-        default,
-        with = "utils::id_opt",
-    )]
+    #[serde(rename = "rec", default, with = "utils::id_opt")]
     recipient: Option<Id>,
 
-    #[serde(
-        rename = "n",
-        default,
-        with = "utils::bytes_opt",
-    )]
+    #[serde(rename = "n", default, with = "utils::bytes_opt")]
     nonce: Option<Vec<u8>>,
 
-    #[serde(
-        rename = "sig",
-        default,
-        with = "utils::bytes_opt",
-    )]
+    #[serde(rename = "sig", default, with = "utils::bytes_opt")]
     signature: Option<Vec<u8>>,
 
     #[serde(
@@ -142,8 +119,7 @@ impl TryFrom<StoreValueRequestRaw> for StoreValueRequest {
         let nonce = s
             .nonce
             .map(|v| {
-                Nonce::try_from(v.as_slice())
-                    .map_err(|_| Error::protocol("invalid nonce length"))
+                Nonce::try_from(v.as_slice()).map_err(|_| Error::protocol("invalid nonce length"))
             })
             .transpose()?;
 

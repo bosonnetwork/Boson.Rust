@@ -369,14 +369,13 @@ impl BosonIceServerProviderBuilder {
             .connect_timeout(CONNECT_TIMEOUT);
 
         if scheme == "https" {
-            let tls_config =
-                boson_tls::http_client_config(&turn_service_peer_id).map_err(|e| {
-                    ChannelError::with_source(
-                        ErrorCode::TurnError,
-                        "Failed to configure Boson hybrid TLS for TURN provider",
-                        e,
-                    )
-                })?;
+            let tls_config = boson_tls::http_client_config(&turn_service_peer_id).map_err(|e| {
+                ChannelError::with_source(
+                    ErrorCode::TurnError,
+                    "Failed to configure Boson hybrid TLS for TURN provider",
+                    e,
+                )
+            })?;
             client_builder = client_builder.tls_backend_preconfigured(tls_config);
         }
 

@@ -152,15 +152,13 @@ pub mod node_options;
 pub use boson_api::version;
 
 pub use suspicious_node_detector::{
-    DefaultSuspiciousNodeDetector,
-    DisabledSuspiciousNodeDetector,
-    SuspiciousNodeDetector,
+    DefaultSuspiciousNodeDetector, DisabledSuspiciousNodeDetector, SuspiciousNodeDetector,
 };
 
 pub use crate::{
     error::{Error, Result},
     node::KadNode,
-    node_options::{NodeOptions, DEFAULT_DHT_PORT},
+    node_options::{DEFAULT_DHT_PORT, NodeOptions},
 };
 
 pub(crate) type Promise<T> = boson_api::Promise<T, Error>;

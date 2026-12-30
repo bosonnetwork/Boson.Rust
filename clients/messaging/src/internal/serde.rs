@@ -18,13 +18,8 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
+use serde::{Deserialize, Deserializer, Serializer, de::Error};
 use std::result::Result as StdResult;
-use serde::{
-    de::Error,
-    Deserialize,
-    Deserializer,
-    Serializer,
-};
 
 use crate::channel::{Permission, Role};
 
@@ -43,9 +38,7 @@ pub(crate) mod role {
         D: Deserializer<'de>,
     {
         let value = i32::deserialize(de)?;
-        let _ = Role::try_from(value).map_err(
-            |e| D::Error::custom(e.to_string())
-        )?;
+        let _ = Role::try_from(value).map_err(|e| D::Error::custom(e.to_string()))?;
         Ok(value)
     }
 }
@@ -65,9 +58,7 @@ pub(crate) mod permission {
         D: Deserializer<'de>,
     {
         let value = i32::deserialize(de)?;
-        let _ = Permission::try_from(value).map_err(
-            |e| D::Error::custom(e.to_string())
-        )?;
+        let _ = Permission::try_from(value).map_err(|e| D::Error::custom(e.to_string()))?;
         Ok(value)
     }
 }

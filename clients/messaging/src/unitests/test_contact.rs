@@ -18,13 +18,8 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
+use crate::{ContactEditorHandler, ContactHandler, contact::ContactType, internal::PhotonContact};
 use boson_api::Id;
-use crate::{
-    contact::ContactType,
-    internal::PhotonContact,
-    ContactHandler,
-    ContactEditorHandler,
-};
 
 fn new_contact(kind: u8, revision: i32) -> PhotonContact {
     let contact_type = match kind {

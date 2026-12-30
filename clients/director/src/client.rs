@@ -19,25 +19,25 @@
 // SOFTWARE.
 
 use reqwest::{self, Method, StatusCode};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::path::Path;
 use std::sync::{
-    atomic::{AtomicBool, Ordering},
     Mutex,
+    atomic::{AtomicBool, Ordering},
 };
 use url::Url;
 
-use boson_api::{cryptobox, signature, Id};
+use boson_api::{Id, cryptobox, signature};
 use boson_crypto::pow::registration::{self, Proof};
 
 // Nonces the proof-of-work solver may try before it gives up, as the Java SDK's DirectorClient.
 const MAX_POW_NONCES: u64 = 1_000_000;
 use super::{
-    base64url, sign_device_authorization, sign_nonce, Avatar, AvatarChange, AvatarRefresh, Device,
-    Error, LinkedIdentity, NodeStatus, Options, PaginatedResult, PairingCode, Payment,
-    PaymentTransaction, PendingDevice, Plan, Profile, ProfileUpdate, PublicProfile,
-    RecoveryMethods, Result, SecurityEvent, SignInRequest, Subscription, SubscriptionOrder,
-    UserPlan, UserRegistration,
+    Avatar, AvatarChange, AvatarRefresh, Device, Error, LinkedIdentity, NodeStatus, Options,
+    PaginatedResult, PairingCode, Payment, PaymentTransaction, PendingDevice, Plan, Profile,
+    ProfileUpdate, PublicProfile, RecoveryMethods, Result, SecurityEvent, SignInRequest,
+    Subscription, SubscriptionOrder, UserPlan, UserRegistration, base64url,
+    sign_device_authorization, sign_nonce,
 };
 
 const API_PREFIX: &str = "api/v1/client";
@@ -196,7 +196,9 @@ impl Client {
         self.check_open()?;
 
         let Some(user_key) = self.options.user_key() else {
-            return Err(Error::invalid_state("Registering a user needs the user key"));
+            return Err(Error::invalid_state(
+                "Registering a user needs the user key",
+            ));
         };
 
         let initial_device_key = if registration.has_initial_device() {
@@ -735,10 +737,12 @@ impl Client {
             .map_err(|error| Error::invalid_state(format!("System clock error: {error}")))?;
         let issued_at = i128::from(now.as_secs()) - SIGN_IN_TOKEN_BACKDATE_SECS;
         let expires_at = issued_at + SIGN_IN_TOKEN_LIFETIME_SECS;
-        let issued_at = cbor::Integer::try_from(issued_at)
-            .map_err(|error| Error::invalid_state(format!("Token timestamp out of range: {error}")))?;
-        let expires_at = cbor::Integer::try_from(expires_at)
-            .map_err(|error| Error::invalid_state(format!("Token timestamp out of range: {error}")))?;
+        let issued_at = cbor::Integer::try_from(issued_at).map_err(|error| {
+            Error::invalid_state(format!("Token timestamp out of range: {error}"))
+        })?;
+        let expires_at = cbor::Integer::try_from(expires_at).map_err(|error| {
+            Error::invalid_state(format!("Token timestamp out of range: {error}"))
+        })?;
         let protected = cbor::to_vec(&BTreeMap::from([(1, -8)]))?;
         // RFC 8392 claim labels, plus Boson's client_id (12) for device sign-in.
         let mut claims = BTreeMap::from([
@@ -1163,9 +1167,7 @@ impl Client {
         page_size: u64,
     ) -> Result<PaginatedResult<Subscription>> {
         if page == 0 || page_size == 0 {
-            return Err(Error::invalid_input(
-                "page and pageSize must be positive",
-            ));
+            return Err(Error::invalid_input("page and pageSize must be positive"));
         }
         self.fetch_page("subscriptions", page, page_size).await
     }
@@ -1259,9 +1261,7 @@ impl Client {
         page_size: u64,
     ) -> Result<PaginatedResult<Payment>> {
         if page == 0 || page_size == 0 {
-            return Err(Error::invalid_input(
-                "page and pageSize must be positive",
-            ));
+            return Err(Error::invalid_input("page and pageSize must be positive"));
         }
         self.fetch_page("payments", page, page_size).await
     }
@@ -1323,11 +1323,11 @@ impl Client {
             let receiver = cryptobox::PublicKey::try_from(code.public_key()).map_err(|error| {
                 Error::malformed(format!("invalid pairing public key: {error}"))
             })?;
-            let sealed = cryptobox::CryptoBox::encrypt_sealed(
-                user_key.private_key().as_bytes(),
-                &receiver,
-            )
-            .map_err(|error| Error::malformed(format!("sealing the user key failed: {error}")))?;
+            let sealed =
+                cryptobox::CryptoBox::encrypt_sealed(user_key.private_key().as_bytes(), &receiver)
+                    .map_err(|error| {
+                        Error::malformed(format!("sealing the user key failed: {error}"))
+                    })?;
             body.insert("userPrivateKey".to_owned(), json!(base64url(&sealed)));
         }
 

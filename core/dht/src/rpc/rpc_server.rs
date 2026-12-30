@@ -19,21 +19,14 @@
 // SOFTWARE.
 
 use crate::{
-    msg::{msg::Method, msg::TxId, Message},
+    Error, Result,
+    msg::{Message, msg::Method, msg::TxId},
     rpc::RpcCall,
     suspicious_node_detector::SuspiciousNodeDetector,
-    Error, Result,
 };
 use boson_api::{
-    cryptobox::Nonce,
-    CryptoBox,
-    CryptoIdentity,
-    EasyHandler,
-    Id,
-    Identity,
-    LocalBoxHandler,
-    LocalBoxTimerClient as TimerClient,
-    NodeInfo,
+    CryptoBox, CryptoIdentity, EasyHandler, Id, Identity, LocalBoxHandler,
+    LocalBoxTimerClient as TimerClient, NodeInfo, cryptobox::Nonce,
 };
 use log::{debug, error, info, trace, warn};
 use std::{
@@ -229,11 +222,17 @@ impl RpcServer {
         }
 
         if let Some(timer_id) = self.reachable_check_task.take()
-            && let Err(e) = self.timer_client.cancel_timer(timer_id) {
-                warn!("Failed to cancel reachability check timer: {e}");
-            }
+            && let Err(e) = self.timer_client.cancel_timer(timer_id)
+        {
+            warn!("Failed to cancel reachability check timer: {e}");
+        }
 
-        let calls: Vec<_> = self.pending_calls.borrow_mut().drain().map(|(_, c)| c).collect();
+        let calls: Vec<_> = self
+            .pending_calls
+            .borrow_mut()
+            .drain()
+            .map(|(_, c)| c)
+            .collect();
         for call in calls {
             call.borrow_mut().cancel_timeout_timer();
         }
@@ -315,9 +314,9 @@ impl RpcServer {
         let mut buf = vec![0u8; cipher_len + Id::BYTES];
         buf[..Id::BYTES].copy_from_slice(msg.nodeid().as_bytes());
 
-        let encrypted = self
-            .identity
-            .encrypt_into(msg.remote_id(), &data, &mut buf[Id::BYTES..])?;
+        let encrypted =
+            self.identity
+                .encrypt_into(msg.remote_id(), &data, &mut buf[Id::BYTES..])?;
         if encrypted != cipher_len {
             return Err(Error::invalid_state(format!(
                 "Error: encrypted length {} does not match expected {}",
@@ -388,10 +387,11 @@ impl RpcServer {
 
     pub(crate) async fn handle_packet(server: Rc<Self>, data: &[u8], from: SocketAddr) {
         if let Some(detector) = &server.suspicious_node_detector
-            && detector.borrow().is_banned(&from.ip()) {
-                debug!("Ignored packet from suspicious node {}", from);
-                return;
-            }
+            && detector.borrow().is_banned(&from.ip())
+        {
+            debug!("Ignored packet from suspicious node {}", from);
+            return;
+        }
 
         let minimal_len = Id::BYTES + Nonce::BYTES + CryptoBox::MAC_BYTES + Message::MIN_BYTES;
         if data.len() < minimal_len {
@@ -488,8 +488,13 @@ impl RpcServer {
                 // this happening by chance is exceedingly unlikely indicates either port-mangling NAT,
                 // a multihomed host listening on any-local address or some kind of attack
                 let target_id = locked.target().id();
-                warn!("Node address does not be consistent, ignored. request: {}@{} <- response: {}@{}",
-                    target_id, req.remote_addr(), from_id, from);
+                warn!(
+                    "Node address does not be consistent, ignored. request: {}@{} <- response: {}@{}",
+                    target_id,
+                    req.remote_addr(),
+                    from_id,
+                    from
+                );
 
                 server.inconsistent_socket(from, from_id);
                 // but expect an upcoming timeout if it's really just a misbehaving node

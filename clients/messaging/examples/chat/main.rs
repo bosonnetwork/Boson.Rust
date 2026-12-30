@@ -20,43 +20,23 @@
 
 #![allow(missing_docs)]
 
-use std::{
-    io::{
-        self,
-        Write,
-    },
-    sync::{
-        mpsc,
-        Arc,
-    },
-    thread,
-    time::Duration,
-};
 use boson::{
-    core::logger,
     Id,
+    core::logger,
     messaging::{
+        ChannelListener, Client, ConnectionListener, Contact, ContactListener,
+        FriendRequestListener, Message, MessageListener, Options as MessagingOptions,
+        OptionsBuilder as MessagingOptionsBuilder, Result, SessionInfo, SessionListener,
         channel::Channel,
-        ChannelListener,
-        Client,
-        ConnectionListener,
-        Contact,
-        ContactListener,
-        FriendRequestListener,
-        Message,
-        MessageListener,
-        Options as MessagingOptions,
-        OptionsBuilder as MessagingOptionsBuilder,
-        Result,
-        SessionInfo,
-        SessionListener,
     },
 };
 use clap::Parser;
-use rustyline::{
-    error::ReadlineError,
-    DefaultEditor,
-    ExternalPrinter,
+use rustyline::{DefaultEditor, ExternalPrinter, error::ReadlineError};
+use std::{
+    io::{self, Write},
+    sync::{Arc, mpsc},
+    thread,
+    time::Duration,
 };
 
 mod cmds;
@@ -149,15 +129,11 @@ async fn run() -> Result<()> {
 
 fn build_cli() -> clap::Command {
     cmds::build_cli().subcommand(
-        clap::Command::new("clear")
-            .about("Clear the terminal screen and redraw the prompt"),
+        clap::Command::new("clear").about("Clear the terminal screen and redraw the prompt"),
     )
 }
 
-fn create_client(
-    options: MessagingOptions,
-    output: &ConsoleOutput,
-) -> Arc<Client> {
+fn create_client(options: MessagingOptions, output: &ConsoleOutput) -> Arc<Client> {
     #[allow(clippy::arc_with_non_send_sync)]
     let client = Arc::new(Client::new(options));
     let log_output = output.clone();
@@ -280,12 +256,16 @@ impl PhotonMessageListener {
 
 impl MessageListener for PhotonMessageListener {
     fn on_message(&self, message: &Message) {
-        let from = message.from().map(ToString::to_string).unwrap_or_else(|| "unknown".into());
+        let from = message
+            .from()
+            .map(ToString::to_string)
+            .unwrap_or_else(|| "unknown".into());
         let content = message
             .payload_as_content()
             .and_then(|content| content.as_text().ok())
             .unwrap_or_else(|| "<binary message>".to_string());
-        self.output.println(format!("Message from {from}: {content}"));
+        self.output
+            .println(format!("Message from {from}: {content}"));
     }
 
     fn on_sent(&self, message: &Message) {
@@ -377,7 +357,8 @@ impl PhotonChannelListener {
 
 impl ChannelListener for PhotonChannelListener {
     fn on_channel_created(&self, channel: &Channel) {
-        self.output.println(format!("Channel created: {}", channel.id()));
+        self.output
+            .println(format!("Channel created: {}", channel.id()));
     }
 
     fn on_channel_deleted(&self, channel: &Channel) {

@@ -18,12 +18,8 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
-use crate::{
-    msg::{FindPeerRequest, LookupRequest},
-};
-use boson_api::{
-    Id,
-};
+use crate::msg::{FindPeerRequest, LookupRequest};
+use boson_api::Id;
 
 #[cfg(test)]
 mod tests {
@@ -77,7 +73,8 @@ mod tests {
         assert_eq!(json["t"], peerid.to_base58());
 
         let cbor = boson_api::cbor::to_vec(&request).expect("CBOR serialization failed");
-        let value: boson_api::cbor::Value = boson_api::cbor::from_slice(&cbor).expect("CBOR decoding failed");
+        let value: boson_api::cbor::Value =
+            boson_api::cbor::from_slice(&cbor).expect("CBOR decoding failed");
         let entries = match value {
             boson_api::cbor::Value::Map(entries) => entries,
             _ => panic!("expected a CBOR map"),

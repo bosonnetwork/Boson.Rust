@@ -24,7 +24,7 @@ use unicode_normalization::UnicodeNormalization;
 
 use boson_api::Id;
 
-use crate::{Error, Result, DID_METHOD, DID_SCHEME};
+use crate::{DID_METHOD, DID_SCHEME, Error, Result};
 
 /// A `did:boson:` URL, or a relative reference to one.
 ///
@@ -83,25 +83,23 @@ impl DIDUrl {
             return Ok(url);
         }
 
-        let (scheme, rest) = split_component(spec, ':').ok_or_else(|| {
-            Error::invalid_did_url(format!("Missing DIDURL scheme: {spec}"))
-        })?;
+        let (scheme, rest) = split_component(spec, ':')
+            .ok_or_else(|| Error::invalid_did_url(format!("Missing DIDURL scheme: {spec}")))?;
         if !scheme.eq_ignore_ascii_case(DID_SCHEME) {
-            return Err(Error::invalid_did_url(format!("Invalid DIDURL scheme: {scheme}")));
+            return Err(Error::invalid_did_url(format!(
+                "Invalid DIDURL scheme: {scheme}"
+            )));
         }
 
-        let (method, rest) = split_component(rest, ':').ok_or_else(|| {
-            Error::invalid_did_url(format!("Missing DIDURL method: {spec}"))
-        })?;
+        let (method, rest) = split_component(rest, ':')
+            .ok_or_else(|| Error::invalid_did_url(format!("Missing DIDURL method: {spec}")))?;
         if !method.eq_ignore_ascii_case(DID_METHOD) {
             return Err(Error::invalid_did_url(format!(
                 "Unsupported DIDURL method: {method}"
             )));
         }
 
-        let end = rest
-            .find(['/', '?', '#'])
-            .unwrap_or(rest.len());
+        let end = rest.find(['/', '?', '#']).unwrap_or(rest.len());
         let id_text = &rest[..end];
         if id_text.is_empty() {
             return Err(Error::invalid_did_url("Missing DIDURL method specific id"));
@@ -280,7 +278,10 @@ mod tests {
 
         let url = DIDUrl::new(&id, Some("path/to/file"), Some("a=b"), Some("frag"));
         assert_eq!(url.path(), Some("/path/to/file"));
-        assert_eq!(url.to_string(), format!("did:boson:{id}/path/to/file?a=b#frag"));
+        assert_eq!(
+            url.to_string(),
+            format!("did:boson:{id}/path/to/file?a=b#frag")
+        );
 
         let restored = DIDUrl::parse(&url.to_string()).unwrap();
         assert_eq!(restored, url);

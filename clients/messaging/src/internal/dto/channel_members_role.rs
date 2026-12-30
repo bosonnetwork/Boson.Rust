@@ -18,11 +18,11 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
+use serde::{Deserialize, Serialize};
 use std::fmt;
-use serde::{Serialize, Deserialize};
 
-use boson_api::Id;
 use crate::channel::Role;
+use boson_api::Id;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) struct ChannelMembersRole {
@@ -37,7 +37,7 @@ impl ChannelMembersRole {
     pub(crate) fn new(member_ids: Vec<Id>, role: Role) -> Self {
         Self {
             member_ids,
-            role: role as i32
+            role: role as i32,
         }
     }
 
@@ -56,9 +56,10 @@ impl ChannelMembersRole {
 
 impl fmt::Display for ChannelMembersRole {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f,"ChannelMembersRole={{ member_ids: {:?}, role: {:?} }}",
-            self.member_ids,
-            self.role
+        write!(
+            f,
+            "ChannelMembersRole={{ member_ids: {:?}, role: {:?} }}",
+            self.member_ids, self.role
         )
     }
 }

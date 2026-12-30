@@ -22,8 +22,8 @@ use moka::sync::Cache;
 use std::sync::{Arc, Mutex};
 
 use boson_api::{
-    cryptobox::{self, CryptoBox},
     ApiError, ApiResult, CryptoContext, CryptoIdentity, Id, Identity,
+    cryptobox::{self, CryptoBox},
 };
 
 const CONTEXT_CACHE_CAPACITY: u64 = 10;
@@ -86,7 +86,10 @@ impl Identity for CachedIdentity {
     }
 
     fn encrypt_into(&self, receiver: &Id, data: &[u8], cipher: &mut [u8]) -> ApiResult<usize> {
-        self.context(receiver)?.lock().unwrap().encrypt_into(data, cipher)
+        self.context(receiver)?
+            .lock()
+            .unwrap()
+            .encrypt_into(data, cipher)
     }
 
     fn decrypt(&self, sender: &Id, cipher: &[u8]) -> ApiResult<Vec<u8>> {
@@ -94,24 +97,17 @@ impl Identity for CachedIdentity {
     }
 
     fn decrypt_into(&self, sender: &Id, data: &[u8], plain: &mut [u8]) -> ApiResult<usize> {
-        self.context(sender)?.lock().unwrap().decrypt_into(data, plain)
+        self.context(sender)?
+            .lock()
+            .unwrap()
+            .decrypt_into(data, plain)
     }
 
-    fn encrypt_with_nonce(
-        &self,
-        receiver: &Id,
-        nonce: &[u8],
-        data: &[u8],
-    ) -> ApiResult<Vec<u8>> {
+    fn encrypt_with_nonce(&self, receiver: &Id, nonce: &[u8], data: &[u8]) -> ApiResult<Vec<u8>> {
         self.identity.encrypt_with_nonce(receiver, nonce, data)
     }
 
-    fn decrypt_with_nonce(
-        &self,
-        sender: &Id,
-        nonce: &[u8],
-        data: &[u8],
-    ) -> ApiResult<Vec<u8>> {
+    fn decrypt_with_nonce(&self, sender: &Id, nonce: &[u8], data: &[u8]) -> ApiResult<Vec<u8>> {
         self.identity.decrypt_with_nonce(sender, nonce, data)
     }
 
@@ -122,7 +118,8 @@ impl Identity for CachedIdentity {
         data: &[u8],
         cipher: &mut [u8],
     ) -> ApiResult<usize> {
-        self.identity.encrypt_with_nonce_into(receiver, nonce, data, cipher)
+        self.identity
+            .encrypt_with_nonce_into(receiver, nonce, data, cipher)
     }
 
     fn decrypt_with_nonce_into(
@@ -132,7 +129,8 @@ impl Identity for CachedIdentity {
         data: &[u8],
         plain: &mut [u8],
     ) -> ApiResult<usize> {
-        self.identity.decrypt_with_nonce_into(sender, nonce, data, plain)
+        self.identity
+            .decrypt_with_nonce_into(sender, nonce, data, plain)
     }
 
     fn create_crypto_context(&self, id: &Id) -> ApiResult<CryptoContext> {

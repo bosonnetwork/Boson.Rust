@@ -19,10 +19,10 @@
 // SOFTWARE.
 
 use super::{
+    ApiError, ApiResult, CryptoContext, Id,
     cryptobox::{self, CryptoBox, Nonce},
     identity::Identity,
     signature::{self, Signature},
-    ApiError, ApiResult, CryptoContext, Id,
 };
 use std::hash;
 
@@ -39,9 +39,9 @@ impl CryptoIdentity {
 
     fn from_keypair(keypair: signature::KeyPair) -> CryptoIdentity {
         Self {
-            id              : Id::from(keypair.public_key()),
-            encryption_key  : cryptobox::KeyPair::from(&keypair),
-            signature_key   : keypair,
+            id: Id::from(keypair.public_key()),
+            encryption_key: cryptobox::KeyPair::from(&keypair),
+            signature_key: keypair,
         }
     }
 
@@ -95,7 +95,9 @@ impl TryFrom<&[u8]> for CryptoIdentity {
     type Error = ApiError;
 
     fn try_from(private_key: &[u8]) -> ApiResult<Self> {
-        Ok(Self::from_keypair(signature::KeyPair::try_from(private_key)?))
+        Ok(Self::from_keypair(signature::KeyPair::try_from(
+            private_key,
+        )?))
     }
 }
 
@@ -140,7 +142,11 @@ impl Identity for CryptoIdentity {
     }
 
     fn verify(&self, data: &[u8], sig: &[u8]) -> ApiResult<bool> {
-        Ok(signature::verify(data, sig, self.signature_key.public_key()))
+        Ok(signature::verify(
+            data,
+            sig,
+            self.signature_key.public_key(),
+        ))
     }
 
     fn encrypt(&self, rec: &Id, plain: &[u8]) -> ApiResult<Vec<u8>> {
@@ -198,12 +204,7 @@ impl Identity for CryptoIdentity {
         self.decrypt_with_nonce_into(sender, nonce, &cipher[Nonce::BYTES..], plain)
     }
 
-    fn encrypt_with_nonce(
-        &self,
-        rec: &Id,
-        nonce: &[u8],
-        plain: &[u8],
-    ) -> ApiResult<Vec<u8>> {
+    fn encrypt_with_nonce(&self, rec: &Id, nonce: &[u8], plain: &[u8]) -> ApiResult<Vec<u8>> {
         let len = plain
             .len()
             .checked_add(Self::OVERHEAD_BASE)
@@ -213,12 +214,7 @@ impl Identity for CryptoIdentity {
             .map(|_| cipher)
     }
 
-    fn decrypt_with_nonce(
-        &self,
-        sender: &Id,
-        nonce: &[u8],
-        cipher: &[u8],
-    ) -> ApiResult<Vec<u8>> {
+    fn decrypt_with_nonce(&self, sender: &Id, nonce: &[u8], cipher: &[u8]) -> ApiResult<Vec<u8>> {
         if cipher.len() <= Self::OVERHEAD_BASE {
             return Err(ApiError::Crypto(boson_crypto::Error::DecryptionFailed));
         }

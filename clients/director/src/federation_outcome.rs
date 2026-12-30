@@ -18,8 +18,6 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
-
-
 /// Outcome of an exchange with another super node.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum FederationOutcome {

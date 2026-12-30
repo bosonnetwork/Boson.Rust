@@ -18,21 +18,16 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
-use boson_api::Id;
-use crate::{
-    channel::{Permission, Role},
-    SessionInfo,
-};
 use crate::internal::{
+    ChannelInfo, ChannelInfoUpdate, ChannelMembersRole, ContactMutation, ContactSync,
+    OpaqueContact, PhotonChannelMember,
     notification::{Body, Notification},
-    ChannelInfo,
-    ChannelInfoUpdate,
-    ChannelMembersRole,
-    ContactMutation,
-    ContactSync,
-    OpaqueContact,
-    PhotonChannelMember,
 };
+use crate::{
+    SessionInfo,
+    channel::{Permission, Role},
+};
+use boson_api::Id;
 
 #[test]
 fn test_notification() {
@@ -42,9 +37,7 @@ fn test_notification() {
 
     let bodies = vec![
         Body::SessionNew(SessionInfo::new(other, true, 7, None)),
-        Body::ContactSync(
-            ContactSync::up_to_date(3).expect("valid up-to-date contact sync"),
-        ),
+        Body::ContactSync(ContactSync::up_to_date(3).expect("valid up-to-date contact sync")),
         Body::ContactSync(
             ContactSync::delta(3, vec![ContactMutation::clear(2)])
                 .expect("valid delta contact sync"),
@@ -98,8 +91,8 @@ fn test_notification() {
 
         let encoded = boson_api::cbor::to_vec(notification.body())
             .expect("notification body should serialize");
-        let decoded: Body = boson_api::cbor::from_slice(&encoded)
-            .expect("notification body should deserialize");
+        let decoded: Body =
+            boson_api::cbor::from_slice(&encoded).expect("notification body should deserialize");
 
         assert_eq!(format!("{:?}", decoded), expected);
     }

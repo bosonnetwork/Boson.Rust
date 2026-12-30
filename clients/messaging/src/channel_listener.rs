@@ -20,10 +20,7 @@
 
 use boson_api::Id;
 
-use crate::{
-    ChannelMember,
-    channel::Channel,
-};
+use crate::{ChannelMember, channel::Channel};
 
 pub trait ChannelListener: Send + Sync {
     /// Called when a new channel was created by the local user.
@@ -44,7 +41,8 @@ pub trait ChannelListener: Send + Sync {
         _channel: &Channel,
         _old_owner: &Id,
         _new_owner: &Id,
-    ) {}
+    ) {
+    }
 
     /// Called when the channel session key was rotated.
     fn on_channel_session_key_rotated(&self, _channel: &Channel) {}
@@ -53,44 +51,20 @@ pub trait ChannelListener: Send + Sync {
     fn on_channel_updated(&self, _channel: &Channel) {}
 
     /// Called when a new member joined the channel.
-    fn on_channel_member_joined(
-        &self,
-        _channel: &Channel,
-        _member: &ChannelMember
-    ) {}
+    fn on_channel_member_joined(&self, _channel: &Channel, _member: &ChannelMember) {}
 
     /// Called when a member left the channel.
-    fn on_channel_member_left(
-        &self,
-        _channel: &Channel,
-        _member: &ChannelMember
-    ) {}
+    fn on_channel_member_left(&self, _channel: &Channel, _member: &ChannelMember) {}
 
     /// Called when members were removed by an administrator.
-    fn on_channel_members_removed(
-        &self,
-        _channel: &Channel,
-        _members: &[ChannelMember],
-    ) {}
+    fn on_channel_members_removed(&self, _channel: &Channel, _members: &[ChannelMember]) {}
 
     /// Called when members were banned.
-    fn on_channel_members_banned(
-        &self,
-        _channel: &Channel,
-        _banned: &[ChannelMember],
-    ) {}
+    fn on_channel_members_banned(&self, _channel: &Channel, _banned: &[ChannelMember]) {}
 
     /// Called when members were unbanned.
-    fn on_channel_members_unbanned(
-        &self,
-        _channel: &Channel,
-        _unbanned: &[ChannelMember],
-    ) {}
+    fn on_channel_members_unbanned(&self, _channel: &Channel, _unbanned: &[ChannelMember]) {}
 
     /// Called when member roles were updated.
-    fn on_channel_members_role_changed(
-        &self,
-        _channel: &Channel,
-        _members: &[ChannelMember],
-    ) {}
+    fn on_channel_members_role_changed(&self, _channel: &Channel, _members: &[ChannelMember]) {}
 }

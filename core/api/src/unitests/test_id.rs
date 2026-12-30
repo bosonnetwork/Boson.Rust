@@ -18,8 +18,8 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
-use std::cmp::Ordering;
 use crate::Id;
+use std::cmp::Ordering;
 
 #[cfg(test)]
 mod tests {
@@ -130,15 +130,23 @@ mod tests {
 
     #[test]
     fn test_bit_metrics() {
-        let a = Id::try_from("0x0000000000000000000000000000000000000000000000000000000000000001").unwrap();
-        let b = Id::try_from("0x0000000000000000000000000000000000000000000000000000000000000002").unwrap();
-        assert_eq!(a.add(&b).to_hexstr(), "0x0000000000000000000000000000000000000000000000000000000000000003");
+        let a = Id::try_from("0x0000000000000000000000000000000000000000000000000000000000000001")
+            .unwrap();
+        let b = Id::try_from("0x0000000000000000000000000000000000000000000000000000000000000002")
+            .unwrap();
+        assert_eq!(
+            a.add(&b).to_hexstr(),
+            "0x0000000000000000000000000000000000000000000000000000000000000003"
+        );
         assert_eq!(a.distance(&b).get_trailing_zeros(), 0);
         assert_eq!(a.get_leading_zeros(), 255);
         assert_eq!(a.approx_distance(&b), 2);
         assert_eq!(a.get_int(28).unwrap(), 1);
         assert_eq!(a.to_binary_string().len(), Id::BITS);
-        assert_eq!(a.to_binary_string_with_spaces().split(' ').count(), Id::BYTES);
+        assert_eq!(
+            a.to_binary_string_with_spaces().split(' ').count(),
+            Id::BYTES
+        );
     }
 
     #[test]
@@ -147,7 +155,18 @@ mod tests {
         assert_eq!(Id::try_from(id.to_did_string().as_str()).unwrap(), id);
         assert_eq!(Id::try_from_hexstr(&id.to_hexstr()).unwrap(), id);
         assert_eq!(Id::try_from_base58(&id.to_base58()).unwrap(), id);
-        assert_eq!(Id::try_from_bytes_at(&[0u8; 4].iter().chain(id.as_bytes()).copied().collect::<Vec<_>>(), 4).unwrap(), id);
+        assert_eq!(
+            Id::try_from_bytes_at(
+                &[0u8; 4]
+                    .iter()
+                    .chain(id.as_bytes())
+                    .copied()
+                    .collect::<Vec<_>>(),
+                4
+            )
+            .unwrap(),
+            id
+        );
     }
 
     #[test]

@@ -21,8 +21,7 @@
 use std::sync::Arc;
 
 use base64::{
-    Engine as _,
-    alphabet,
+    Engine as _, alphabet,
     engine::{DecodePaddingMode, GeneralPurpose, GeneralPurposeConfig},
 };
 use boson_api::{Id, signature};
@@ -97,7 +96,10 @@ fn boson_string_fields<'a>(text: &'a str, head: &str, count: usize) -> Option<Ve
         && fields.iter().enumerate().all(|(i, field)| {
             !field.is_empty()
                 && field.chars().all(|c| {
-                    ('\x21'..='\x7e').contains(&c) && c != '?' && c != '#' && (c != ':' || i == count - 1)
+                    ('\x21'..='\x7e').contains(&c)
+                        && c != '?'
+                        && c != '#'
+                        && (c != ':' || i == count - 1)
                 })
         });
     valid.then_some(fields)
@@ -159,7 +161,11 @@ impl HybridTrustManager {
         }
     }
 
-    fn verify_identity_binding(&self, cert: &X509Certificate<'_>, binding: &IdentityBinding) -> Result<(), Error> {
+    fn verify_identity_binding(
+        &self,
+        cert: &X509Certificate<'_>,
+        binding: &IdentityBinding,
+    ) -> Result<(), Error> {
         if binding.public_key != self.expected_public_key {
             return Err(rejected("Identity binding public key mismatch"));
         }
@@ -211,7 +217,9 @@ fn extract_identity_binding(cert: &X509Certificate<'_>) -> Result<Option<Identit
 }
 
 fn rejected(reason: &str) -> Error {
-    Error::InvalidCertificate(CertificateError::Other(rustls::OtherError(Arc::new(Rejected(reason.into())))))
+    Error::InvalidCertificate(CertificateError::Other(rustls::OtherError(Arc::new(
+        Rejected(reason.into()),
+    ))))
 }
 
 #[derive(Debug)]
@@ -240,8 +248,13 @@ impl ServerCertVerifier for HybridTrustManager {
             self.check_self_signed(&cert, now)?;
             Ok(ServerCertVerified::assertion())
         } else {
-            self.default
-                .verify_server_cert(end_entity, intermediates, server_name, ocsp_response, now)
+            self.default.verify_server_cert(
+                end_entity,
+                intermediates,
+                server_name,
+                ocsp_response,
+                now,
+            )
         }
     }
 
@@ -251,7 +264,12 @@ impl ServerCertVerifier for HybridTrustManager {
         cert: &CertificateDer<'_>,
         dss: &DigitallySignedStruct,
     ) -> Result<HandshakeSignatureValid, Error> {
-        verify_tls12_signature(message, cert, dss, &self.provider.signature_verification_algorithms)
+        verify_tls12_signature(
+            message,
+            cert,
+            dss,
+            &self.provider.signature_verification_algorithms,
+        )
     }
 
     fn verify_tls13_signature(
@@ -260,11 +278,18 @@ impl ServerCertVerifier for HybridTrustManager {
         cert: &CertificateDer<'_>,
         dss: &DigitallySignedStruct,
     ) -> Result<HandshakeSignatureValid, Error> {
-        verify_tls13_signature(message, cert, dss, &self.provider.signature_verification_algorithms)
+        verify_tls13_signature(
+            message,
+            cert,
+            dss,
+            &self.provider.signature_verification_algorithms,
+        )
     }
 
     fn supported_verify_schemes(&self) -> Vec<SignatureScheme> {
-        self.provider.signature_verification_algorithms.supported_schemes()
+        self.provider
+            .signature_verification_algorithms
+            .supported_schemes()
     }
 }
 

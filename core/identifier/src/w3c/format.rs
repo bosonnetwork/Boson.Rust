@@ -20,7 +20,7 @@
 
 //! Shared JSON/CBOR format helpers for W3C DID objects.
 
-use serde::{de::DeserializeOwned, Deserializer, Serialize, Serializer};
+use serde::{Deserializer, Serialize, Serializer, de::DeserializeOwned};
 
 use boson_api::Id;
 

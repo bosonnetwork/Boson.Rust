@@ -157,12 +157,14 @@ impl From<Error> for NodeError {
                 NodeErrorKind::PreconditionFailed
             }
             Error::NotOwner => NodeErrorKind::Forbidden,
-            Error::AnnounceFailed { result, .. } => match result.unanimous_refusal().map(|c| c.code()) {
-                Some(300..=303) => NodeErrorKind::PreconditionFailed,
-                Some(304) => NodeErrorKind::Forbidden,
-                Some(201..=206) => NodeErrorKind::Protocol,
-                _ => NodeErrorKind::Network,
-            },
+            Error::AnnounceFailed { result, .. } => {
+                match result.unanimous_refusal().map(|c| c.code()) {
+                    Some(300..=303) => NodeErrorKind::PreconditionFailed,
+                    Some(304) => NodeErrorKind::Forbidden,
+                    Some(201..=206) => NodeErrorKind::Protocol,
+                    _ => NodeErrorKind::Network,
+                }
+            }
             Error::Unsupported(_) => NodeErrorKind::Unsupported,
             Error::Network(_) => NodeErrorKind::Network,
             Error::Protocol(_) | Error::Cbor(_) => NodeErrorKind::Protocol,

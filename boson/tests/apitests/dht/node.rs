@@ -20,10 +20,11 @@
 
 use crate::{create_random_bytes, remove_working_path};
 use boson::{
+    Identity, LookupOption, Node,
     core::{ImmutableBuilder as ValueBuilder, PeerBuilder},
     cryptobox::{CryptoBox, Nonce},
     dht::{KadNode, NodeOptions, Result},
-    signature, Identity, LookupOption, Node,
+    signature,
 };
 use serial_test::serial;
 use std::{fs, ops::Deref, sync::Arc, time::Duration};
@@ -64,10 +65,7 @@ fn create_node(port: u16, path: &str) -> Result<Arc<KadNode>> {
     let config_path = format!("{path}/node.yaml");
     let yaml = format!(
         "ipv4: true\nport: {}\nprivateKey: \"{}\"\ndataDir: {}\ndatabaseUri: {}\nlogLevel: \"debug\"\n",
-        port,
-        private_key,
-        path,
-        "jdbc:sqlite:node.db",
+        port, private_key, path, "jdbc:sqlite:node.db",
     );
 
     fs::write(&config_path, yaml)?;
@@ -727,7 +725,13 @@ mod tests {
         let fingerprint = peer.fingerprint();
         assert!(node1.remove_peer(peer_id, fingerprint).await.unwrap());
         assert!(!node1.remove_peer(peer_id, fingerprint).await.unwrap());
-        assert!(node1.get_peer(peer_id, fingerprint).await.unwrap().is_none());
+        assert!(
+            node1
+                .get_peer(peer_id, fingerprint)
+                .await
+                .unwrap()
+                .is_none()
+        );
 
         let _ = tokio::join!(node1.stop(), node2.stop(), node3.stop(),);
         remove_working_path(&path1);

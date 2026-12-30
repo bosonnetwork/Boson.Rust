@@ -24,13 +24,13 @@ use std::{
 };
 
 use serde::{
-    de::{value::MapAccessDeserializer, MapAccess, Visitor},
     Deserialize, Deserializer, Serialize, Serializer,
+    de::{MapAccess, Visitor, value::MapAccessDeserializer},
 };
 
-use boson_api::{utils, Id};
+use boson_api::{Id, utils};
 
-use super::{did_constants, DIDUrl, Error, Result};
+use super::{DIDUrl, Error, Result, did_constants};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum VerificationMethodType {
@@ -212,8 +212,7 @@ impl<'de> Deserialize<'de> for VerificationMethod {
             where
                 A: MapAccess<'de>,
             {
-                Entity::deserialize(MapAccessDeserializer::new(map))
-                    .map(VerificationMethod::Entity)
+                Entity::deserialize(MapAccessDeserializer::new(map)).map(VerificationMethod::Entity)
             }
         }
 
@@ -246,10 +245,7 @@ pub struct Entity {
     #[serde(rename = "id")]
     id: String,
 
-    #[serde(rename = "type",
-        default,
-        skip_serializing_if = "Option::is_none"
-    )]
+    #[serde(rename = "type", default, skip_serializing_if = "Option::is_none")]
     method_type: Option<VerificationMethodType>,
 
     #[serde(

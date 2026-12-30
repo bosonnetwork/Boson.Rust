@@ -18,17 +18,8 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
-use crate::{
-    msg::{find_peer_rsp::FindPeerResponse, lookup_rsp::LookupResponse},
-};
-use boson_api::{
-    signature,
-    Id,
-    Network,
-    NodeInfo,
-    PeerBuilder,
-    PeerInfo,
-};
+use crate::msg::{find_peer_rsp::FindPeerResponse, lookup_rsp::LookupResponse};
+use boson_api::{Id, Network, NodeInfo, PeerBuilder, PeerInfo, signature};
 use std::net::SocketAddr;
 
 fn make_node_info4() -> NodeInfo {
@@ -221,8 +212,8 @@ mod tests {
         })
         .expect("Inline peer response serialization failed");
 
-        let decoded: FindPeerResponse =
-            boson_api::cbor::from_slice(&encoded).expect("Inline peer response deserialization failed");
+        let decoded: FindPeerResponse = boson_api::cbor::from_slice(&encoded)
+            .expect("Inline peer response deserialization failed");
 
         assert_eq!(decoded.token(), 0);
         let expected_peer = peer.without_private_key();

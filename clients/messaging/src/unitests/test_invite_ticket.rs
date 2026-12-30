@@ -18,11 +18,8 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
-use boson_api::{
-    CryptoIdentity,
-    Id,
-};
 use super::InviteTicket;
+use boson_api::{CryptoIdentity, Id};
 
 #[test]
 fn test_serde() {
@@ -31,14 +28,8 @@ fn test_serde() {
     let session_id = Id::random();
     let invitee = Id::random();
 
-    let ticket = InviteTicket::new(
-        &inviter,
-        channel_id,
-        session_id,
-        Some(invitee),
-        vec![7; 64],
-    )
-    .unwrap();
+    let ticket =
+        InviteTicket::new(&inviter, channel_id, session_id, Some(invitee), vec![7; 64]).unwrap();
 
     assert!(ticket.is_named_ticket());
     assert!(ticket.is_genuine());
@@ -59,14 +50,8 @@ fn test_serde() {
 #[test]
 fn test_revised() {
     let inviter = CryptoIdentity::new();
-    let ticket = InviteTicket::new(
-        &inviter,
-        Id::random(),
-        Id::random(),
-        None,
-        vec![1; 64],
-    )
-    .unwrap();
+    let ticket =
+        InviteTicket::new(&inviter, Id::random(), Id::random(), None, vec![1; 64]).unwrap();
 
     let revised = ticket.revised(vec![2; 64]);
     assert!(revised.is_bearer_ticket());

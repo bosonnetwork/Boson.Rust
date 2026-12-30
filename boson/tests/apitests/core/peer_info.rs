@@ -18,7 +18,7 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
-use boson::{signature, CryptoIdentity, Id, Identity, PeerBuilder, PeerInfo};
+use boson::{CryptoIdentity, Id, Identity, PeerBuilder, PeerInfo, signature};
 
 #[cfg(test)]
 mod tests {

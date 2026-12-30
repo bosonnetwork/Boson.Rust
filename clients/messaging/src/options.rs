@@ -18,28 +18,20 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
-use std::{
-    env,
-    fs,
-    sync::Arc,
-    path::{Path, PathBuf},
-};
 use serde::Deserialize;
-
-use boson_api::{
-    Id,
-    PeerInfo,
-    signature::{KeyPair, PrivateKey},
+use std::{
+    env, fs,
+    path::{Path, PathBuf},
+    sync::Arc,
 };
+
 use super::{
-    ConnectionListener,
-    MessageListener,
-    ChannelListener,
-    ContactListener,
-    SessionListener,
-    FriendRequestListener,
-    Error,
-    Result,
+    ChannelListener, ConnectionListener, ContactListener, Error, FriendRequestListener,
+    MessageListener, Result, SessionListener,
+};
+use boson_api::{
+    Id, PeerInfo,
+    signature::{KeyPair, PrivateKey},
 };
 
 pub const SCHEME_MQTT: &str = "mqtt";
@@ -95,7 +87,6 @@ pub struct OptionsBuilder {
     session_listener: Option<Arc<dyn SessionListener>>,
     friend_request_listener: Option<Arc<dyn FriendRequestListener>>,
 }
-
 
 impl OptionsBuilder {
     pub fn new() -> Self {
@@ -211,7 +202,10 @@ impl OptionsBuilder {
         Self::parse(yaml)
     }
 
-    pub fn with_connection_listener(&mut self, listener: impl ConnectionListener + 'static) -> &mut Self {
+    pub fn with_connection_listener(
+        &mut self,
+        listener: impl ConnectionListener + 'static,
+    ) -> &mut Self {
         self.connection_listener = Some(Arc::new(listener));
         self
     }
@@ -236,7 +230,10 @@ impl OptionsBuilder {
         self
     }
 
-    pub fn with_friend_request_listener(&mut self, listener: impl FriendRequestListener + 'static) -> &mut Self {
+    pub fn with_friend_request_listener(
+        &mut self,
+        listener: impl FriendRequestListener + 'static,
+    ) -> &mut Self {
         self.friend_request_listener = Some(Arc::new(listener));
         self
     }
@@ -286,17 +283,29 @@ impl OptionsBuilder {
             log_file: self.log_file.clone(),
             log_console: self.log_console,
 
-            connection_listener: self.connection_listener.clone()
+            connection_listener: self
+                .connection_listener
+                .clone()
                 .unwrap_or_else(|| Arc::new(NoopConnectionListener)),
-            message_listener: self.message_listener.clone()
+            message_listener: self
+                .message_listener
+                .clone()
                 .unwrap_or_else(|| Arc::new(NoopMessageListener)),
-            channel_listener: self.channel_listener.clone()
+            channel_listener: self
+                .channel_listener
+                .clone()
                 .unwrap_or_else(|| Arc::new(NoopChannelListener)),
-            contact_listener: self.contact_listener.clone()
+            contact_listener: self
+                .contact_listener
+                .clone()
                 .unwrap_or_else(|| Arc::new(NoopContactListener)),
-            session_listener: self.session_listener.clone()
+            session_listener: self
+                .session_listener
+                .clone()
                 .unwrap_or_else(|| Arc::new(NoopSessionListener)),
-            friend_request_listener: self.friend_request_listener.clone()
+            friend_request_listener: self
+                .friend_request_listener
+                .clone()
                 .unwrap_or_else(|| Arc::new(NoopFriendRequestListener)),
         })
     }
@@ -312,7 +321,9 @@ impl OptionsBuilder {
             return Err(Error::invalid_input("Endpoint is missing a hostname"));
         }
         if url.port().is_none() {
-            return Err(Error::invalid_input("Endpoint must specify a port (1-65535)"));
+            return Err(Error::invalid_input(
+                "Endpoint must specify a port (1-65535)",
+            ));
         }
         Ok(())
     }
@@ -333,14 +344,16 @@ impl OptionsBuilder {
         }
 
         if let Some(uri) = &self.database_uri
-            && uri.trim().is_empty() {
-                return Err(Error::invalid_input("database URI must not be empty"));
-            }
+            && uri.trim().is_empty()
+        {
+            return Err(Error::invalid_input("database URI must not be empty"));
+        }
 
         if let Some(dir) = &self.data_dir
-            && dir.as_os_str().is_empty() {
-                return Err(Error::invalid_input("data_dir must not be empty"));
-            }
+            && dir.as_os_str().is_empty()
+        {
+            return Err(Error::invalid_input("data_dir must not be empty"));
+        }
         Ok(())
     }
 }
@@ -547,7 +560,8 @@ impl TryFrom<SerdeOptions> for OptionsBuilder {
             b.with_peer_endpoint(endpoint)?;
         }
 
-        let user_key: KeyPair = sopts.client
+        let user_key: KeyPair = sopts
+            .client
             .user_private_key
             .parse::<PrivateKey>()
             .map_err(|e| Error::invalid_input(format!("invalid user private key: {e}")))?
@@ -560,7 +574,8 @@ impl TryFrom<SerdeOptions> for OptionsBuilder {
             }
         }
 
-        let device_key: KeyPair = sopts.client
+        let device_key: KeyPair = sopts
+            .client
             .device_private_key
             .parse::<PrivateKey>()
             .map_err(|e| Error::invalid_input(format!("invalid device private key: {e}")))?
@@ -569,7 +584,9 @@ impl TryFrom<SerdeOptions> for OptionsBuilder {
         if let Some(ref deviceid) = sopts.client.device_id {
             let fromid = Id::from(device_key.public_key());
             if deviceid != &fromid {
-                return Err(Error::invalid_input("deviceId does not match devicePrivateKey"));
+                return Err(Error::invalid_input(
+                    "deviceId does not match devicePrivateKey",
+                ));
             }
         }
         b.with_user_keypair(user_key);
@@ -629,8 +646,9 @@ fn expand_environ_vars(input: &str) -> Result<String> {
         if name.is_empty() {
             return Err(Error::invalid_input("empty environment variable name"));
         }
-        let value = env::var(name)
-            .map_err(|_| Error::invalid_input(format!("environment variable `{name}` is not set")))?;
+        let value = env::var(name).map_err(|_| {
+            Error::invalid_input(format!("environment variable `{name}` is not set"))
+        })?;
         expanded.push_str(&value);
         remaining = &after[end + 1..];
     }

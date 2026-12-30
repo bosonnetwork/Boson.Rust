@@ -22,7 +22,6 @@ use serde::Deserialize;
 use serde_json::Value;
 use std::collections::HashMap;
 
-
 #[derive(Clone, Debug, Deserialize)]
 pub struct Feature {
     #[serde(default)]

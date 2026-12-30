@@ -18,28 +18,16 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
-use std::{
-    any::Any,
-    time::SystemTime
-};
 use base64::Engine as _;
-use serde::{Serialize, Deserialize};
+use serde::{Deserialize, Serialize};
+use std::{any::Any, time::SystemTime};
 
-use boson_api::{
-    utils,
-    Id,
-    Identity,
-};
+use super::{ChannelInfo, OpaqueContact};
 use crate::{
+    ContactEditorHandler, ContactHandler, Result,
     contact::{Contact, ContactType},
-    ContactEditorHandler,
-    ContactHandler,
-    Result,
 };
-use super::{
-    ChannelInfo,
-    OpaqueContact
-};
+use boson_api::{Id, Identity, utils};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct ChannelMetadata {
@@ -52,51 +40,28 @@ pub(crate) struct ChannelMetadata {
 
 #[derive(Debug, Clone, Eq, Serialize, Deserialize)]
 pub struct PhotonContact {
-     #[serde(rename = "id", with = "utils::id")]
+    #[serde(rename = "id", with = "utils::id")]
     pub(crate) id: Id,
 
     #[serde(rename = "t")]
     pub(crate) contact_type: i32,
 
-    #[serde(
-        rename = "sk",
-        default, with = "utils::bytes_opt"
-    )]
+    #[serde(rename = "sk", default, with = "utils::bytes_opt")]
     pub(crate) session_key: Option<Vec<u8>>,
 
-    #[serde(
-        rename = "n",
-        default,
-        skip_serializing_if = "utils::is_default"
-    )]
+    #[serde(rename = "n", default, skip_serializing_if = "utils::is_default")]
     pub(crate) name: Option<String>,
 
-    #[serde(
-        rename = "r",
-        default,
-        skip_serializing_if = "utils::is_default"
-    )]
+    #[serde(rename = "r", default, skip_serializing_if = "utils::is_default")]
     pub(crate) remark: Option<String>,
 
-    #[serde(
-        rename = "ts",
-        default,
-        skip_serializing_if = "utils::is_default"
-    )]
+    #[serde(rename = "ts", default, skip_serializing_if = "utils::is_default")]
     pub(crate) tags: Option<String>,
 
-    #[serde(
-        rename = "m",
-        default,
-        skip_serializing_if = "utils::is_default"
-    )]
+    #[serde(rename = "m", default, skip_serializing_if = "utils::is_default")]
     pub(crate) muted: bool,
 
-    #[serde(
-        rename = "b",
-        default,
-        skip_serializing_if = "utils::is_default"
-    )]
+    #[serde(rename = "b", default, skip_serializing_if = "utils::is_default")]
     pub(crate) blocked: bool,
 
     #[serde(rename = "c")]
@@ -170,15 +135,9 @@ impl PhotonContact {
 
     pub(crate) fn to_opaque(&self, identity: &boson_api::CryptoIdentity) -> Result<OpaqueContact> {
         let encoded = self.serialize();
-        let encrypted = identity
-            .encrypt(identity.id(), &encoded)
-            .unwrap();
+        let encrypted = identity.encrypt(identity.id(), &encoded).unwrap();
 
-        Ok(OpaqueContact::new(
-            self.id,
-            self.revision,
-            encrypted
-        ))
+        Ok(OpaqueContact::new(self.id, self.revision, encrypted))
     }
 
     pub(crate) fn serialize(&self) -> Vec<u8> {
@@ -246,9 +205,9 @@ impl From<PhotonContact> for Contact {
 impl From<Contact> for PhotonContact {
     fn from(value: Contact) -> Self {
         let value: Box<dyn Any> = value;
-            *value
-                .downcast::<Self>()
-                .expect("not a PhotonContact object")
+        *value
+            .downcast::<Self>()
+            .expect("not a PhotonContact object")
     }
 }
 

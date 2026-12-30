@@ -19,15 +19,12 @@
 // SOFTWARE.
 
 use crate::{Error, Result};
-use boson_api::{utils, Id, PeerInfo};
+use boson_api::{Id, PeerInfo, utils};
 use serde::{Deserialize, Serialize};
 use std::fmt;
 
 #[derive(Clone, Serialize, Deserialize)]
-#[serde(
-    into = "AnnouncePeerRequestRaw",
-    try_from = "AnnouncePeerRequestRaw"
-)]
+#[serde(into = "AnnouncePeerRequestRaw", try_from = "AnnouncePeerRequestRaw")]
 pub(crate) struct AnnouncePeerRequest {
     token: i32,
     peer: PeerInfo,

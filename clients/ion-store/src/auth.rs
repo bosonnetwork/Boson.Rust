@@ -24,10 +24,10 @@ use std::{
     time::{SystemTime, UNIX_EPOCH},
 };
 
-use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine as _};
+use base64::{Engine as _, engine::general_purpose::URL_SAFE_NO_PAD};
 use boson_api::cbor::{self, Value as Cbor};
 
-use boson_api::{signature::KeyPair, Id};
+use boson_api::{Id, signature::KeyPair};
 
 use crate::{Error, Result};
 
@@ -69,9 +69,10 @@ impl TokenSource {
             .lock()
             .map_err(|_| Error::invalid_state("Ion Store token cache lock poisoned"))?;
         if let Some(token) = cache.token.as_ref()
-            && now < cache.expires_at - REFRESH_MARGIN_SECS {
-                return Ok(token.clone());
-            }
+            && now < cache.expires_at - REFRESH_MARGIN_SECS
+        {
+            return Ok(token.clone());
+        }
 
         let service_now = now + cache.clock_offset;
         let iat = service_now - TOKEN_BACKDATE_SECS;

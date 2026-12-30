@@ -23,14 +23,14 @@ use std::{
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
 
-use serde_json::{json, Map, Value};
+use serde_json::{Map, Value, json};
 
-use boson_api::{signature, CryptoIdentity, Id, Identity};
+use boson_api::{CryptoIdentity, Id, Identity, signature};
 
 use crate::{
+    Card, Credential, Error, Vouch,
     card::Service as CardService,
     w3c::{DIDDocument, VerifiableCredential, VerifiablePresentation},
-    Card, Credential, Error, Vouch,
 };
 
 fn trimmed_now() -> SystemTime {
@@ -41,7 +41,11 @@ fn trimmed_now() -> SystemTime {
     UNIX_EPOCH + Duration::from_secs(secs)
 }
 
-fn legacy_cbor_credential(issuer: &CryptoIdentity, name: &str, signed_at: SystemTime) -> Credential {
+fn legacy_cbor_credential(
+    issuer: &CryptoIdentity,
+    name: &str,
+    signed_at: SystemTime,
+) -> Credential {
     let mut claims = Map::new();
     claims.insert("name".to_string(), json!(name));
     let unsigned = Credential::unsigned(
@@ -65,7 +69,11 @@ fn legacy_cbor_credential(issuer: &CryptoIdentity, name: &str, signed_at: System
 fn card_sign_data_uses_utf8_json_and_legacy_cbor_fallback_works() {
     let identity = CryptoIdentity::new();
     let card = Card::builder(identity.clone())
-        .with_credential_by_claims("profile", "BosonProfile", HashMap::from([("name", "Alice")]))
+        .with_credential_by_claims(
+            "profile",
+            "BosonProfile",
+            HashMap::from([("name", "Alice")]),
+        )
         .unwrap()
         .with_service::<&str>(
             "homeNode",
@@ -190,21 +198,27 @@ fn credential_sign_data_uses_utf8_json_and_legacy_cbor_fallback_works() {
     ));
     assert!(legacy.is_genuine());
     assert!(legacy.validate().is_ok());
-    assert!(Credential::parse_bytes(&legacy.to_bytes().unwrap())
-        .unwrap()
-        .is_genuine());
+    assert!(
+        Credential::parse_bytes(&legacy.to_bytes().unwrap())
+            .unwrap()
+            .is_genuine()
+    );
     assert!(Credential::parse(&legacy.to_string()).unwrap().is_genuine());
 
     // W3C VerifiableCredential delegates verification through compact Credential.
     let vc = VerifiableCredential::from_credential(&legacy);
     assert!(vc.is_genuine());
     assert!(vc.validate().is_ok());
-    assert!(VerifiableCredential::parse(&vc.to_string())
-        .unwrap()
-        .is_genuine());
-    assert!(VerifiableCredential::parse_bytes(&vc.to_bytes().unwrap())
-        .unwrap()
-        .is_genuine());
+    assert!(
+        VerifiableCredential::parse(&vc.to_string())
+            .unwrap()
+            .is_genuine()
+    );
+    assert!(
+        VerifiableCredential::parse_bytes(&vc.to_bytes().unwrap())
+            .unwrap()
+            .is_genuine()
+    );
 }
 
 #[test]
@@ -213,7 +227,11 @@ fn vouch_sign_data_uses_utf8_json_and_legacy_cbor_fallback_works() {
     let vouch = Vouch::builder(holder.clone())
         .with_id("v1")
         .with_type("TestVouch")
-        .with_credential_by_claims("profile", "BosonProfile", HashMap::from([("name", "Alice")]))
+        .with_credential_by_claims(
+            "profile",
+            "BosonProfile",
+            HashMap::from([("name", "Alice")]),
+        )
         .unwrap()
         .build()
         .unwrap();
@@ -254,21 +272,31 @@ fn vouch_sign_data_uses_utf8_json_and_legacy_cbor_fallback_works() {
     ));
     assert!(legacy_vouch.is_genuine());
     assert!(legacy_vouch.validate().is_ok());
-    assert!(Vouch::parse_bytes(&legacy_vouch.to_bytes().unwrap())
-        .unwrap()
-        .is_genuine());
-    assert!(Vouch::parse(&legacy_vouch.to_string()).unwrap().is_genuine());
+    assert!(
+        Vouch::parse_bytes(&legacy_vouch.to_bytes().unwrap())
+            .unwrap()
+            .is_genuine()
+    );
+    assert!(
+        Vouch::parse(&legacy_vouch.to_string())
+            .unwrap()
+            .is_genuine()
+    );
 
     // W3C VerifiablePresentation delegates envelope check to Vouch::is_envelope_genuine.
     let vp = VerifiablePresentation::from_vouch(&legacy_vouch);
     assert!(vp.is_genuine());
     assert!(vp.validate().is_ok());
-    assert!(VerifiablePresentation::parse(&vp.to_string())
-        .unwrap()
-        .is_genuine());
-    assert!(VerifiablePresentation::parse_bytes(&vp.to_bytes().unwrap())
-        .unwrap()
-        .is_genuine());
+    assert!(
+        VerifiablePresentation::parse(&vp.to_string())
+            .unwrap()
+            .is_genuine()
+    );
+    assert!(
+        VerifiablePresentation::parse_bytes(&vp.to_bytes().unwrap())
+            .unwrap()
+            .is_genuine()
+    );
 }
 
 #[test]
@@ -289,7 +317,10 @@ fn w3c_is_genuine_rejects_malformed_ids_and_invalid_proof_metadata() {
     vc_json["id"] = json!("not-a-did-url");
     let bad_id_vc = VerifiableCredential::parse(&vc_json.to_string()).unwrap();
     assert!(!bad_id_vc.is_genuine());
-    assert!(matches!(bad_id_vc.validate(), Err(Error::InvalidSignature(_))));
+    assert!(matches!(
+        bad_id_vc.validate(),
+        Err(Error::InvalidSignature(_))
+    ));
 
     // Wrong proofPurpose must be rejected by Proof::is_valid_for before signature check.
     let mut vc_json: Value = serde_json::from_str(&vc.to_string()).unwrap();
@@ -323,7 +354,10 @@ fn w3c_is_genuine_rejects_malformed_ids_and_invalid_proof_metadata() {
     vp_json["id"] = json!("not-a-did-url");
     let bad_id_vp = VerifiablePresentation::parse(&vp_json.to_string()).unwrap();
     assert!(!bad_id_vp.is_genuine());
-    assert!(matches!(bad_id_vp.validate(), Err(Error::InvalidSignature(_))));
+    assert!(matches!(
+        bad_id_vp.validate(),
+        Err(Error::InvalidSignature(_))
+    ));
 
     let mut vp_json: Value = serde_json::from_str(&vp.to_string()).unwrap();
     vp_json["proof"]["proofPurpose"] = json!("capabilityInvocation");
@@ -340,81 +374,120 @@ fn canonical_json_validation_rejects_floats_nulls_and_out_of_range_integers() {
     let identity = CryptoIdentity::new();
 
     // Credential rejects float, null, u64 > i64::MAX, and nested float/null.
-    assert!(Credential::builder(identity.clone())
-        .with_id("c1")
-        .with_type("Test")
-        .with_claim("ratio", 1.5f64)
-        .build()
-        .is_err());
-    assert!(Credential::builder(identity.clone())
-        .with_id("c1")
-        .with_type("Test")
-        .with_claim("ratio", 0.5f32)
-        .build()
-        .is_err());
-    assert!(Credential::builder(identity.clone())
-        .with_id("c1")
-        .with_type("Test")
-        .with_claim("missing", Option::<String>::None)
-        .build()
-        .is_err());
-    assert!(Credential::builder(identity.clone())
-        .with_id("c1")
-        .with_type("Test")
-        .with_claim("tooBig", u64::MAX)
-        .build()
-        .is_err());
-    assert!(Credential::builder(identity.clone())
-        .with_id("c1")
-        .with_type("Test")
-        .with_claim("nested", json!({"ok": 1, "bad": [1.25]}))
-        .build()
-        .is_err());
+    assert!(
+        Credential::builder(identity.clone())
+            .with_id("c1")
+            .with_type("Test")
+            .with_claim("ratio", 1.5f64)
+            .build()
+            .is_err()
+    );
+    assert!(
+        Credential::builder(identity.clone())
+            .with_id("c1")
+            .with_type("Test")
+            .with_claim("ratio", 0.5f32)
+            .build()
+            .is_err()
+    );
+    assert!(
+        Credential::builder(identity.clone())
+            .with_id("c1")
+            .with_type("Test")
+            .with_claim("missing", Option::<String>::None)
+            .build()
+            .is_err()
+    );
+    assert!(
+        Credential::builder(identity.clone())
+            .with_id("c1")
+            .with_type("Test")
+            .with_claim("tooBig", u64::MAX)
+            .build()
+            .is_err()
+    );
+    assert!(
+        Credential::builder(identity.clone())
+            .with_id("c1")
+            .with_type("Test")
+            .with_claim("nested", json!({"ok": 1, "bad": [1.25]}))
+            .build()
+            .is_err()
+    );
 
     // Card::builder().with_service rejects float, null, and out-of-range integer.
-    assert!(Card::builder(identity.clone())
-        .with_service("svc", "Test", "https://example.com", HashMap::from([("w", 1.5f64)]))
-        .is_err());
-    assert!(Card::builder(identity.clone())
-        .with_service(
-            "svc",
-            "Test",
-            "https://example.com",
-            HashMap::from([("n", Value::Null)]),
-        )
-        .is_err());
-    assert!(Card::builder(identity.clone())
-        .with_service("svc", "Test", "https://example.com", HashMap::from([("big", u64::MAX)]))
-        .is_err());
+    assert!(
+        Card::builder(identity.clone())
+            .with_service(
+                "svc",
+                "Test",
+                "https://example.com",
+                HashMap::from([("w", 1.5f64)])
+            )
+            .is_err()
+    );
+    assert!(
+        Card::builder(identity.clone())
+            .with_service(
+                "svc",
+                "Test",
+                "https://example.com",
+                HashMap::from([("n", Value::Null)]),
+            )
+            .is_err()
+    );
+    assert!(
+        Card::builder(identity.clone())
+            .with_service(
+                "svc",
+                "Test",
+                "https://example.com",
+                HashMap::from([("big", u64::MAX)])
+            )
+            .is_err()
+    );
 
     // DIDDocument::builder().with_service rejects float and null.
-    assert!(DIDDocument::builder(identity.clone())
-        .with_service("svc", "Test", "https://example.com", HashMap::from([("w", 2.5f64)]))
-        .is_err());
-    assert!(DIDDocument::builder(identity.clone())
-        .with_service(
-            "svc",
-            "Test",
-            "https://example.com",
-            HashMap::from([("nested", json!({"x": null}))]),
-        )
-        .is_err());
+    assert!(
+        DIDDocument::builder(identity.clone())
+            .with_service(
+                "svc",
+                "Test",
+                "https://example.com",
+                HashMap::from([("w", 2.5f64)])
+            )
+            .is_err()
+    );
+    assert!(
+        DIDDocument::builder(identity.clone())
+            .with_service(
+                "svc",
+                "Test",
+                "https://example.com",
+                HashMap::from([("nested", json!({"x": null}))]),
+            )
+            .is_err()
+    );
 
     // VerifiableCredential rejects float and null.
-    assert!(VerifiableCredential::builder(identity.clone())
-        .with_id("vc1")
-        .unwrap()
-        .with_type("Test", "")
-        .unwrap()
-        .with_claim("score", 3.25f64)
-        .build()
-        .is_err());
-    assert!(VerifiableCredential::builder(identity)
-        .with_id("vc1")
-        .unwrap()
-        .with_type("Test", "")
-        .unwrap()
-        .with_claim("empty", Value::Null)
-        .build()
-        .is_err());
+    assert!(
+        VerifiableCredential::builder(identity.clone())
+            .with_id("vc1")
+            .unwrap()
+            .with_type("Test", "")
+            .unwrap()
+            .with_claim("score", 3.25f64)
+            .build()
+            .is_err()
+    );
+    assert!(
+        VerifiableCredential::builder(identity)
+            .with_id("vc1")
+            .unwrap()
+            .with_type("Test", "")
+            .unwrap()
+            .with_claim("empty", Value::Null)
+            .build()
+            .is_err()
+    );
 }

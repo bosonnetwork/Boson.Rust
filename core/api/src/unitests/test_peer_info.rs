@@ -18,14 +18,7 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
-use crate::{
-    signature,
-    signature::KeyPair,
-    CryptoIdentity,
-    Id,
-    PeerBuilder,
-    PeerInfo
-};
+use crate::{CryptoIdentity, Id, PeerBuilder, PeerInfo, signature, signature::KeyPair};
 
 #[cfg(test)]
 mod tests {
@@ -92,10 +85,9 @@ mod tests {
             .build()
             .expect("Failed to build peer info");
 
-        let encoded = crate::cbor::to_vec(&peer)
-            .expect("Failed to serialize PeerInfo");
-        let decoded = crate::cbor::from_slice::<PeerInfo>(&encoded)
-            .expect("Failed to deserialize PeerInfo");
+        let encoded = crate::cbor::to_vec(&peer).expect("Failed to serialize PeerInfo");
+        let decoded =
+            crate::cbor::from_slice::<PeerInfo>(&encoded).expect("Failed to deserialize PeerInfo");
 
         assert_eq!(peer.id(), decoded.id());
         assert_eq!(peer.endpoint(), decoded.endpoint());
@@ -232,16 +224,14 @@ mod tests {
 
         let invalid = PeerInfo::packed(pk, 0, None, None, sig, 0, String::new(), None);
 
-        let encoded = crate::cbor::to_vec(&invalid)
-            .expect("Failed to serialize invalid PeerInfo");
+        let encoded = crate::cbor::to_vec(&invalid).expect("Failed to serialize invalid PeerInfo");
 
         let rc: Result<PeerInfo, _> = crate::cbor::from_slice(&encoded);
         assert!(rc.is_err());
     }
 
     fn signed_peer(node: Option<&CryptoIdentity>) -> PeerInfo {
-        let builder = PeerBuilder::new("tcp://1.2.3.4:9000")
-            .with_fingerprint(7);
+        let builder = PeerBuilder::new("tcp://1.2.3.4:9000").with_fingerprint(7);
 
         let builder = if let Some(node) = node {
             builder.with_node(node)
@@ -280,7 +270,14 @@ mod tests {
     #[test]
     fn test_packed_does_not_verify() {
         let packed = PeerInfo::packed(
-            Id::random(), 0, None, None, vec![0; 64], 0, "tcp://x:1".into(), None,
+            Id::random(),
+            0,
+            None,
+            None,
+            vec![0; 64],
+            0,
+            "tcp://x:1".into(),
+            None,
         );
         assert!(!packed.is_valid());
     }
@@ -295,14 +292,20 @@ mod tests {
         assert_ne!(base, PeerInfo::digest(&pk, 2, None, None, 2, "e", None));
         assert_ne!(base, PeerInfo::digest(&pk, 1, None, None, 3, "e", None));
         assert_ne!(base, PeerInfo::digest(&pk, 1, None, None, 2, "f", None));
-        assert_ne!(base, PeerInfo::digest(&pk, 1, None, None, 2, "e", Some(&[1])));
+        assert_ne!(
+            base,
+            PeerInfo::digest(&pk, 1, None, None, 2, "e", Some(&[1]))
+        );
 
         let nid = [9u8; 32];
         let sig = [8u8; 64];
         let with_node = PeerInfo::digest(&pk, 1, Some(&nid), Some(&sig), 2, "e", None);
         assert_ne!(base, with_node);
         // Without a node signature the node id is ignored.
-        assert_eq!(base, PeerInfo::digest(&pk, 1, Some(&nid), None, 2, "e", None));
+        assert_eq!(
+            base,
+            PeerInfo::digest(&pk, 1, Some(&nid), None, 2, "e", None)
+        );
     }
 
     #[test]

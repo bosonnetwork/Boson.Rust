@@ -27,10 +27,7 @@ use crate::{
     },
     rpc::TargetInfo,
 };
-use boson_api::{
-    Id,
-    NodeInfo,
-};
+use boson_api::{Id, NodeInfo};
 
 fn make_id(first_byte: u8, last_byte: u8) -> Id {
     let mut bytes = [0u8; Id::BYTES];
@@ -115,10 +112,12 @@ mod tests {
         closest.fill();
 
         let local_id = *rt.nodeid();
-        assert!(!closest
-            .entries()
-            .iter()
-            .any(|entry| entry.id() == &local_id));
+        assert!(
+            !closest
+                .entries()
+                .iter()
+                .any(|entry| entry.id() == &local_id)
+        );
 
         let mut previous = None;
         for entry in closest.entries() {
@@ -143,10 +142,12 @@ mod tests {
 
         assert!(!closest.is_full());
 
-        assert!(closest
-            .entries()
-            .iter()
-            .all(|entry| entry.socket_addr().port() % 2 == 0));
+        assert!(
+            closest
+                .entries()
+                .iter()
+                .all(|entry| entry.socket_addr().port() % 2 == 0)
+        );
 
         let rt = make_split_rt();
         let target = make_id(0x80, 1);
@@ -155,10 +156,12 @@ mod tests {
         closest.set_filter(|entry| entry.id().as_bytes()[0] == 0x80);
         closest.fill();
 
-        assert!(closest
-            .entries()
-            .iter()
-            .all(|entry| entry.id().as_bytes()[0] == 0x80));
+        assert!(
+            closest
+                .entries()
+                .iter()
+                .all(|entry| entry.id().as_bytes()[0] == 0x80)
+        );
         assert!(closest.size() >= 1);
     }
 
@@ -171,14 +174,18 @@ mod tests {
         closest.set_filter(|_| true);
         closest.fill();
 
-        assert!(!closest
-            .entries()
-            .iter()
-            .any(|entry| entry.id() == &local_id));
-        assert!(closest
-            .entries()
-            .iter()
-            .all(|entry| entry.id() != &local_id));
+        assert!(
+            !closest
+                .entries()
+                .iter()
+                .any(|entry| entry.id() == &local_id)
+        );
+        assert!(
+            closest
+                .entries()
+                .iter()
+                .all(|entry| entry.id() != &local_id)
+        );
     }
 
     #[test]
@@ -222,19 +229,12 @@ mod tests {
 
         closest.fill();
 
-        let expected_ids: Vec<Id> = closest
-            .entries()
-            .iter()
-            .map(|entry| *entry.id())
-            .collect();
+        let expected_ids: Vec<Id> = closest.entries().iter().map(|entry| *entry.id()).collect();
         let entries: Vec<KBucketEntry> = closest.into();
 
         assert_eq!(entries.len(), 3);
         assert_eq!(
-            entries
-                .iter()
-                .map(|entry| *entry.id())
-                .collect::<Vec<_>>(),
+            entries.iter().map(|entry| *entry.id()).collect::<Vec<_>>(),
             expected_ids
         );
         assert!(entries.iter().all(|entry| entry.id() != rt.nodeid()));

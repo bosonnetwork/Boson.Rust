@@ -20,7 +20,6 @@
 
 use serde::{Deserialize, Serialize};
 
-
 /// OAuth provider advertised by the Director.
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 pub struct AuthProvider {

@@ -18,23 +18,17 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
-use std::result::Result as StdResult;
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
+use std::result::Result as StdResult;
 
-use boson_api::{
-    cbor::{self, Value as CborValue},
-    Id,
-};
-use crate::{Error, Result};
-use crate::internal::{
-    ChannelInfo,
-    ContactSync,
-};
+use super::{error::RPCError, method::Method};
 use crate::SessionInfo;
-use super::{
-    error::RPCError,
-    method::Method,
+use crate::internal::{ChannelInfo, ContactSync};
+use crate::{Error, Result};
+use boson_api::{
+    Id,
+    cbor::{self, Value as CborValue},
 };
 
 #[derive(Debug, Deserialize)]
@@ -72,9 +66,8 @@ impl Value {
     }
 
     fn decode<T: DeserializeOwned>(value: CborValue) -> Result<T> {
-        cbor::from_value(&value).map_err(|error|
-            Error::encoding(format!("Malformed response parameters: {error}"))
-        )
+        cbor::from_value(&value)
+            .map_err(|error| Error::encoding(format!("Malformed response parameters: {error}")))
     }
 
     fn from_result(method: Method, value: CborValue) -> Result<Self> {
@@ -109,9 +102,7 @@ impl Value {
             (Method::ChannelMembersRoleUpdate, value) => {
                 Ok(Self::ChannelMembersRoleUpdate(Self::decode(value)?))
             }
-            (Method::ChannelMembersBan, value) => {
-                Ok(Self::ChannelMembersBan(Self::decode(value)?))
-            }
+            (Method::ChannelMembersBan, value) => Ok(Self::ChannelMembersBan(Self::decode(value)?)),
             (Method::ChannelMembersUnban, value) => {
                 Ok(Self::ChannelMembersUnban(Self::decode(value)?))
             }
@@ -160,11 +151,8 @@ impl RpcResponse {
     }
 
     pub(crate) fn deserialize(payload: &[u8]) -> Result<Self> {
-        cbor::from_slice(payload).map_err(|e|
-            Error::encoding(format!(
-                "deserializing rpc response error: {e}")
-            )
-        )
+        cbor::from_slice(payload)
+            .map_err(|e| Error::encoding(format!("deserializing rpc response error: {e}")))
     }
 }
 

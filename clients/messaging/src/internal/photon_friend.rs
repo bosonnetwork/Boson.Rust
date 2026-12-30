@@ -26,20 +26,9 @@ use std::{
     time::SystemTime,
 };
 
-use boson_api::{
-    CryptoContext,
-    Id,
-};
-use crate::{
-    ContactType,
-    ContactHandler,
-    ContactEditorHandler,
-    Result,
-};
-use crate::internal::{
-    OpaqueContact,
-    PhotonContact,
-};
+use crate::internal::{OpaqueContact, PhotonContact};
+use crate::{ContactEditorHandler, ContactHandler, ContactType, Result};
+use boson_api::{CryptoContext, Id};
 
 #[derive(Debug, Clone, Eq)]
 pub(crate) struct PhotonFriend {
@@ -47,11 +36,7 @@ pub(crate) struct PhotonFriend {
 }
 
 impl PhotonFriend {
-    pub(crate) fn create(
-        id: Id,
-        session_key: Vec<u8>,
-        remark: Option<String>,
-    ) -> Self {
+    pub(crate) fn create(id: Id, session_key: Vec<u8>, remark: Option<String>) -> Self {
         let created_at = boson_api::as_ms!(SystemTime::now()) as i64;
         Self::from(PhotonContact {
             id,
@@ -77,20 +62,14 @@ impl PhotonFriend {
         self.contact.revision = revision;
     }
 
-    pub(crate) fn to_opaque(
-        &self,
-        context: Rc<RefCell<CryptoContext>>
-    ) -> Result<OpaqueContact> {
+    pub(crate) fn to_opaque(&self, context: Rc<RefCell<CryptoContext>>) -> Result<OpaqueContact> {
         let encoded = self.contact.serialize();
-        let encrypted = context
-            .borrow_mut()
-            .encrypt(encoded.as_slice())
-            .unwrap();
+        let encrypted = context.borrow_mut().encrypt(encoded.as_slice()).unwrap();
 
         Ok(OpaqueContact::new(
             *self.contact.id(),
             self.contact.revision(),
-            encrypted
+            encrypted,
         ))
     }
 }

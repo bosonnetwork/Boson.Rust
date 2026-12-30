@@ -29,14 +29,14 @@ use std::{
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
-use boson_api::{utils, CryptoIdentity, Id};
+use boson_api::{CryptoIdentity, Id, utils};
 
 use crate::{
+    Credential, DIDUrl, Error, Result, VerificationMethod,
     date::date_opt,
     did_constants as constants,
     proof::{Proof, ProofPurpose, ProofType},
     w3c::VerifiableCredentialBuilder as VCBuilder,
-    Credential, DIDUrl, Error, Result, VerificationMethod,
 };
 
 #[derive(Debug, Clone, Eq, Serialize, Deserialize)]
@@ -51,18 +51,10 @@ pub struct VerifiableCredential {
     #[serde(rename = "id")]
     id: String,
 
-    #[serde(
-        rename = "type",
-        default,
-        skip_serializing_if = "utils::is_default"
-    )]
+    #[serde(rename = "type", default, skip_serializing_if = "utils::is_default")]
     types: Option<Vec<String>>,
 
-    #[serde(
-        rename = "name",
-        default,
-        skip_serializing_if = "utils::is_default"
-    )]
+    #[serde(rename = "name", default, skip_serializing_if = "utils::is_default")]
     name: Option<String>,
 
     #[serde(
@@ -72,17 +64,14 @@ pub struct VerifiableCredential {
     )]
     description: Option<String>,
 
-    #[serde(
-        rename = "issuer",
-        with = "crate::w3c::format::did_id"
-    )]
+    #[serde(rename = "issuer", with = "crate::w3c::format::did_id")]
     issuer: Id,
 
     #[serde(
         rename = "validFrom",
         default,
         skip_serializing_if = "Option::is_none",
-        with = "date_opt",
+        with = "date_opt"
     )]
     valid_from: Option<SystemTime>,
 
@@ -90,18 +79,14 @@ pub struct VerifiableCredential {
         rename = "validUntil",
         default,
         skip_serializing_if = "Option::is_none",
-        with = "date_opt",
+        with = "date_opt"
     )]
     valid_until: Option<SystemTime>,
 
     #[serde(rename = "credentialSubject")]
     subject: CredentialSubject,
 
-    #[serde(
-        rename = "proof",
-        default,
-        skip_serializing_if = "Option::is_none"
-    )]
+    #[serde(rename = "proof", default, skip_serializing_if = "Option::is_none")]
     proof: Option<Proof>,
 }
 
@@ -362,7 +347,9 @@ impl VerifiableCredential {
         Credential::signed(
             self.to_unsigned_boson_credential(),
             self.proof.as_ref().map(|proof| proof.created()),
-            self.proof.as_ref().map(|proof| proof.proof_value().to_vec()),
+            self.proof
+                .as_ref()
+                .map(|proof| proof.proof_value().to_vec()),
         )
     }
 
@@ -474,10 +461,7 @@ impl PartialEq for VerifiableCredential {
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct CredentialSubject {
-    #[serde(
-        rename = "id",
-        with = "crate::w3c::format::did_id",
-    )]
+    #[serde(rename = "id", with = "crate::w3c::format::did_id")]
     id: Id,
 
     #[serde(flatten)]

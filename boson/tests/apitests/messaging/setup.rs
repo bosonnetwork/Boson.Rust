@@ -20,7 +20,7 @@
 
 use std::{
     env, fs,
-    future::{poll_fn, Future},
+    future::{Future, poll_fn},
     io::ErrorKind,
     panic::{self, AssertUnwindSafe},
     path::Path,
@@ -32,9 +32,9 @@ use std::{
 use tokio::sync::OnceCell;
 
 use boson::{
+    Id,
     messaging::{Options as MessagingOptions, OptionsBuilder as MessagingOptionsBuilder},
     signature::KeyPair,
-    Id,
 };
 
 use crate::testenv;
@@ -98,8 +98,8 @@ fn required_var<T: FromStr>(
 where
     T::Err: std::fmt::Display,
 {
-    let value = lookup(name)
-        .ok_or_else(|| format!("Set {name} for the live messaging API tests"))?;
+    let value =
+        lookup(name).ok_or_else(|| format!("Set {name} for the live messaging API tests"))?;
     value
         .parse::<T>()
         .map_err(|error| format!("Invalid {name}: {error}"))
@@ -126,9 +126,7 @@ fn options_builder_with(
     builder.with_peer_id(peer_id);
     builder
         .with_peer_endpoint(format!("mqtts://{host}:{port}"))
-        .map_err(|error| {
-            format!("Invalid messaging endpoint 'mqtts://{host}:{port}': {error}")
-        })?;
+        .map_err(|error| format!("Invalid messaging endpoint 'mqtts://{host}:{port}': {error}"))?;
     builder.with_user_keypair(user_key);
     builder.with_device_keypair(device_key);
     builder.with_data_dir(data_dir);
@@ -159,13 +157,13 @@ where
     F: Future<Output = T>,
 {
     let mut future = std::pin::pin!(future);
-    poll_fn(|cx| {
-        match panic::catch_unwind(AssertUnwindSafe(|| future.as_mut().poll(cx))) {
+    poll_fn(
+        |cx| match panic::catch_unwind(AssertUnwindSafe(|| future.as_mut().poll(cx))) {
             Ok(Poll::Ready(value)) => Poll::Ready(Ok(value)),
             Ok(Poll::Pending) => Poll::Pending,
             Err(payload) => Poll::Ready(Err(payload)),
-        }
-    })
+        },
+    )
     .await
 }
 
@@ -224,9 +222,7 @@ mod tests {
             "BOSON_TEST_SUPER_NODE_HOST" => Some("messaging.example.test".to_owned()),
             "BOSON_TEST_MESSAGING_PORT" => Some("9443".to_owned()),
             "BOSON_TEST_MESSAGING_ALICE_USER_KEY" => Some(alice_user.private_key().to_base58()),
-            "BOSON_TEST_MESSAGING_ALICE_DEVICE_KEY" => {
-                Some(alice_device.private_key().to_base58())
-            }
+            "BOSON_TEST_MESSAGING_ALICE_DEVICE_KEY" => Some(alice_device.private_key().to_base58()),
             "BOSON_TEST_MESSAGING_BOB_USER_KEY" => Some(bob_user.private_key().to_base58()),
             "BOSON_TEST_MESSAGING_BOB_DEVICE_KEY" => Some(bob_device.private_key().to_base58()),
             _ => None,

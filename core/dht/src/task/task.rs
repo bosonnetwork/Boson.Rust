@@ -20,11 +20,11 @@
 
 use crate::{
     dht::DHT,
-    msg::{msg::TxId, Message},
-    rpc::{listener::Listener, rpccall, RpcCall, Target},
+    msg::{Message, msg::TxId},
+    rpc::{RpcCall, Target, listener::Listener, rpccall},
     task::task_listener::TaskListener,
 };
-use boson_api::{Network, EasyHandler};
+use boson_api::{EasyHandler, Network};
 use log::{debug, warn};
 use std::{
     any::Any,
@@ -66,11 +66,7 @@ static NEXT_TASKID: AtomicI32 = AtomicI32::new(0);
 
 fn next_taskid_after(current: TaskId) -> TaskId {
     let next = current.wrapping_add(1);
-    if next == 0 {
-        1
-    } else {
-        next
-    }
+    if next == 0 { 1 } else { next }
 }
 
 fn next_taskid() -> TaskId {
@@ -219,7 +215,7 @@ pub(crate) trait Task {
         } else if self.is_completed() {
             l.completed(task);
             l.ended(task);
-        } 
+        }
 
         self.data_mut().listener = Some(l);
     }
@@ -399,7 +395,9 @@ pub(crate) trait Task {
         let mut call = RpcCall::new(target, msg);
         call.set_listener(listener);
 
-        if let Some(v) = handler { v.cb(&()) }
+        if let Some(v) = handler {
+            v.cb(&())
+        }
         self.data_mut().inflights.insert(call.txid());
 
         let dht = self.dht();

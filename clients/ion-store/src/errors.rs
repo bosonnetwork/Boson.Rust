@@ -271,7 +271,12 @@ impl IonStoreError {
     }
 
     pub fn decryption(message: impl Into<String>) -> Self {
-        Self::new(ErrorKind::Decryption, NO_HTTP_STATUS, NO_ERROR_CODE, message)
+        Self::new(
+            ErrorKind::Decryption,
+            NO_HTTP_STATUS,
+            NO_ERROR_CODE,
+            message,
+        )
     }
 
     pub fn kind(&self) -> ErrorKind {
@@ -308,22 +313,26 @@ impl IonStoreError {
                     .and_then(Value::as_i64)
                     .map(|v| v as i32)
                     .unwrap_or(NO_ERROR_CODE);
-                message = value.get("message").and_then(Value::as_str).map(str::to_owned);
+                message = value
+                    .get("message")
+                    .and_then(Value::as_str)
+                    .map(str::to_owned);
                 if let Some(Value::Object(nested_value)) = value.get("nested") {
                     let nested_status = nested_value
                         .get("statusCode")
                         .and_then(Value::as_i64)
                         .map(|v| v as u16);
-                    let peer_message = nested_value
-                        .get("message")
-                        .and_then(Value::as_str)
-                        .or_else(|| {
-                            nested_value
-                                .get("error")
-                                .and_then(Value::as_object)
-                                .and_then(|error| error.get("message"))
-                                .and_then(Value::as_str)
-                        });
+                    let peer_message =
+                        nested_value
+                            .get("message")
+                            .and_then(Value::as_str)
+                            .or_else(|| {
+                                nested_value
+                                    .get("error")
+                                    .and_then(Value::as_object)
+                                    .and_then(|error| error.get("message"))
+                                    .and_then(Value::as_str)
+                            });
                     nested = describe_nested(nested_status, peer_message);
                 }
             }
@@ -337,15 +346,13 @@ impl IonStoreError {
             .and_then(ErrorKind::from_type)
             .or_else(|| ErrorKind::from_code(code))
             .unwrap_or(ErrorKind::Unknown);
-        let message = message
-            .filter(|m| !m.is_empty())
-            .unwrap_or_else(|| {
-                if kind == ErrorKind::Unknown {
-                    format!("HTTP {status}")
-                } else {
-                    kind.default_message().to_owned()
-                }
-            });
+        let message = message.filter(|m| !m.is_empty()).unwrap_or_else(|| {
+            if kind == ErrorKind::Unknown {
+                format!("HTTP {status}")
+            } else {
+                kind.default_message().to_owned()
+            }
+        });
         let display_message = match &nested {
             Some(nested) => format!("{message} ({nested})"),
             None => message,

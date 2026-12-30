@@ -21,7 +21,7 @@
 use base64::Engine as _;
 
 use boson::director::{DirectorGuest, EnrollmentCode, GuestClient, GuestOptions, PairingCode};
-use boson::{signature::KeyPair, Id};
+use boson::{Id, signature::KeyPair};
 use serde_json::Value;
 use tokio::{
     io::{AsyncReadExt, AsyncWriteExt},
@@ -86,9 +86,11 @@ fn guest_options_build_client_and_derive_authenticated_client() {
     );
     assert_eq!(guest.node_id(), Some(&node_id));
     assert!(!guest.is_closed());
-    assert!(guest
-        .authorize_url("google", "https://app.example/callback")
-        .is_ok());
+    assert!(
+        guest
+            .authorize_url("google", "https://app.example/callback")
+            .is_ok()
+    );
 
     let client = guest
         .client(Id::from(user_key.public_key()), device_key)
@@ -257,10 +259,12 @@ async fn guest_device_registration_and_sign_in() {
         .await
         .unwrap();
     assert_eq!(registration.registration_id(), "reg-1");
-    assert!(registration
-        .pairing_code()
-        .to_string()
-        .starts_with("boson:pair:1:reg-1:"));
+    assert!(
+        registration
+            .pairing_code()
+            .to_string()
+            .starts_with("boson:pair:1:reg-1:")
+    );
     let approval = guest
         .finish_device_registration(&registration)
         .await
@@ -330,23 +334,27 @@ async fn guest_recovery_and_enrollment_flows() {
         expected_user_message.extend_from_slice(request_id.as_bytes());
         expected_user_message.extend_from_slice(expected_user_id.as_bytes());
         expected_user_message.extend_from_slice(&nonce);
-        assert!(server_user_key.public_key().verify(
-            &expected_user_message,
-            &base64::engine::general_purpose::URL_SAFE_NO_PAD
-                .decode(body["userSig"].as_str().unwrap())
-                .unwrap(),
-        ));
+        assert!(
+            server_user_key.public_key().verify(
+                &expected_user_message,
+                &base64::engine::general_purpose::URL_SAFE_NO_PAD
+                    .decode(body["userSig"].as_str().unwrap())
+                    .unwrap(),
+            )
+        );
         let mut expected_device_message = b"boson:sig:1:enroll-claim".to_vec();
         expected_device_message.extend_from_slice(node_id.as_bytes());
         expected_device_message.extend_from_slice(request_id.as_bytes());
         expected_device_message.extend_from_slice(expected_device_id.as_bytes());
         expected_device_message.extend_from_slice(&nonce);
-        assert!(server_device_key.public_key().verify(
-            &expected_device_message,
-            &base64::engine::general_purpose::URL_SAFE_NO_PAD
-                .decode(body["deviceSig"].as_str().unwrap())
-                .unwrap(),
-        ));
+        assert!(
+            server_device_key.public_key().verify(
+                &expected_device_message,
+                &base64::engine::general_purpose::URL_SAFE_NO_PAD
+                    .decode(body["deviceSig"].as_str().unwrap())
+                    .unwrap(),
+            )
+        );
         respond(
             &mut stream,
             "201 Created",

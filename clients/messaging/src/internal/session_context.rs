@@ -18,26 +18,11 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
-use std::{
-    cell::RefCell,
-    collections::hash_map::Entry,
-    collections::HashMap,
-    rc::Rc,
-    sync::Arc,
-};
+use std::{cell::RefCell, collections::HashMap, collections::hash_map::Entry, rc::Rc, sync::Arc};
 
-use boson_api::{
-    CryptoContext,
-    CryptoIdentity,
-    Id,
-    Identity,
-};
-use crate::{
-    contact::ContactType,
-    Error,
-    Result,
-};
 use super::PhotonContact;
+use crate::{Error, Result, contact::ContactType};
+use boson_api::{CryptoContext, CryptoIdentity, Id, Identity};
 
 pub(crate) struct SessionContextFactory {
     user_identity: Arc<CryptoIdentity>,
@@ -56,9 +41,9 @@ impl SessionContextFactory {
     }
 
     pub(crate) fn create(&self, contact: &PhotonContact) -> Result<SessionContext> {
-        let encrypted = contact.session_key().ok_or_else(|| {
-            Error::invalid_state("Contact session key is missing")
-        })?;
+        let encrypted = contact
+            .session_key()
+            .ok_or_else(|| Error::invalid_state("Contact session key is missing"))?;
         if contact.contact_type == ContactType::Auto as i32 {
             return Err(Error::invalid_state("Auto contact has no session"));
         }
@@ -66,15 +51,13 @@ impl SessionContextFactory {
         let session_key = {
             let self_context = self.self_context.borrow();
             self_context.reset_nonce();
-            self_context.decrypt(encrypted)
-                .map_err(|error| Error::invalid_state(
-                    format!("Failed to decrypt contact session key: {error}")
-                ))?
+            self_context.decrypt(encrypted).map_err(|error| {
+                Error::invalid_state(format!("Failed to decrypt contact session key: {error}"))
+            })?
         };
-        let session_identity = Arc::new(CryptoIdentity::try_from(session_key.as_slice())
-            .map_err(|error| Error::invalid_state(
-                format!("Invalid contact session key: {error}")
-            ))?);
+        let session_identity = Arc::new(CryptoIdentity::try_from(session_key.as_slice()).map_err(
+            |error| Error::invalid_state(format!("Invalid contact session key: {error}")),
+        )?);
 
         if contact.contact_type == ContactType::Channel as i32 {
             Ok(SessionContext::for_channel(
@@ -102,13 +85,13 @@ enum ContextKind {
 
 #[derive(Clone)]
 pub(crate) struct SessionContext {
-    contact_id          : Id,
-    user_identity       : Arc<CryptoIdentity>,
-    session_identity    : Arc<CryptoIdentity>,
+    contact_id: Id,
+    user_identity: Arc<CryptoIdentity>,
+    session_identity: Arc<CryptoIdentity>,
 
-    rx_crypto_context   : Option<CryptoContext>,
-    tx_crypto_context   : Option<CryptoContext>,
-    kind                : ContextKind,
+    rx_crypto_context: Option<CryptoContext>,
+    tx_crypto_context: Option<CryptoContext>,
+    kind: ContextKind,
 }
 
 impl SessionContext {
@@ -141,7 +124,12 @@ impl SessionContext {
         user_identity: Arc<CryptoIdentity>,
         session_identity: Arc<CryptoIdentity>,
     ) -> Self {
-        Self::new(userid, user_identity, session_identity, ContextKind::Channel(HashMap::new()))
+        Self::new(
+            userid,
+            user_identity,
+            session_identity,
+            ContextKind::Channel(HashMap::new()),
+        )
     }
 
     /// Uses the user's private key and the session's public key, as in the wire protocol.
@@ -156,7 +144,6 @@ impl SessionContext {
     }
 
     pub(crate) fn rx_crypto_context(&mut self) -> Result<&mut CryptoContext> {
-
         if self.rx_crypto_context.is_none() {
             let context = self
                 .session_identity
@@ -244,7 +231,8 @@ impl Identity for SessionContext {
         nonce: &[u8],
         cipher: &[u8],
     ) -> boson_api::ApiResult<Vec<u8>> {
-        self.session_identity.decrypt_with_nonce(sender, nonce, cipher)
+        self.session_identity
+            .decrypt_with_nonce(sender, nonce, cipher)
     }
 
     fn encrypt_with_nonce_into(

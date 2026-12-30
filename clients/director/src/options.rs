@@ -22,8 +22,8 @@ use std::fmt;
 use url::Url;
 
 use boson_api::{
-    signature::{KeyPair, PrivateKey},
     Id,
+    signature::{KeyPair, PrivateKey},
 };
 
 use crate::{Error, Result};

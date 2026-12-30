@@ -17,8 +17,8 @@ use std::{
 };
 use tokio::{net::TcpStream, runtime, sync::oneshot, task};
 
-use crate::{connection::ProxyConnection, connection_handler::ConnectionHandler, packet, Result};
-use boson_api::{cryptobox, CryptoContext, Id};
+use crate::{Result, connection::ProxyConnection, connection_handler::ConnectionHandler, packet};
+use boson_api::{CryptoContext, Id, cryptobox};
 
 const DATA_OVERHEAD: usize = 3 + cryptobox::Nonce::BYTES + cryptobox::CryptoBox::MAC_BYTES;
 const CHUNK: usize = 32_000;
@@ -275,7 +275,11 @@ fn run(dir: Direction, threads: usize, conns: usize, mb: usize) -> f64 {
 
 fn report(label: &str, dir: Direction, threads: usize, conns: usize, mb: usize) {
     let mbps = run(dir, threads, conns, mb);
-    let name = if dir == Direction::Download { "download" } else { "upload  " };
+    let name = if dir == Direction::Download {
+        "download"
+    } else {
+        "upload  "
+    };
     println!(
         "BENCH {label:<28} {name} threads={threads} conns/thread={conns} -> {mbps:9.1} MB/s ({:.2} Gbit/s)",
         mbps * 8.0 / 1000.0
@@ -328,7 +332,11 @@ fn bench_codec() {
         std::hint::black_box(client.encrypt(&plain).unwrap());
     });
     time_mbps("Data::encode (full send path)", CHUNK, iters, || {
-        std::hint::black_box(packet::Data::new(plain.to_vec()).encode(&mut client).unwrap());
+        std::hint::black_box(
+            packet::Data::new(plain.to_vec())
+                .encode(&mut client)
+                .unwrap(),
+        );
     });
     let cipher = client.encrypt(&plain).unwrap();
     time_mbps("decrypt (alloc+crypto+copies)", CHUNK, iters, || {

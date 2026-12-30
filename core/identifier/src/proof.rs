@@ -22,11 +22,11 @@ use std::{fmt, time::SystemTime};
 
 use serde::{Deserialize, Serialize};
 
-use boson_api::{signature, utils, Id};
+use boson_api::{Id, signature, utils};
 
 use crate::{
-    date::{date, to_millis},
     DIDUrl, VerificationMethod,
+    date::{date, to_millis},
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]

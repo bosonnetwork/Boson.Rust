@@ -25,7 +25,6 @@ use crate::SessionInfo;
 /// should implement this interface and register with a session management
 /// mechanism.
 pub trait SessionListener: Send + Sync {
-
     /// Called when a new session is created.
     /// This method notifies the implementing class of newly established sessions,
     /// providing session details for further processing or tracking.

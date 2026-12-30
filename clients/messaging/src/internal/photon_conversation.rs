@@ -18,37 +18,22 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
-use std::{
-    any::Any,
-    hash::Hash,
-    time::SystemTime,
-};
+use std::{any::Any, hash::Hash, time::SystemTime};
 
-use boson_api::Id;
+use super::{PhotonContact, PhotonMessage, SessionContext, SessionContextFactory};
 use crate::{
-    InviteTicket,
-    Conversation,
-    ConversationHandler,
-    Error,
-    MessageHandler,
-    Result,
+    ContactHandler, Conversation, ConversationHandler, Error, InviteTicket, MessageHandler, Result,
     contact::{Contact, ContactType},
-    ContactHandler,
 };
-use super::{
-    PhotonContact,
-    PhotonMessage,
-    SessionContext,
-    SessionContextFactory,
-};
+use boson_api::Id;
 
 #[derive(Clone)]
 pub struct PhotonConversation {
-    contact         : PhotonContact,
-    session_context : Option<SessionContext>,
+    contact: PhotonContact,
+    session_context: Option<SessionContext>,
 
-    last_message    : Option<PhotonMessage>,
-    preview         : Option<String>,
+    last_message: Option<PhotonMessage>,
+    preview: Option<String>,
 }
 
 impl PhotonConversation {
@@ -58,10 +43,7 @@ impl PhotonConversation {
         Self::with_message(contact, None)
     }
 
-    pub(crate) fn with_message(
-        contact: PhotonContact,
-        message: Option<PhotonMessage>,
-    ) -> Self {
+    pub(crate) fn with_message(contact: PhotonContact, message: Option<PhotonMessage>) -> Self {
         let mut conversation = Self {
             contact,
             last_message: None,
@@ -88,7 +70,12 @@ impl PhotonConversation {
             if body.chars().count() < Self::MAX_SNIPPET_LENGTH {
                 body.to_string()
             } else {
-                format!("{}...", body.chars().take(Self::MAX_SNIPPET_LENGTH - 3).collect::<String>())
+                format!(
+                    "{}...",
+                    body.chars()
+                        .take(Self::MAX_SNIPPET_LENGTH - 3)
+                        .collect::<String>()
+                )
             }
         } else if content_type.starts_with("image/") {
             "(Image)".into()
@@ -108,10 +95,14 @@ impl PhotonConversation {
     }
 
     pub(crate) fn update(&mut self, message: PhotonMessage) -> Result<()> {
-        if message.conversation_id()
+        if message
+            .conversation_id()
             .map(|id| id != self.contact.id())
-            .unwrap_or(true) {
-            return Err(Error::invalid_input("Message does not match the conversation"));
+            .unwrap_or(true)
+        {
+            return Err(Error::invalid_input(
+                "Message does not match the conversation",
+            ));
         }
 
         self.preview = Self::preview_for(&message)?;
@@ -182,7 +173,8 @@ impl ConversationHandler for PhotonConversation {
     }
 
     fn updated_at(&self) -> Option<SystemTime> {
-        self.last_message.as_ref()
+        self.last_message
+            .as_ref()
             .and_then(|message| message.received_at().or(message.sent_at()))
     }
 }

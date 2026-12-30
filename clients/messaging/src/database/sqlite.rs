@@ -18,34 +18,17 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
-use std::{
-    fs, fmt,
-    path::Path,
-    time::SystemTime,
-};
 use diesel::{
+    Connection as _, OptionalExtension, QueryableByName, RunQueryDsl, SqliteConnection,
     connection::SimpleConnection,
     sql_query,
-    sql_types::{
-        BigInt,
-        Binary,
-        Integer,
-        Nullable,
-        Text,
-    },
-    Connection as _,
-    OptionalExtension,
-    QueryableByName,
-    RunQueryDsl,
-    SqliteConnection,
+    sql_types::{BigInt, Binary, Integer, Nullable, Text},
 };
+use std::{fmt, fs, path::Path, time::SystemTime};
 
-use boson_api::Id;
+use super::{MessagingStore, dialect::*};
 use crate::{Error, Result};
-use super::{
-    dialect::*,
-    MessagingStore,
-};
+use boson_api::Id;
 
 pub(crate) struct SqliteStore {
     connection: Option<SqliteConnection>,
@@ -57,9 +40,9 @@ impl SqliteStore {
     }
 
     fn conn(&mut self) -> Result<&mut SqliteConnection> {
-        self.connection.as_mut().ok_or_else(||
-            Error::invalid_state("The sqlite database is not open")
-        )
+        self.connection
+            .as_mut()
+            .ok_or_else(|| Error::invalid_state("The sqlite database is not open"))
     }
 }
 
@@ -256,9 +239,9 @@ pub(crate) struct RecordFriendRequest {
 
 fn upsert_revision(conn: &mut SqliteConnection, revision: i32) -> diesel::result::QueryResult<()> {
     sql_query(UPSERT_CONTACTS_REVISION)
-    .bind::<Integer, _>(revision)
-    .bind::<BigInt, _>(now_ms())
-    .execute(conn)?;
+        .bind::<Integer, _>(revision)
+        .bind::<BigInt, _>(now_ms())
+        .execute(conn)?;
     Ok(())
 }
 
@@ -267,31 +250,34 @@ fn put_contact_row(
     contact: RecordContact,
 ) -> diesel::result::QueryResult<()> {
     sql_query(UPSERT_CONTACT)
-    .bind::<Binary, _>(&contact.id)
-    .bind::<Integer, _>(contact.contact_type)
-    .bind::<Nullable<Binary>, _>(&contact.session_key)
-    .bind::<Nullable<Text>, _>(&contact.name)
-    .bind::<Nullable<Text>, _>(&contact.remark)
-    .bind::<Nullable<Text>, _>(&contact.tags)
-    .bind::<Integer, _>(contact.muted)
-    .bind::<Integer, _>(contact.blocked)
-    .bind::<Integer, _>(contact.revision)
-    .bind::<BigInt, _>(contact.created_at)
-    .bind::<BigInt, _>(contact.updated_at)
-    .execute(conn)?;
+        .bind::<Binary, _>(&contact.id)
+        .bind::<Integer, _>(contact.contact_type)
+        .bind::<Nullable<Binary>, _>(&contact.session_key)
+        .bind::<Nullable<Text>, _>(&contact.name)
+        .bind::<Nullable<Text>, _>(&contact.remark)
+        .bind::<Nullable<Text>, _>(&contact.tags)
+        .bind::<Integer, _>(contact.muted)
+        .bind::<Integer, _>(contact.blocked)
+        .bind::<Integer, _>(contact.revision)
+        .bind::<BigInt, _>(contact.created_at)
+        .bind::<BigInt, _>(contact.updated_at)
+        .execute(conn)?;
 
     if contact.contact_type == 2 {
-        let owner = contact.owner.as_ref()
+        let owner = contact
+            .owner
+            .as_ref()
             .ok_or(diesel::result::Error::RollbackTransaction)?;
-        let permission = contact.permission
+        let permission = contact
+            .permission
             .ok_or(diesel::result::Error::RollbackTransaction)?;
         sql_query(UPSERT_CHANNEL)
-        .bind::<Binary, _>(&contact.id)
-        .bind::<Binary, _>(owner)
-        .bind::<Integer, _>(permission)
-        .bind::<Nullable<Text>, _>(&contact.notice)
-        .bind::<Integer, _>(contact.announce.unwrap_or(0))
-        .execute(conn)?;
+            .bind::<Binary, _>(&contact.id)
+            .bind::<Binary, _>(owner)
+            .bind::<Integer, _>(permission)
+            .bind::<Nullable<Text>, _>(&contact.notice)
+            .bind::<Integer, _>(contact.announce.unwrap_or(0))
+            .execute(conn)?;
     }
 
     Ok(())
@@ -304,9 +290,10 @@ impl MessagingStore for SqliteStore {
         }
 
         if let Some(parent) = path.parent()
-            && !parent.as_os_str().is_empty() {
-                fs::create_dir_all(parent).map_err(db_err)?;
-            }
+            && !parent.as_os_str().is_empty()
+        {
+            fs::create_dir_all(parent).map_err(db_err)?;
+        }
 
         let database_url = path.to_string_lossy();
         let mut connection = SqliteConnection::establish(&database_url).map_err(db_err)?;
@@ -423,10 +410,8 @@ impl MessagingStore for SqliteStore {
 
     fn put_contact_locally(&mut self, contact: RecordContact) -> Result<()> {
         let conn = self.conn()?;
-        conn.transaction::<_, diesel::result::Error, _>(|conn|
-            put_contact_row(conn, contact)
-        )
-        .map_err(db_err)
+        conn.transaction::<_, diesel::result::Error, _>(|conn| put_contact_row(conn, contact))
+            .map_err(db_err)
     }
 
     fn remove_contact(&mut self, revision: i32, contact_id: &Id) -> Result<bool> {
@@ -516,14 +501,14 @@ impl MessagingStore for SqliteStore {
         let conn = self.conn()?;
         conn.transaction::<_, diesel::result::Error, _>(|conn| {
             sql_query(UPSERT_FRIEND_REQUEST)
-            .bind::<Binary, _>(&request.id)
-            .bind::<Binary, _>(&request.initiator)
-            .bind::<Nullable<Text>, _>(&request.hello)
-            .bind::<BigInt, _>(request.created_at)
-            .bind::<BigInt, _>(request.updated_at)
-            .bind::<Integer, _>(request.accepted)
-            .bind::<BigInt, _>(request.accepted_at)
-            .execute(conn)?;
+                .bind::<Binary, _>(&request.id)
+                .bind::<Binary, _>(&request.initiator)
+                .bind::<Nullable<Text>, _>(&request.hello)
+                .bind::<BigInt, _>(request.created_at)
+                .bind::<BigInt, _>(request.updated_at)
+                .bind::<Integer, _>(request.accepted)
+                .bind::<BigInt, _>(request.accepted_at)
+                .execute(conn)?;
             Ok(())
         })
         .map_err(db_err)
@@ -568,11 +553,11 @@ impl MessagingStore for SqliteStore {
         conn.transaction::<_, diesel::result::Error, _>(|conn| {
             for member in members {
                 sql_query(UPSERT_CHANNEL_MEMBER)
-                .bind::<Binary, _>(&member.id)
-                .bind::<Binary, _>(channel_id.as_bytes().to_vec())
-                .bind::<Integer, _>(member.role)
-                .bind::<BigInt, _>(member.joined)
-                .execute(conn)?;
+                    .bind::<Binary, _>(&member.id)
+                    .bind::<Binary, _>(channel_id.as_bytes().to_vec())
+                    .bind::<Integer, _>(member.role)
+                    .bind::<BigInt, _>(member.joined)
+                    .execute(conn)?;
             }
             Ok(())
         })
@@ -591,11 +576,11 @@ impl MessagingStore for SqliteStore {
                 .execute(conn)?;
             for member in members {
                 sql_query(UPSERT_CHANNEL_MEMBER)
-                .bind::<Binary, _>(&member.id)
-                .bind::<Binary, _>(channel_id.as_bytes().to_vec())
-                .bind::<Integer, _>(member.role)
-                .bind::<BigInt, _>(member.joined)
-                .execute(conn)?;
+                    .bind::<Binary, _>(&member.id)
+                    .bind::<Binary, _>(channel_id.as_bytes().to_vec())
+                    .bind::<Integer, _>(member.role)
+                    .bind::<BigInt, _>(member.joined)
+                    .execute(conn)?;
             }
             Ok(())
         })
@@ -656,10 +641,10 @@ impl MessagingStore for SqliteStore {
             let mut updated = false;
             for id in member_ids {
                 let affected = sql_query(UPDATE_CHANNEL_MEMBER_ROLE)
-                .bind::<Integer, _>(role)
-                .bind::<Binary, _>(channel_id.as_bytes().to_vec())
-                .bind::<Binary, _>(id.as_bytes().to_vec())
-                .execute(conn)?;
+                    .bind::<Integer, _>(role)
+                    .bind::<Binary, _>(channel_id.as_bytes().to_vec())
+                    .bind::<Binary, _>(id.as_bytes().to_vec())
+                    .execute(conn)?;
                 updated |= affected > 0;
             }
             Ok(updated)
@@ -676,9 +661,9 @@ impl MessagingStore for SqliteStore {
             let mut removed = false;
             for id in member_ids {
                 let affected = sql_query(DELETE_CHANNEL_MEMBER)
-                .bind::<Binary, _>(channel_id.as_bytes().to_vec())
-                .bind::<Binary, _>(id.as_bytes().to_vec())
-                .execute(conn)?;
+                    .bind::<Binary, _>(channel_id.as_bytes().to_vec())
+                    .bind::<Binary, _>(id.as_bytes().to_vec())
+                    .execute(conn)?;
                 removed |= affected > 0;
             }
             Ok(removed)
@@ -727,11 +712,11 @@ impl MessagingStore for SqliteStore {
         end: i64,
     ) -> Result<Vec<RecordMessage>> {
         let rows = sql_query(SELECT_MESSAGES_IN_RANGE)
-        .bind::<Binary, _>(conversation_id.as_bytes().to_vec())
-        .bind::<BigInt, _>(begin)
-        .bind::<BigInt, _>(end)
-        .load::<RecordMessage>(self.conn()?)
-        .map_err(db_err)?;
+            .bind::<Binary, _>(conversation_id.as_bytes().to_vec())
+            .bind::<BigInt, _>(begin)
+            .bind::<BigInt, _>(end)
+            .load::<RecordMessage>(self.conn()?)
+            .map_err(db_err)?;
         Ok(rows)
     }
 
@@ -743,12 +728,12 @@ impl MessagingStore for SqliteStore {
         offset: usize,
     ) -> Result<Vec<RecordMessage>> {
         let rows = sql_query(SELECT_MESSAGES_BEFORE)
-        .bind::<Binary, _>(conversation_id.as_bytes().to_vec())
-        .bind::<BigInt, _>(until)
-        .bind::<BigInt, _>(limit as i64)
-        .bind::<BigInt, _>(offset as i64)
-        .load::<RecordMessage>(self.conn()?)
-        .map_err(db_err)?;
+            .bind::<Binary, _>(conversation_id.as_bytes().to_vec())
+            .bind::<BigInt, _>(until)
+            .bind::<BigInt, _>(limit as i64)
+            .bind::<BigInt, _>(offset as i64)
+            .load::<RecordMessage>(self.conn()?)
+            .map_err(db_err)?;
         Ok(rows)
     }
 
@@ -756,19 +741,19 @@ impl MessagingStore for SqliteStore {
         let conn = self.conn()?;
         conn.transaction::<_, diesel::result::Error, _>(|conn| {
             let row = sql_query(INSERT_MESSAGE)
-            .bind::<Binary, _>(&message.id)
-            .bind::<Binary, _>(&message.conversation_id)
-            .bind::<Integer, _>(message.version)
-            .bind::<Binary, _>(&message.recipient)
-            .bind::<Integer, _>(message.message_type)
-            .bind::<Nullable<Binary>, _>(&message.from_id)
-            .bind::<BigInt, _>(message.created_at)
-            .bind::<BigInt, _>(message.sent_at)
-            .bind::<BigInt, _>(message.received_at)
-            .bind::<Nullable<Text>, _>(&message.content_type)
-            .bind::<Nullable<Text>, _>(&message.content_disposition)
-            .bind::<Nullable<Binary>, _>(&message.payload)
-            .get_result::<MessageRid>(conn)?;
+                .bind::<Binary, _>(&message.id)
+                .bind::<Binary, _>(&message.conversation_id)
+                .bind::<Integer, _>(message.version)
+                .bind::<Binary, _>(&message.recipient)
+                .bind::<Integer, _>(message.message_type)
+                .bind::<Nullable<Binary>, _>(&message.from_id)
+                .bind::<BigInt, _>(message.created_at)
+                .bind::<BigInt, _>(message.sent_at)
+                .bind::<BigInt, _>(message.received_at)
+                .bind::<Nullable<Text>, _>(&message.content_type)
+                .bind::<Nullable<Text>, _>(&message.content_disposition)
+                .bind::<Nullable<Binary>, _>(&message.payload)
+                .get_result::<MessageRid>(conn)?;
             Ok(row.rid)
         })
         .map_err(db_err)

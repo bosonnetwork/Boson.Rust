@@ -18,27 +18,20 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
-use serde::{Serialize, Deserialize};
+use serde::{Deserialize, Serialize};
 
-use boson_api::{
-    utils,
-    Id,
-};
 use crate::Permission;
-use crate::internal::{
-    PhotonChannelMember,
-    serde_utils::permission
-};
+use crate::internal::{PhotonChannelMember, serde_utils::permission};
+use boson_api::{Id, utils};
 
 /// Channel metadata and membership as sent by the service.
-#[derive(Serialize, Deserialize)]
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq, Hash)]
 pub(crate) struct ChannelInfo {
-    #[serde(rename = "id", with ="utils::id")]
+    #[serde(rename = "id", with = "utils::id")]
     channel_id: Id,
-    #[serde(rename = "o", with ="utils::id")]
+    #[serde(rename = "o", with = "utils::id")]
     owner_id: Id,
-    #[serde(rename = "sid", with ="utils::id")]
+    #[serde(rename = "sid", with = "utils::id")]
     session_id: Id,
 
     #[serde(rename = "sk", default, with = "utils::bytes_opt")]
@@ -50,17 +43,10 @@ pub(crate) struct ChannelInfo {
     #[serde(rename = "n", default)]
     name: Option<String>,
 
-    #[serde(rename = "nt",
-        default,
-        skip_serializing_if = "utils::is_default"
-    )]
+    #[serde(rename = "nt", default, skip_serializing_if = "utils::is_default")]
     notice: Option<String>,
 
-    #[serde(
-        rename = "a",
-        default,
-        skip_serializing_if = "utils::is_default"
-    )]
+    #[serde(rename = "a", default, skip_serializing_if = "utils::is_default")]
     announce: bool,
 
     #[serde(rename = "c", default)]
@@ -69,11 +55,7 @@ pub(crate) struct ChannelInfo {
     #[serde(rename = "u", default)]
     updated_at: i64,
 
-    #[serde(
-        rename = "m",
-        default,
-        skip_serializing_if = "Vec::is_empty"
-    )]
+    #[serde(rename = "m", default, skip_serializing_if = "Vec::is_empty")]
     members: Vec<PhotonChannelMember>,
 }
 

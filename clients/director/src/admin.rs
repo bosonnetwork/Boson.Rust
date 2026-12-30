@@ -22,25 +22,25 @@ use std::{
     collections::HashMap,
     fmt,
     sync::{
-        atomic::{AtomicBool, Ordering},
         Mutex,
+        atomic::{AtomicBool, Ordering},
     },
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
 
 use reqwest::{Method, StatusCode};
 use serde::de::DeserializeOwned;
-use serde_json::{json, Map, Value};
+use serde_json::{Map, Value, json};
 use url::Url;
 
-use boson_api::{signature::KeyPair as SignKeyPair, Id};
+use boson_api::{Id, signature::KeyPair as SignKeyPair};
 
 use crate::{
-    base64url, AdminOptions, AdminPlanRef, BlacklistRef, BlacklistUpdate, BlacklistedNode, Device,
-    Enrollment, EnrollmentApproval, Error, Feature, FeatureFilter, FeatureUpdate, FederatedHost,
-    FederatedNode, FederatedNodeHealth, FederationProposal, NewPayment, NewPlan, NewUser,
-    PaginatedResult, Payment, PaymentUpdate, Plan, PlanUpdate, Profile, Result, Sort, Status,
-    Subscription, SubscriptionUpdate, UserUpdate,
+    AdminOptions, AdminPlanRef, BlacklistRef, BlacklistUpdate, BlacklistedNode, Device, Enrollment,
+    EnrollmentApproval, Error, Feature, FeatureFilter, FeatureUpdate, FederatedHost, FederatedNode,
+    FederatedNodeHealth, FederationProposal, NewPayment, NewPlan, NewUser, PaginatedResult,
+    Payment, PaymentUpdate, Plan, PlanUpdate, Profile, Result, Sort, Status, Subscription,
+    SubscriptionUpdate, UserUpdate, base64url,
 };
 
 const API_PREFIX: &str = "api/v1/admin";
@@ -560,9 +560,10 @@ impl AdminClient {
         let mut body = Map::new();
         body.insert("nodeId".into(), Value::String(node_id.to_base58()));
         if let Some(reason) = reason
-            && !reason.is_empty() {
-                body.insert("reason".into(), Value::String(reason.to_owned()));
-            }
+            && !reason.is_empty()
+        {
+            body.insert("reason".into(), Value::String(reason.to_owned()));
+        }
         self.send_json(Method::POST, "blacklist", &[], Some(Value::Object(body)))
             .await
     }
@@ -576,9 +577,10 @@ impl AdminClient {
         let mut body = Map::new();
         body.insert("nodeHost".into(), Value::String(host.to_owned()));
         if let Some(reason) = reason
-            && !reason.is_empty() {
-                body.insert("reason".into(), Value::String(reason.to_owned()));
-            }
+            && !reason.is_empty()
+        {
+            body.insert("reason".into(), Value::String(reason.to_owned()));
+        }
         self.send_json(Method::POST, "blacklist", &[], Some(Value::Object(body)))
             .await
     }
@@ -718,9 +720,10 @@ impl AdminClient {
     ) -> Result<FederatedNode> {
         self.check_open()?;
         if let Some(note) = note
-            && note.chars().count() > 256 {
-                return Err(Error::invalid_input("Note longer than 256 characters"));
-            }
+            && note.chars().count() > 256
+        {
+            return Err(Error::invalid_input("Note longer than 256 characters"));
+        }
         let mut body = Map::new();
         body.insert(
             "state".into(),
@@ -913,9 +916,10 @@ impl AdminClient {
     ) -> Result<FederationProposal> {
         self.check_open()?;
         if let Some(note) = note
-            && note.chars().count() > 256 {
-                return Err(Error::invalid_input("Note longer than 256 characters"));
-            }
+            && note.chars().count() > 256
+        {
+            return Err(Error::invalid_input("Note longer than 256 characters"));
+        }
         let mut body = Map::new();
         body.insert("nodeId".into(), Value::String(node_id.to_base58()));
         if let Some(note) = note {

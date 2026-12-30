@@ -21,17 +21,17 @@
 use std::{
     fmt,
     sync::{
-        atomic::{AtomicBool, Ordering},
         Mutex,
+        atomic::{AtomicBool, Ordering},
     },
 };
 
 use reqwest::Method;
 use serde::Deserialize;
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use url::Url;
 
-use boson_api::{signature::KeyPair, Id};
+use boson_api::{Id, signature::KeyPair};
 
 use crate::{AuthSession, Error, LinkedIdentity, OAuthOptions, Result};
 

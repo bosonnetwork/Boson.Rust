@@ -58,20 +58,10 @@ pub trait Identity {
     fn decrypt_into(&self, sender: &Id, cipher: &[u8], plain: &mut [u8]) -> ApiResult<usize>;
 
     /// Encrypts with a supplied nonce and returns raw ciphertext in a new vector.
-    fn encrypt_with_nonce(
-        &self,
-        rec: &Id,
-        nonce: &[u8],
-        plain: &[u8],
-    ) -> ApiResult<Vec<u8>>;
+    fn encrypt_with_nonce(&self, rec: &Id, nonce: &[u8], plain: &[u8]) -> ApiResult<Vec<u8>>;
 
     /// Decrypts raw ciphertext with a supplied nonce and returns the plaintext.
-    fn decrypt_with_nonce(
-        &self,
-        sender: &Id,
-        nonce: &[u8],
-        cipher: &[u8],
-    ) -> ApiResult<Vec<u8>>;
+    fn decrypt_with_nonce(&self, sender: &Id, nonce: &[u8], cipher: &[u8]) -> ApiResult<Vec<u8>>;
 
     /// Encrypts `plain` with a supplied nonce into `cipher`, returning bytes written.
     fn encrypt_with_nonce_into(

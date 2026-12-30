@@ -18,9 +18,9 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
+use boson_api::cbor::{self, Value as CborValue, from_value};
 use rand::RngExt;
 use serde::{Deserialize, Serialize};
-use boson_api::cbor::{self, Value as CborValue, from_value};
 use std::{
     cell::RefCell,
     fmt,
@@ -31,15 +31,15 @@ use std::{
 };
 
 use crate::{
-    version,
+    Error, Result,
     msg::{
         AnnouncePeerRequest, ErrorBody, FindNodeRequest, FindNodeResponse, FindPeerRequest,
         FindPeerResponse, FindValueRequest, FindValueResponse, StoreValueRequest,
     },
     rpc::RpcCall,
-    Error, Result,
+    version,
 };
-use boson_api::{utils, Id, NodeInfo, PeerInfo, Value};
+use boson_api::{Id, NodeInfo, PeerInfo, Value, utils};
 
 #[derive(Clone, Copy, PartialEq)]
 #[repr(u8)]
@@ -104,10 +104,7 @@ impl TryFrom<i32> for Method {
             0x04 => Ok(Method::FindPeer),
             0x05 => Ok(Method::StoreValue),
             0x06 => Ok(Method::FindValue),
-            _ => Err(Error::protocol(format!(
-                "invalid msg method: {}",
-                method
-            ))),
+            _ => Err(Error::protocol(format!("invalid msg method: {}", method))),
         }
     }
 }
@@ -220,11 +217,7 @@ static NEXT_TXID: AtomicU32 = AtomicU32::new(0);
 
 fn next_txid_after(current: u32, step: u32) -> u32 {
     let next = current.wrapping_add(step);
-    if next == 0 {
-        step
-    } else {
-        next
-    }
+    if next == 0 { step } else { next }
 }
 
 fn next_txid() -> TxId {

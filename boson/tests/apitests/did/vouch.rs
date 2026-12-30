@@ -19,8 +19,9 @@
 // SOFTWARE.
 
 use boson::{
+    CryptoIdentity, Identity,
     did::{Credential, Vouch},
-    signature, CryptoIdentity, Identity,
+    signature,
 };
 use std::collections::HashMap;
 use std::time::{Duration, SystemTime};

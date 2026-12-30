@@ -19,8 +19,8 @@
 // SOFTWARE.
 
 use futures::{
-    stream::{FuturesUnordered, StreamExt},
     FutureExt,
+    stream::{FuturesUnordered, StreamExt},
 };
 use log::{error, info, warn};
 use std::{
@@ -43,25 +43,13 @@ use tokio::{
 };
 
 use crate::{
-    dht::DHT,
-    rpc::rpc_server::RpcServer,
-    storage::data_storage::DataStorage,
-    token_manager::TokenManager,
-    Error, Promise, Result,
+    Error, Promise, Result, dht::DHT, rpc::rpc_server::RpcServer,
+    storage::data_storage::DataStorage, token_manager::TokenManager,
 };
 use boson_api::{
-    AnnounceResult,
-    Id,
-    ConnectionStatusListener,
-    CryptoIdentity,
-    LocalBoxTimerClient as TimerClient,
-    LocalBoxTimerCmd as TimerCmd,
-    LocalBoxTimerManager as TimerManager,
-    LookupOption,
-    Network,
-    NodeInfo,
-    PeerInfo,
-    Value,
+    AnnounceResult, ConnectionStatusListener, CryptoIdentity, Id,
+    LocalBoxTimerClient as TimerClient, LocalBoxTimerCmd as TimerCmd,
+    LocalBoxTimerManager as TimerManager, LookupOption, Network, NodeInfo, PeerInfo, Value,
 };
 
 /// UDP datagrams are copied out of the receive buffer before they are queued.
@@ -233,15 +221,14 @@ impl VerticleClient {
     /// Asks the thread to stop and joins it without blocking an async worker.
     pub(crate) async fn stop(&self) {
         info!("Stopping DHT verticle");
-        let _ = self
-            .call(|complete| CallEvent::StopAll { complete })
-            .await;
+        let _ = self.call(|complete| CallEvent::StopAll { complete }).await;
 
         let handle = self.handle.lock().unwrap().take();
         if let Some(handle) = handle
-            && let Ok(joined) = task::spawn_blocking(move || handle.join()).await {
-                let _ = joined;
-            }
+            && let Ok(joined) = task::spawn_blocking(move || handle.join()).await
+        {
+            let _ = joined;
+        }
         info!("DHT verticle stopped");
     }
 }
@@ -330,8 +317,7 @@ impl Verticle {
                 complete,
             } => {
                 let (promise, future) = Promise::<Option<Value>>::pair();
-                self.dht
-                    .find_value(target, expected_seq, option, promise);
+                self.dht.find_value(target, expected_seq, option, promise);
                 forward(future, complete, pending);
             }
             CallEvent::StoreValue {
@@ -351,13 +337,8 @@ impl Verticle {
                 complete,
             } => {
                 let (promise, future) = Promise::<Vec<PeerInfo>>::pair();
-                self.dht.find_peer(
-                    target,
-                    expected_seq,
-                    expected_count,
-                    option,
-                    promise,
-                );
+                self.dht
+                    .find_peer(target, expected_seq, expected_count, option, promise);
                 forward(future, complete, pending);
             }
             CallEvent::AnnouncePeer {
@@ -561,14 +542,8 @@ pub(crate) async fn deploy(
 
             let local = task::LocalSet::new();
             rt.block_on(local.run_until(async move {
-                let mut vert = match Verticle::new(
-                    options,
-                    data_dir,
-                    network,
-                    host,
-                    port,
-                    event_rx,
-                ) {
+                let mut vert = match Verticle::new(options, data_dir, network, host, port, event_rx)
+                {
                     Ok(vert) => vert,
                     Err(error) => {
                         let _ = startup_tx.send(Err(error));
@@ -593,11 +568,7 @@ pub(crate) async fn deploy(
 
     let ni = match startup_rx.await {
         Ok(result) => result?,
-        Err(_) => {
-            return Err(Error::invalid_state(
-                "DHT verticle startup channel closed",
-            ))
-        }
+        Err(_) => return Err(Error::invalid_state("DHT verticle startup channel closed")),
     };
 
     let mut client = VerticleClient {

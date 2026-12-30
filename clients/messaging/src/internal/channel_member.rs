@@ -18,18 +18,13 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
+use serde::{Deserialize, Serialize};
 use std::time::SystemTime;
-use serde::{Serialize, Deserialize};
 
-use boson_api::{utils, Id};
-use crate::{
-    channel::Role,
-    ChannelMemberHandler,
-    internal::serde_utils::role,
-};
+use crate::{ChannelMemberHandler, channel::Role, internal::serde_utils::role};
+use boson_api::{Id, utils};
 
-#[derive(Serialize, Deserialize)]
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq, Hash)]
 pub struct PhotonChannelMember {
     #[serde(with = "utils::id")]
     id: Id,
@@ -44,7 +39,7 @@ impl PhotonChannelMember {
         Self {
             id,
             role: role as i32,
-            joined
+            joined,
         }
     }
 }

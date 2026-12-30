@@ -148,7 +148,10 @@ mod tests {
         };
         let copy = err;
         assert_eq!(err, copy);
-        assert_eq!(err.to_string(), "invalid seed length: expected 32 bytes, got 16");
+        assert_eq!(
+            err.to_string(),
+            "invalid seed length: expected 32 bytes, got 16"
+        );
 
         let range = Error::InvalidLengthRange {
             what: "subkey",
@@ -165,7 +168,10 @@ mod tests {
             required: 48,
             actual: 10,
         };
-        assert_eq!(buf.to_string(), "output buffer too small: need 48 bytes, got 10");
+        assert_eq!(
+            buf.to_string(),
+            "output buffer too small: need 48 bytes, got 10"
+        );
 
         let boxed: Box<dyn std::error::Error + Send + Sync + 'static> = Box::new(Error::NoSolution);
         assert_eq!(boxed.downcast_ref::<Error>(), Some(&Error::NoSolution));

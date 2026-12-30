@@ -20,10 +20,10 @@
 
 #[allow(clippy::module_inception)]
 mod engine;
-mod publish;
 mod inbox;
-mod operations;
 mod mqtt;
+mod operations;
+mod publish;
 
 pub(crate) use engine::ClientEngine;
 #[cfg(test)]

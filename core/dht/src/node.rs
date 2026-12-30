@@ -18,7 +18,7 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
-use futures::{stream::FuturesUnordered, StreamExt};
+use futures::{StreamExt, stream::FuturesUnordered};
 use log::{debug, info, warn};
 use std::{
     fs,
@@ -26,14 +26,15 @@ use std::{
     io::Write,
     path::{Path, PathBuf},
     sync::{
-        atomic::{AtomicBool, Ordering},
         Arc, Mutex, Weak,
+        atomic::{AtomicBool, Ordering},
     },
     time::{Duration, SystemTime},
 };
 use tokio::task;
 
 use crate::{
+    Error, NodeOptions, Result,
     cached_identity::CachedIdentity,
     dht_verticle::{self, VerticleClient as DHTVerticleClient},
     eligible_peers::EligiblePeers,
@@ -44,13 +45,13 @@ use crate::{
         sqlite_storage::SqliteStorage,
     },
     token_manager::TokenManager,
-    version, Error, NodeOptions, Result,
+    version,
 };
 use boson_api::{
-    logger, signature, AnnounceResult, ApiResult, BoxFuture, BoxHandler, ConnectionStatus,
-    ConnectionStatusListener, CryptoContext, CryptoIdentity, Id, Identity, ListenerRegistration,
-    LookupOption, Network, Node, NodeError, NodeErrorKind, NodeInfo, NodeResult, PeerInfo,
-    Subscription, SubscriptionListener, Value,
+    AnnounceResult, ApiResult, BoxFuture, BoxHandler, ConnectionStatus, ConnectionStatusListener,
+    CryptoContext, CryptoIdentity, Id, Identity, ListenerRegistration, LookupOption, Network, Node,
+    NodeError, NodeErrorKind, NodeInfo, NodeResult, PeerInfo, Subscription, SubscriptionListener,
+    Value, logger, signature,
 };
 
 const MAX_PEER_AGE: Duration = Duration::from_millis(120 * 60 * 1000); // 2 hours in milliseconds
@@ -266,7 +267,8 @@ impl KadNode {
         }
 
         // Re-announce peers
-        let before_peer = boson_api::as_ms!(SystemTime::now()) as u64 - MAX_PEER_AGE.as_millis() as u64
+        let before_peer = boson_api::as_ms!(SystemTime::now()) as u64
+            - MAX_PEER_AGE.as_millis() as u64
             + RE_ANNOUNCE_INTERVAL * 2;
 
         let peers = match storage
@@ -375,9 +377,10 @@ impl KadNode {
 
         let timer = self.timer_verticle.lock().unwrap().take();
         if let Some(timer) = timer
-            && let Err(e) = timer.stop().await {
-                warn!("Failed to stop node timer verticle: {e}");
-            }
+            && let Err(e) = timer.stop().await
+        {
+            warn!("Failed to stop node timer verticle: {e}");
+        }
 
         self.storage.lock().unwrap().close();
     }
@@ -438,9 +441,15 @@ impl Node for KadNode {
 
             let cb = async move |host: Option<&str>| {
                 if let Some(host) = host {
-                    dht_verticle::deploy(options.clone(), data_dir, Network::IPv4, host.into(), port)
-                        .await
-                        .map(Some)
+                    dht_verticle::deploy(
+                        options.clone(),
+                        data_dir,
+                        Network::IPv4,
+                        host.into(),
+                        port,
+                    )
+                    .await
+                    .map(Some)
                 } else {
                     Ok(None)
                 }
@@ -668,15 +677,16 @@ impl Node for KadNode {
                 ev.update(value, true);
             }
 
-            if !ev.is_empty() && ev.is_latest()
+            if !ev.is_empty()
+                && ev.is_latest()
                 && let Err(e) = self
                     .storage
                     .lock()
                     .unwrap()
                     .put_value(ev.value().unwrap(), false)
-                {
-                    warn!("Failed to cache value {} from lookup: {e}", target);
-                }
+            {
+                warn!("Failed to cache value {} from lookup: {e}", target);
+            }
 
             Ok(ev.value())
         })
@@ -722,11 +732,11 @@ impl Node for KadNode {
 
             let mut ep = EligiblePeers::new(target, expected_seq, expected_count);
 
-            let peers = self
-                .storage
-                .lock()
-                .unwrap()
-                .get_peers_with_expected_seq(&target, expected_seq, expected_count as i32)?;
+            let peers = self.storage.lock().unwrap().get_peers_with_expected_seq(
+                &target,
+                expected_seq,
+                expected_count as i32,
+            )?;
 
             ep.add(peers, false);
             ep.prune();
@@ -760,10 +770,12 @@ impl Node for KadNode {
             ep.add(rc?, true);
             ep.prune();
 
-            if !ep.is_empty() && ep.is_latest()
-                && let Err(e) = self.storage.lock().unwrap().put_peers(ep.peers()) {
-                    warn!("Failed to cache peers for {} from lookup: {e}", target);
-                }
+            if !ep.is_empty()
+                && ep.is_latest()
+                && let Err(e) = self.storage.lock().unwrap().put_peers(ep.peers())
+            {
+                warn!("Failed to cache peers for {} from lookup: {e}", target);
+            }
             Ok(ep.peers())
         })
     }
@@ -823,7 +835,9 @@ impl Node for KadNode {
                         "No DHT available",
                     ));
                 }
-                (Some(dht), None) | (None, Some(dht)) => dht.store_value(value.clone(), expected_seq).await?,
+                (Some(dht), None) | (None, Some(dht)) => {
+                    dht.store_value(value.clone(), expected_seq).await?
+                }
                 (Some(dht4), Some(dht6)) => {
                     let (r4, r6) = tokio::join!(
                         dht4.store_value(value.clone(), expected_seq),
@@ -1041,21 +1055,11 @@ impl Identity for KadNode {
         self.identity.decrypt_into(sender, data, plain)
     }
 
-    fn encrypt_with_nonce(
-        &self,
-        receiver: &Id,
-        nonce: &[u8],
-        data: &[u8],
-    ) -> ApiResult<Vec<u8>> {
+    fn encrypt_with_nonce(&self, receiver: &Id, nonce: &[u8], data: &[u8]) -> ApiResult<Vec<u8>> {
         self.identity.encrypt_with_nonce(receiver, nonce, data)
     }
 
-    fn decrypt_with_nonce(
-        &self,
-        sender: &Id,
-        nonce: &[u8],
-        data: &[u8],
-    ) -> ApiResult<Vec<u8>> {
+    fn decrypt_with_nonce(&self, sender: &Id, nonce: &[u8], data: &[u8]) -> ApiResult<Vec<u8>> {
         self.identity.decrypt_with_nonce(sender, nonce, data)
     }
 
@@ -1066,7 +1070,8 @@ impl Identity for KadNode {
         data: &[u8],
         cipher: &mut [u8],
     ) -> ApiResult<usize> {
-        self.identity.encrypt_with_nonce_into(receiver, nonce, data, cipher)
+        self.identity
+            .encrypt_with_nonce_into(receiver, nonce, data, cipher)
     }
 
     fn decrypt_with_nonce_into(
@@ -1076,7 +1081,8 @@ impl Identity for KadNode {
         data: &[u8],
         plain: &mut [u8],
     ) -> ApiResult<usize> {
-        self.identity.decrypt_with_nonce_into(sender, nonce, data, plain)
+        self.identity
+            .decrypt_with_nonce_into(sender, nonce, data, plain)
     }
 
     fn create_crypto_context(&self, id: &Id) -> ApiResult<CryptoContext> {
@@ -1244,10 +1250,12 @@ fn merge_family_announces(
 
     let (ar4, err4) = extract("IPv4", r4);
     let (ar6, err6) = extract("IPv6", r6);
-    if ar4.targets().is_empty() && ar6.targets().is_empty()
-        && let Some(err) = err4.or(err6) {
-            return Err(err.into());
-        }
+    if ar4.targets().is_empty()
+        && ar6.targets().is_empty()
+        && let Some(err) = err4.or(err6)
+    {
+        return Err(err.into());
+    }
 
     let merged = AnnounceResult::merge(&ar4, &ar6);
     if merged.is_failure() {
@@ -1294,8 +1302,7 @@ mod listener_tests {
         let calls = Arc::new(AtomicUsize::new(0));
         let mut first =
             node.add_connection_status_listener(Box::new(CountingListener(calls.clone())));
-        let second =
-            node.add_connection_status_listener(Box::new(CountingListener(calls.clone())));
+        let second = node.add_connection_status_listener(Box::new(CountingListener(calls.clone())));
 
         dispatcher.connected(Network::IPv4);
         assert_eq!(calls.load(Ordering::Relaxed), 2);
@@ -1329,9 +1336,8 @@ mod listener_tests {
         let pending = Arc::new(Mutex::new(None));
         let _first = node.add_connection_status_listener(Box::new(CloseNext(pending.clone())));
         let calls = Arc::new(AtomicUsize::new(0));
-        *pending.lock().unwrap() = Some(
-            node.add_connection_status_listener(Box::new(CountingListener(calls.clone()))),
-        );
+        *pending.lock().unwrap() =
+            Some(node.add_connection_status_listener(Box::new(CountingListener(calls.clone()))));
 
         dispatcher.connected(Network::IPv4);
         assert_eq!(calls.load(Ordering::Relaxed), 0);

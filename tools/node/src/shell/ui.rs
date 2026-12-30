@@ -676,9 +676,7 @@ pub(crate) fn colorize_log_line(line: &str) -> String {
         format!("\x1b[33m{clean}\x1b[0m")
     }
     // Blue: Info
-    else if clean.contains("[INFO]")
-        || trimmed.starts_with("INFO")
-        || trimmed.starts_with("info")
+    else if clean.contains("[INFO]") || trimmed.starts_with("INFO") || trimmed.starts_with("info")
     {
         format!("\x1b[34m{clean}\x1b[0m")
     }
@@ -1194,10 +1192,7 @@ mod tests {
         for line in &wrapped_key {
             assert!(line.chars().count() <= 20);
         }
-        assert_eq!(
-            wrapped_key.concat(),
-            hex_key
-        );
+        assert_eq!(wrapped_key.concat(), hex_key);
 
         // Line with label and long key
         let label_and_key = format!("Private Key: {hex_key}");
@@ -1270,7 +1265,9 @@ mod tests {
 
         // Push a multi-line message containing both newlines and long content
         let hex_key = "0xbc12dc1054f83fcf0eba7720b706b369b58069c7e3b453be8d1f5493f69d72d1";
-        let message = format!("Device ID: 4WF77gvegeWyeGProxCxX2V1o996vneixdnewuE2XUpg\nPrivate Key: {hex_key}");
+        let message = format!(
+            "Device ID: 4WF77gvegeWyeGProxCxX2V1o996vneixdnewuE2XUpg\nPrivate Key: {hex_key}"
+        );
         state.push_text(Pane::Result, &message);
 
         // Since the message has 2 lines and the private key line exceeds pane width,

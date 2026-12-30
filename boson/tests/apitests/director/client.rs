@@ -18,9 +18,9 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
-use boson::director::{Client, Options, UserRegistration};
-use boson::{signature::KeyPair, Id};
 use crate::testenv;
+use boson::director::{Client, Options, UserRegistration};
+use boson::{Id, signature::KeyPair};
 use std::net::SocketAddr;
 use std::time::Duration;
 use tokio::net::{TcpListener, TcpStream};
@@ -223,7 +223,7 @@ mod tests {
     #[tokio::test]
     async fn test_register_user_given_target_address() -> Result<()> {
         use base64::Engine;
-        use serde_json::{json, Value};
+        use serde_json::{Value, json};
         let listener = TcpListener::bind("127.0.0.1:0").await?;
         let addr = listener.local_addr()?;
 

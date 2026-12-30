@@ -18,12 +18,9 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
+use boson::activeproxy::{Client as APClient, Options as APOptions};
 use clap::Args;
 use std::process::exit;
-use boson::activeproxy::{
-    Client as APClient,
-    Options as APOptions,
-};
 
 const DEFAULT_CONFIG: &str = "tools/cli/proxy.yaml";
 

@@ -20,10 +20,7 @@
 
 use std::fmt;
 
-use boson_api::{
-    signature::KeyPair as SignKeyPair,
-    Id,
-};
+use boson_api::{Id, signature::KeyPair as SignKeyPair};
 
 /// Result of `finish_device_registration`.
 pub struct DeviceApproval {

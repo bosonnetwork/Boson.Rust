@@ -18,14 +18,14 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
-use std::fmt;
 use serde::{Deserialize, Serialize};
+use std::fmt;
 
-use boson_api::{utils, Id};
 use crate::{
-    msg::lookup_req::{Data as LookupData, LookupRequest, WANT4_MASK, WANT6_MASK},
     Error, Result,
+    msg::lookup_req::{Data as LookupData, LookupRequest, WANT4_MASK, WANT6_MASK},
 };
+use boson_api::{Id, utils};
 
 #[derive(Clone, Serialize, Deserialize)]
 #[serde(into = "FindPeerRequestRaw", try_from = "FindPeerRequestRaw")]
@@ -77,15 +77,11 @@ struct FindPeerRequestRaw {
     #[serde(
         rename = "cas",
         default = "default_expected_seq",
-        with = "utils::expected_seq",
+        with = "utils::expected_seq"
     )]
     expected_seq: i32,
 
-    #[serde(
-        rename = "e",
-        default = "i32::default",
-        with = "utils::num",
-    )]
+    #[serde(rename = "e", default = "i32::default", with = "utils::num")]
     expected_count: i32,
 }
 

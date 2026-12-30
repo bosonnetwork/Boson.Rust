@@ -18,25 +18,15 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
-use std::{
-    fmt,
-    result::Result as StdResult,
-};
+use std::{fmt, result::Result as StdResult};
 
-use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine as _};
+use base64::{Engine as _, engine::general_purpose::URL_SAFE_NO_PAD};
 use serde::{
+    Deserialize, Deserializer, Serialize, Serializer,
     de::{self, Error, SeqAccess, Visitor},
-    Deserialize,
-    Deserializer,
-    Serialize,
-    Serializer,
 };
 
-use crate::{
-    cryptobox::Nonce,
-    version,
-    Id,
-};
+use crate::{Id, cryptobox::Nonce, version};
 
 pub mod id {
     use super::*;
@@ -125,11 +115,9 @@ pub mod nonce_opt {
     {
         let opt: Option<Vec<u8>> = if de.is_human_readable() {
             let s_opt = Option::<String>::deserialize(de)?;
-            s_opt.map(|s| {
-                hex::decode(s.strip_prefix("0x").unwrap_or(&s))
-                    .map_err(Error::custom)
-            })
-            .transpose()?
+            s_opt
+                .map(|s| hex::decode(s.strip_prefix("0x").unwrap_or(&s)).map_err(Error::custom))
+                .transpose()?
         } else {
             Option::<Vec<u8>>::deserialize(de)?
         };
@@ -214,9 +202,7 @@ impl<'de> Visitor<'de> for BytesVisitor {
     where
         E: Error,
     {
-        URL_SAFE_NO_PAD
-            .decode(value.as_bytes())
-            .map_err(E::custom)
+        URL_SAFE_NO_PAD.decode(value.as_bytes()).map_err(E::custom)
     }
 
     fn visit_string<E>(self, value: String) -> StdResult<Self::Value, E>
@@ -278,9 +264,7 @@ pub mod num {
         D: Deserializer<'de>,
     {
         let seq = if de.is_human_readable() {
-            String::deserialize(de)?
-                .parse()
-                .map_err(D::Error::custom)?
+            String::deserialize(de)?.parse().map_err(D::Error::custom)?
         } else {
             Option::<i32>::deserialize(de)?.unwrap_or(0)
         };
@@ -313,15 +297,15 @@ pub mod expected_seq {
         D: Deserializer<'de>,
     {
         let seq = if de.is_human_readable() {
-            String::deserialize(de)?
-                .parse()
-                .map_err(D::Error::custom)?
+            String::deserialize(de)?.parse().map_err(D::Error::custom)?
         } else {
             Option::<i32>::deserialize(de)?.unwrap_or(-1)
         };
 
         if seq < -1 {
-            return Err(D::Error::custom("expected seq must be larger than or equal to -1"));
+            return Err(D::Error::custom(
+                "expected seq must be larger than or equal to -1",
+            ));
         }
         Ok(seq)
     }
@@ -352,11 +336,11 @@ pub mod ver {
 }
 
 pub mod peers {
+    use crate::PeerInfo;
     use serde::de::{self, SeqAccess, Visitor};
     use serde::{Deserializer, Serialize, Serializer};
     use std::fmt;
     use std::result::Result as StdResult;
-    use crate::PeerInfo;
 
     pub fn serialize<S>(peers: &Vec<PeerInfo>, se: S) -> StdResult<S::Ok, S::Error>
     where

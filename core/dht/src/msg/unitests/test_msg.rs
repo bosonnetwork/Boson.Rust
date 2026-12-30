@@ -18,16 +18,11 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
-use crate::{
-    msg::{
-        msg,
-        msg::{Kind, Method},
-        Message,
-    },
+use crate::msg::{
+    Message, msg,
+    msg::{Kind, Method},
 };
-use boson_api::{
-    Id,
-};
+use boson_api::Id;
 use std::net::SocketAddr;
 
 #[cfg(test)]

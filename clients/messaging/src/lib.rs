@@ -22,99 +22,61 @@
 // with the workspace lints.
 #![allow(missing_docs)]
 
-pub(crate) mod internal;
 pub(crate) mod database;
+pub(crate) mod internal;
 
 pub mod client;
 pub(crate) mod client_listeners;
-pub mod options;
 mod error;
 pub mod messaging_client;
+pub mod options;
 
+pub mod connection_listener;
 pub mod session_info;
 pub mod session_listener;
-pub mod connection_listener;
 
 pub mod friend_request;
 
 pub mod contact;
 pub mod contact_listener;
 
-pub mod invite_ticket;
 pub mod channel;
 pub mod channel_listener;
+pub mod invite_ticket;
 
-pub mod conversation;
-pub mod content_type;
 pub mod content_disposition;
+pub mod content_type;
+pub mod conversation;
 pub mod message;
 pub mod message_listener;
 
 pub use error::{ConnectionRefusal, Error, Result};
 
 pub use {
-    options::{Options, OptionsBuilder},
-    client::Client,
-
-    messaging_client::MessagingClient,
-
-    connection_listener::ConnectionListener,
-    contact_listener::ContactListener,
-    message_listener::MessageListener,
-    session_listener::SessionListener,
-    channel_listener::ChannelListener,
-
-    session_info::SessionInfo,
-    invite_ticket::InviteTicket,
-
     channel::{
-        Permission,
-        Role,
-        Channel,
-        ChannelMember,
-        ChannelHandler,
-        ChannelMemberHandler,
-        ChannelEditorHandler,
+        Channel, ChannelEditorHandler, ChannelHandler, ChannelMember, ChannelMemberHandler,
+        Permission, Role,
     },
-
-    contact::{
-        Contact,
-        ContactType,
-        ContactEditor,
-        ContactHandler,
-        ContactEditorHandler
-    },
-
-    message::{
-        Message,
-        MessageContent,
-        MessageBuilder,
-        MessageType,
+    channel_listener::ChannelListener,
+    client::Client,
+    connection_listener::ConnectionListener,
+    contact::{Contact, ContactEditor, ContactEditorHandler, ContactHandler, ContactType},
+    contact_listener::ContactListener,
+    content_disposition::{
+        ContentDisposition, ContentDispositionType, HEADER_NAME as CONTENT_DISPOSITION_HEADER,
     },
     content_type::ContentType,
-
-    content_disposition::{
-        ContentDisposition,
-        ContentDispositionType,
-        HEADER_NAME as CONTENT_DISPOSITION_HEADER,
-    },
-
-    conversation::{
-        Conversation,
-        ConversationHandler
-    },
-
-    friend_request::{
-        FriendRequest,
-        FriendRequestHandler,
-        FriendRequestListener
-    },
+    conversation::{Conversation, ConversationHandler},
+    friend_request::{FriendRequest, FriendRequestHandler, FriendRequestListener},
+    invite_ticket::InviteTicket,
+    message::{Message, MessageBuilder, MessageContent, MessageType},
+    message_listener::MessageListener,
+    messaging_client::MessagingClient,
+    options::{Options, OptionsBuilder},
+    session_info::SessionInfo,
+    session_listener::SessionListener,
 };
 
-pub use message::{
-    MessageContentHandler,
-    MessageBuilderHandler,
-    MessageHandler,
-};
+pub use message::{MessageBuilderHandler, MessageContentHandler, MessageHandler};
 
 pub(crate) use internal::MessageOriginated;

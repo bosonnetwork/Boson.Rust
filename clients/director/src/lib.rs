@@ -161,10 +161,7 @@ pub(crate) fn base64url(bytes: &[u8]) -> String {
     base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(bytes)
 }
 
-pub(crate) fn sign_nonce(
-    key: &boson_api::signature::PrivateKey,
-    nonce: &[u8],
-) -> Result<String> {
+pub(crate) fn sign_nonce(key: &boson_api::signature::PrivateKey, nonce: &[u8]) -> Result<String> {
     Ok(base64url(&key.sign(nonce)?))
 }
 

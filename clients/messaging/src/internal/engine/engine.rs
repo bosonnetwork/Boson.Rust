@@ -18,6 +18,8 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
+use futures::{FutureExt, stream::FuturesUnordered};
+use log::{debug, info, warn};
 use std::{
     cell::{Cell, RefCell},
     collections::HashSet,
@@ -27,34 +29,14 @@ use std::{
     sync::Arc,
     sync::atomic::AtomicI64,
 };
-use futures::{
-    stream::FuturesUnordered,
-    FutureExt,
-};
-use log::{debug, info, warn};
 use tokio::sync;
 
-use boson_api::{
-    CryptoContext,
-    CryptoIdentity,
-    Id,
-    Identity,
-};
-use crate::{
-    options::Options,
-    ContactHandler,
-    Error,
-    FriendRequestHandler,
-    Result,
-};
-use crate::client_listeners::ClientListeners;
-use crate::internal::{
-    SessionContextFactory,
-    MessagingRepository,
-    verticle::VerticleOptions,
-};
-use crate::internal::rpc::call::Calls;
 use super::mqtt::ClientHandle;
+use crate::client_listeners::ClientListeners;
+use crate::internal::rpc::call::Calls;
+use crate::internal::{MessagingRepository, SessionContextFactory, verticle::VerticleOptions};
+use crate::{ContactHandler, Error, FriendRequestHandler, Result, options::Options};
+use boson_api::{CryptoContext, CryptoIdentity, Id, Identity};
 
 pub(crate) struct ClientEngine {
     pub(super) options: Arc<Options>,
@@ -76,10 +58,10 @@ pub(crate) struct ClientEngine {
     pub(super) contacts_revision: Cell<i32>,
     pub(super) contact_sync_needed: Cell<bool>,
 
-    pub(super) user_identity:   Arc<CryptoIdentity>,
+    pub(super) user_identity: Arc<CryptoIdentity>,
     pub(super) device_identity: CryptoIdentity,
     pub(super) service_context: RefCell<CryptoContext>,
-    pub(crate) self_context:    Rc<RefCell<CryptoContext>>,
+    pub(crate) self_context: Rc<RefCell<CryptoContext>>,
 
     pub(super) session_context_factory: Rc<SessionContextFactory>,
     pub(super) blocked_contacts: RefCell<HashSet<Id>>,
@@ -101,11 +83,10 @@ impl ClientEngine {
         let device_identity = CryptoIdentity::from(device_key);
 
         let self_context = Rc::new(RefCell::new(
-            user_identity.create_crypto_context(user_identity.id())?
+            user_identity.create_crypto_context(user_identity.id())?,
         ));
-        let service_context = RefCell::new(
-            device_identity.create_crypto_context(options.options.peer_id())?
-        );
+        let service_context =
+            RefCell::new(device_identity.create_crypto_context(options.options.peer_id())?);
 
         let user_identity = Arc::new(user_identity);
         let session_context_factory = Rc::new(SessionContextFactory::new(
@@ -275,10 +256,7 @@ impl ClientEngine {
     fn restore_state(&self) -> Result<()> {
         let (revision, stored_contacts) = {
             let mut repository = self.repository.borrow_mut();
-            (
-                repository.contacts_revision()?,
-                repository.load_contacts()?,
-            )
+            (repository.contacts_revision()?, repository.load_contacts()?)
         };
 
         let mut blocked = HashSet::new();

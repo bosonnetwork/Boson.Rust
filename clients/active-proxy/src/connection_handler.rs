@@ -18,12 +18,12 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
-use std::{rc::Rc, net::SocketAddr};
 use futures::future::LocalBoxFuture;
+use std::{net::SocketAddr, rc::Rc};
 use tokio::net::TcpStream;
 
-use super::{connection::ProxyConnection, Result};
-use boson_api::{cryptobox, CryptoContext};
+use super::{Result, connection::ProxyConnection};
+use boson_api::{CryptoContext, cryptobox};
 
 pub(crate) trait ConnectionHandler {
     fn challenge(&self, connection: &Rc<ProxyConnection>, challenge: &[u8]);

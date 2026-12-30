@@ -28,13 +28,14 @@
 
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine as _};
+use base64::{Engine as _, engine::general_purpose::URL_SAFE_NO_PAD};
 use boson::{
+    CryptoIdentity, Identity,
     did::{
-        w3c::{DIDDocument, VerifiableCredential, VerifiablePresentation},
         Card, Credential, Vouch,
+        w3c::{DIDDocument, VerifiableCredential, VerifiablePresentation},
     },
-    signature, CryptoIdentity, Identity,
+    signature,
 };
 use serde::Deserialize;
 
@@ -66,12 +67,11 @@ struct KatVector {
 fn load_vectors(kind: &str) -> Vec<KatVector> {
     let kat: KatFile = serde_json::from_str(KAT_VECTORS_JSON).expect("parse identifier-kat.json");
     assert_eq!(kat.version, 1, "unexpected KAT fixture version");
-    let matching: Vec<KatVector> = kat
-        .vectors
-        .into_iter()
-        .filter(|v| v.kind == kind)
-        .collect();
-    assert!(!matching.is_empty(), "no KAT vectors found for kind '{kind}'");
+    let matching: Vec<KatVector> = kat.vectors.into_iter().filter(|v| v.kind == kind).collect();
+    assert!(
+        !matching.is_empty(),
+        "no KAT vectors found for kind '{kind}'"
+    );
     matching
 }
 
@@ -151,28 +151,59 @@ fn card_kat_vectors_match_json_and_cbor() {
         let from_json = Card::parse(&vector.json)
             .unwrap_or_else(|e| panic!("[{}] Card::parse(json) failed: {e}", vector.name));
         let from_java_cbor = Card::parse_bytes(&hex::decode(&vector.java_cbor_hex).unwrap())
-            .unwrap_or_else(|e| panic!("[{}] Card::parse_bytes(javaCbor) failed: {e}", vector.name));
+            .unwrap_or_else(|e| {
+                panic!("[{}] Card::parse_bytes(javaCbor) failed: {e}", vector.name)
+            });
         let from_rust_cbor = Card::parse_bytes(&hex::decode(&vector.rust_cbor_hex).unwrap())
-            .unwrap_or_else(|e| panic!("[{}] Card::parse_bytes(rustCbor) failed: {e}", vector.name));
+            .unwrap_or_else(|e| {
+                panic!("[{}] Card::parse_bytes(rustCbor) failed: {e}", vector.name)
+            });
 
-        assert_eq!(from_json, from_java_cbor, "[{}] JSON vs Java CBOR mismatch", vector.name);
-        assert_eq!(from_json, from_rust_cbor, "[{}] JSON vs Rust CBOR mismatch", vector.name);
+        assert_eq!(
+            from_json, from_java_cbor,
+            "[{}] JSON vs Java CBOR mismatch",
+            vector.name
+        );
+        assert_eq!(
+            from_json, from_rust_cbor,
+            "[{}] JSON vs Rust CBOR mismatch",
+            vector.name
+        );
 
         for (label, card) in [
             ("json", &from_json),
             ("javaCbor", &from_java_cbor),
             ("rustCbor", &from_rust_cbor),
         ] {
-            assert!(card.is_genuine(), "[{}] ({label}) Card::is_genuine failed", vector.name);
-            assert_eq!(card.id().to_base58(), vector.signer_id, "[{}] ({label}) id mismatch", vector.name);
-            assert_eq!(card.signature(), expected_sig.as_slice(), "[{}] ({label}) sig mismatch", vector.name);
+            assert!(
+                card.is_genuine(),
+                "[{}] ({label}) Card::is_genuine failed",
+                vector.name
+            );
+            assert_eq!(
+                card.id().to_base58(),
+                vector.signer_id,
+                "[{}] ({label}) id mismatch",
+                vector.name
+            );
+            assert_eq!(
+                card.signature(),
+                expected_sig.as_slice(),
+                "[{}] ({label}) sig mismatch",
+                vector.name
+            );
             assert_eq!(
                 card.signed_at(),
                 Some(expected_signed_at(vector.signed_at_millis)),
                 "[{}] ({label}) sat mismatch",
                 vector.name
             );
-            assert_eq!(card.to_string(), vector.json, "[{}] ({label}) JSON mismatch", vector.name);
+            assert_eq!(
+                card.to_string(),
+                vector.json,
+                "[{}] ({label}) JSON mismatch",
+                vector.name
+            );
             assert_eq!(
                 hex::encode(card.to_bytes().expect("encode Card CBOR")),
                 vector.rust_cbor_hex,
@@ -180,12 +211,21 @@ fn card_kat_vectors_match_json_and_cbor() {
                 vector.name
             );
             for cred in card.credentials() {
-                assert!(cred.is_genuine(), "[{}] ({label}) embedded credential not genuine", vector.name);
+                assert!(
+                    cred.is_genuine(),
+                    "[{}] ({label}) embedded credential not genuine",
+                    vector.name
+                );
             }
         }
 
-        let tampered = Card::parse(&tamper_signature_in_json(&vector)).expect("parse tampered Card");
-        assert!(!tampered.is_genuine(), "[{}] tampered Card should fail verification", vector.name);
+        let tampered =
+            Card::parse(&tamper_signature_in_json(&vector)).expect("parse tampered Card");
+        assert!(
+            !tampered.is_genuine(),
+            "[{}] tampered Card should fail verification",
+            vector.name
+        );
     }
 }
 
@@ -196,28 +236,65 @@ fn credential_kat_vectors_match_json_and_cbor() {
         let from_json = Credential::parse(&vector.json)
             .unwrap_or_else(|e| panic!("[{}] Credential::parse(json) failed: {e}", vector.name));
         let from_java_cbor = Credential::parse_bytes(&hex::decode(&vector.java_cbor_hex).unwrap())
-            .unwrap_or_else(|e| panic!("[{}] Credential::parse_bytes(javaCbor) failed: {e}", vector.name));
+            .unwrap_or_else(|e| {
+                panic!(
+                    "[{}] Credential::parse_bytes(javaCbor) failed: {e}",
+                    vector.name
+                )
+            });
         let from_rust_cbor = Credential::parse_bytes(&hex::decode(&vector.rust_cbor_hex).unwrap())
-            .unwrap_or_else(|e| panic!("[{}] Credential::parse_bytes(rustCbor) failed: {e}", vector.name));
+            .unwrap_or_else(|e| {
+                panic!(
+                    "[{}] Credential::parse_bytes(rustCbor) failed: {e}",
+                    vector.name
+                )
+            });
 
-        assert_eq!(from_json, from_java_cbor, "[{}] JSON vs Java CBOR mismatch", vector.name);
-        assert_eq!(from_json, from_rust_cbor, "[{}] JSON vs Rust CBOR mismatch", vector.name);
+        assert_eq!(
+            from_json, from_java_cbor,
+            "[{}] JSON vs Java CBOR mismatch",
+            vector.name
+        );
+        assert_eq!(
+            from_json, from_rust_cbor,
+            "[{}] JSON vs Rust CBOR mismatch",
+            vector.name
+        );
 
         for (label, cred) in [
             ("json", &from_json),
             ("javaCbor", &from_java_cbor),
             ("rustCbor", &from_rust_cbor),
         ] {
-            assert!(cred.is_genuine(), "[{}] ({label}) Credential::is_genuine failed", vector.name);
-            assert_eq!(cred.issuer().to_base58(), vector.signer_id, "[{}] ({label}) issuer mismatch", vector.name);
-            assert_eq!(cred.signature(), expected_sig.as_slice(), "[{}] ({label}) sig mismatch", vector.name);
+            assert!(
+                cred.is_genuine(),
+                "[{}] ({label}) Credential::is_genuine failed",
+                vector.name
+            );
+            assert_eq!(
+                cred.issuer().to_base58(),
+                vector.signer_id,
+                "[{}] ({label}) issuer mismatch",
+                vector.name
+            );
+            assert_eq!(
+                cred.signature(),
+                expected_sig.as_slice(),
+                "[{}] ({label}) sig mismatch",
+                vector.name
+            );
             assert_eq!(
                 cred.signed_at(),
                 Some(expected_signed_at(vector.signed_at_millis)),
                 "[{}] ({label}) sat mismatch",
                 vector.name
             );
-            assert_eq!(cred.to_string(), vector.json, "[{}] ({label}) JSON mismatch", vector.name);
+            assert_eq!(
+                cred.to_string(),
+                vector.json,
+                "[{}] ({label}) JSON mismatch",
+                vector.name
+            );
             assert_eq!(
                 hex::encode(cred.to_bytes().expect("encode Credential CBOR")),
                 vector.rust_cbor_hex,
@@ -226,8 +303,13 @@ fn credential_kat_vectors_match_json_and_cbor() {
             );
         }
 
-        let tampered = Credential::parse(&tamper_signature_in_json(&vector)).expect("parse tampered Credential");
-        assert!(!tampered.is_genuine(), "[{}] tampered Credential should fail verification", vector.name);
+        let tampered = Credential::parse(&tamper_signature_in_json(&vector))
+            .expect("parse tampered Credential");
+        assert!(
+            !tampered.is_genuine(),
+            "[{}] tampered Credential should fail verification",
+            vector.name
+        );
     }
 }
 
@@ -238,28 +320,59 @@ fn vouch_kat_vectors_match_json_and_cbor() {
         let from_json = Vouch::parse(&vector.json)
             .unwrap_or_else(|e| panic!("[{}] Vouch::parse(json) failed: {e}", vector.name));
         let from_java_cbor = Vouch::parse_bytes(&hex::decode(&vector.java_cbor_hex).unwrap())
-            .unwrap_or_else(|e| panic!("[{}] Vouch::parse_bytes(javaCbor) failed: {e}", vector.name));
+            .unwrap_or_else(|e| {
+                panic!("[{}] Vouch::parse_bytes(javaCbor) failed: {e}", vector.name)
+            });
         let from_rust_cbor = Vouch::parse_bytes(&hex::decode(&vector.rust_cbor_hex).unwrap())
-            .unwrap_or_else(|e| panic!("[{}] Vouch::parse_bytes(rustCbor) failed: {e}", vector.name));
+            .unwrap_or_else(|e| {
+                panic!("[{}] Vouch::parse_bytes(rustCbor) failed: {e}", vector.name)
+            });
 
-        assert_eq!(from_json, from_java_cbor, "[{}] JSON vs Java CBOR mismatch", vector.name);
-        assert_eq!(from_json, from_rust_cbor, "[{}] JSON vs Rust CBOR mismatch", vector.name);
+        assert_eq!(
+            from_json, from_java_cbor,
+            "[{}] JSON vs Java CBOR mismatch",
+            vector.name
+        );
+        assert_eq!(
+            from_json, from_rust_cbor,
+            "[{}] JSON vs Rust CBOR mismatch",
+            vector.name
+        );
 
         for (label, vouch) in [
             ("json", &from_json),
             ("javaCbor", &from_java_cbor),
             ("rustCbor", &from_rust_cbor),
         ] {
-            assert!(vouch.is_genuine(), "[{}] ({label}) Vouch::is_genuine failed", vector.name);
-            assert_eq!(vouch.holder().to_base58(), vector.signer_id, "[{}] ({label}) holder mismatch", vector.name);
-            assert_eq!(vouch.signature(), expected_sig.as_slice(), "[{}] ({label}) sig mismatch", vector.name);
+            assert!(
+                vouch.is_genuine(),
+                "[{}] ({label}) Vouch::is_genuine failed",
+                vector.name
+            );
+            assert_eq!(
+                vouch.holder().to_base58(),
+                vector.signer_id,
+                "[{}] ({label}) holder mismatch",
+                vector.name
+            );
+            assert_eq!(
+                vouch.signature(),
+                expected_sig.as_slice(),
+                "[{}] ({label}) sig mismatch",
+                vector.name
+            );
             assert_eq!(
                 vouch.signed_at(),
                 Some(expected_signed_at(vector.signed_at_millis)),
                 "[{}] ({label}) sat mismatch",
                 vector.name
             );
-            assert_eq!(vouch.to_string(), vector.json, "[{}] ({label}) JSON mismatch", vector.name);
+            assert_eq!(
+                vouch.to_string(),
+                vector.json,
+                "[{}] ({label}) JSON mismatch",
+                vector.name
+            );
             assert_eq!(
                 hex::encode(vouch.to_bytes().expect("encode Vouch CBOR")),
                 vector.rust_cbor_hex,
@@ -268,8 +381,13 @@ fn vouch_kat_vectors_match_json_and_cbor() {
             );
         }
 
-        let tampered = Vouch::parse(&tamper_signature_in_json(&vector)).expect("parse tampered Vouch");
-        assert!(!tampered.is_genuine(), "[{}] tampered Vouch should fail verification", vector.name);
+        let tampered =
+            Vouch::parse(&tamper_signature_in_json(&vector)).expect("parse tampered Vouch");
+        assert!(
+            !tampered.is_genuine(),
+            "[{}] tampered Vouch should fail verification",
+            vector.name
+        );
     }
 }
 
@@ -280,12 +398,30 @@ fn did_document_kat_vectors_match_json_and_cbor() {
         let from_json = DIDDocument::parse(&vector.json)
             .unwrap_or_else(|e| panic!("[{}] DIDDocument::parse(json) failed: {e}", vector.name));
         let from_java_cbor = DIDDocument::parse_bytes(&hex::decode(&vector.java_cbor_hex).unwrap())
-            .unwrap_or_else(|e| panic!("[{}] DIDDocument::parse_bytes(javaCbor) failed: {e}", vector.name));
+            .unwrap_or_else(|e| {
+                panic!(
+                    "[{}] DIDDocument::parse_bytes(javaCbor) failed: {e}",
+                    vector.name
+                )
+            });
         let from_rust_cbor = DIDDocument::parse_bytes(&hex::decode(&vector.rust_cbor_hex).unwrap())
-            .unwrap_or_else(|e| panic!("[{}] DIDDocument::parse_bytes(rustCbor) failed: {e}", vector.name));
+            .unwrap_or_else(|e| {
+                panic!(
+                    "[{}] DIDDocument::parse_bytes(rustCbor) failed: {e}",
+                    vector.name
+                )
+            });
 
-        assert_eq!(from_json, from_java_cbor, "[{}] JSON vs Java CBOR mismatch", vector.name);
-        assert_eq!(from_json, from_rust_cbor, "[{}] JSON vs Rust CBOR mismatch", vector.name);
+        assert_eq!(
+            from_json, from_java_cbor,
+            "[{}] JSON vs Java CBOR mismatch",
+            vector.name
+        );
+        assert_eq!(
+            from_json, from_rust_cbor,
+            "[{}] JSON vs Rust CBOR mismatch",
+            vector.name
+        );
 
         let compact_json = vector
             .compact_json
@@ -297,16 +433,35 @@ fn did_document_kat_vectors_match_json_and_cbor() {
             ("javaCbor", &from_java_cbor),
             ("rustCbor", &from_rust_cbor),
         ] {
-            assert!(doc.is_genuine(), "[{}] ({label}) DIDDocument::is_genuine failed", vector.name);
-            assert_eq!(doc.id().to_base58(), vector.signer_id, "[{}] ({label}) id mismatch", vector.name);
-            assert_eq!(doc.proof().proof_value(), expected_sig.as_slice(), "[{}] ({label}) proofValue mismatch", vector.name);
+            assert!(
+                doc.is_genuine(),
+                "[{}] ({label}) DIDDocument::is_genuine failed",
+                vector.name
+            );
+            assert_eq!(
+                doc.id().to_base58(),
+                vector.signer_id,
+                "[{}] ({label}) id mismatch",
+                vector.name
+            );
+            assert_eq!(
+                doc.proof().proof_value(),
+                expected_sig.as_slice(),
+                "[{}] ({label}) proofValue mismatch",
+                vector.name
+            );
             assert_eq!(
                 doc.proof().created(),
                 expected_signed_at(vector.signed_at_millis),
                 "[{}] ({label}) created mismatch",
                 vector.name
             );
-            assert_eq!(doc.to_string(), vector.json, "[{}] ({label}) JSON mismatch", vector.name);
+            assert_eq!(
+                doc.to_string(),
+                vector.json,
+                "[{}] ({label}) JSON mismatch",
+                vector.name
+            );
             assert_eq!(
                 hex::encode(doc.to_bytes().expect("encode DIDDocument CBOR")),
                 vector.rust_cbor_hex,
@@ -315,12 +470,26 @@ fn did_document_kat_vectors_match_json_and_cbor() {
             );
 
             let card = doc.to_card();
-            assert!(card.is_genuine(), "[{}] ({label}) doc.to_card() not genuine", vector.name);
-            assert_eq!(card.to_string(), compact_json, "[{}] ({label}) doc.to_card() JSON mismatch", vector.name);
+            assert!(
+                card.is_genuine(),
+                "[{}] ({label}) doc.to_card() not genuine",
+                vector.name
+            );
+            assert_eq!(
+                card.to_string(),
+                compact_json,
+                "[{}] ({label}) doc.to_card() JSON mismatch",
+                vector.name
+            );
         }
 
-        let tampered = DIDDocument::parse(&tamper_signature_in_json(&vector)).expect("parse tampered DIDDocument");
-        assert!(!tampered.is_genuine(), "[{}] tampered DIDDocument should fail verification", vector.name);
+        let tampered = DIDDocument::parse(&tamper_signature_in_json(&vector))
+            .expect("parse tampered DIDDocument");
+        assert!(
+            !tampered.is_genuine(),
+            "[{}] tampered DIDDocument should fail verification",
+            vector.name
+        );
     }
 }
 
@@ -328,15 +497,39 @@ fn did_document_kat_vectors_match_json_and_cbor() {
 fn verifiable_credential_kat_vectors_match_json_and_cbor() {
     for vector in load_vectors("verifiableCredential") {
         let expected_sig = verify_signer_and_signature(&vector);
-        let from_json = VerifiableCredential::parse(&vector.json)
-            .unwrap_or_else(|e| panic!("[{}] VerifiableCredential::parse(json) failed: {e}", vector.name));
-        let from_java_cbor = VerifiableCredential::parse_bytes(&hex::decode(&vector.java_cbor_hex).unwrap())
-            .unwrap_or_else(|e| panic!("[{}] VerifiableCredential::parse_bytes(javaCbor) failed: {e}", vector.name));
-        let from_rust_cbor = VerifiableCredential::parse_bytes(&hex::decode(&vector.rust_cbor_hex).unwrap())
-            .unwrap_or_else(|e| panic!("[{}] VerifiableCredential::parse_bytes(rustCbor) failed: {e}", vector.name));
+        let from_json = VerifiableCredential::parse(&vector.json).unwrap_or_else(|e| {
+            panic!(
+                "[{}] VerifiableCredential::parse(json) failed: {e}",
+                vector.name
+            )
+        });
+        let from_java_cbor =
+            VerifiableCredential::parse_bytes(&hex::decode(&vector.java_cbor_hex).unwrap())
+                .unwrap_or_else(|e| {
+                    panic!(
+                        "[{}] VerifiableCredential::parse_bytes(javaCbor) failed: {e}",
+                        vector.name
+                    )
+                });
+        let from_rust_cbor =
+            VerifiableCredential::parse_bytes(&hex::decode(&vector.rust_cbor_hex).unwrap())
+                .unwrap_or_else(|e| {
+                    panic!(
+                        "[{}] VerifiableCredential::parse_bytes(rustCbor) failed: {e}",
+                        vector.name
+                    )
+                });
 
-        assert_eq!(from_json, from_java_cbor, "[{}] JSON vs Java CBOR mismatch", vector.name);
-        assert_eq!(from_json, from_rust_cbor, "[{}] JSON vs Rust CBOR mismatch", vector.name);
+        assert_eq!(
+            from_json, from_java_cbor,
+            "[{}] JSON vs Java CBOR mismatch",
+            vector.name
+        );
+        assert_eq!(
+            from_json, from_rust_cbor,
+            "[{}] JSON vs Rust CBOR mismatch",
+            vector.name
+        );
 
         let compact_json = vector
             .compact_json
@@ -348,16 +541,35 @@ fn verifiable_credential_kat_vectors_match_json_and_cbor() {
             ("javaCbor", &from_java_cbor),
             ("rustCbor", &from_rust_cbor),
         ] {
-            assert!(vc.is_genuine(), "[{}] ({label}) VerifiableCredential::is_genuine failed", vector.name);
-            assert_eq!(vc.issuer().to_base58(), vector.signer_id, "[{}] ({label}) issuer mismatch", vector.name);
-            assert_eq!(vc.proof().proof_value(), expected_sig.as_slice(), "[{}] ({label}) proofValue mismatch", vector.name);
+            assert!(
+                vc.is_genuine(),
+                "[{}] ({label}) VerifiableCredential::is_genuine failed",
+                vector.name
+            );
+            assert_eq!(
+                vc.issuer().to_base58(),
+                vector.signer_id,
+                "[{}] ({label}) issuer mismatch",
+                vector.name
+            );
+            assert_eq!(
+                vc.proof().proof_value(),
+                expected_sig.as_slice(),
+                "[{}] ({label}) proofValue mismatch",
+                vector.name
+            );
             assert_eq!(
                 vc.proof().created(),
                 expected_signed_at(vector.signed_at_millis),
                 "[{}] ({label}) created mismatch",
                 vector.name
             );
-            assert_eq!(vc.to_string(), vector.json, "[{}] ({label}) JSON mismatch", vector.name);
+            assert_eq!(
+                vc.to_string(),
+                vector.json,
+                "[{}] ({label}) JSON mismatch",
+                vector.name
+            );
             assert_eq!(
                 hex::encode(vc.to_bytes().expect("encode VerifiableCredential CBOR")),
                 vector.rust_cbor_hex,
@@ -366,13 +578,26 @@ fn verifiable_credential_kat_vectors_match_json_and_cbor() {
             );
 
             let cred = vc.to_credential();
-            assert!(cred.is_genuine(), "[{}] ({label}) vc.to_credential() not genuine", vector.name);
-            assert_eq!(cred.to_string(), compact_json, "[{}] ({label}) vc.to_credential() JSON mismatch", vector.name);
+            assert!(
+                cred.is_genuine(),
+                "[{}] ({label}) vc.to_credential() not genuine",
+                vector.name
+            );
+            assert_eq!(
+                cred.to_string(),
+                compact_json,
+                "[{}] ({label}) vc.to_credential() JSON mismatch",
+                vector.name
+            );
         }
 
         let tampered = VerifiableCredential::parse(&tamper_signature_in_json(&vector))
             .expect("parse tampered VerifiableCredential");
-        assert!(!tampered.is_genuine(), "[{}] tampered VC should fail verification", vector.name);
+        assert!(
+            !tampered.is_genuine(),
+            "[{}] tampered VC should fail verification",
+            vector.name
+        );
     }
 }
 
@@ -380,15 +605,39 @@ fn verifiable_credential_kat_vectors_match_json_and_cbor() {
 fn verifiable_presentation_kat_vectors_match_json_and_cbor() {
     for vector in load_vectors("verifiablePresentation") {
         let expected_sig = verify_signer_and_signature(&vector);
-        let from_json = VerifiablePresentation::parse(&vector.json)
-            .unwrap_or_else(|e| panic!("[{}] VerifiablePresentation::parse(json) failed: {e}", vector.name));
-        let from_java_cbor = VerifiablePresentation::parse_bytes(&hex::decode(&vector.java_cbor_hex).unwrap())
-            .unwrap_or_else(|e| panic!("[{}] VerifiablePresentation::parse_bytes(javaCbor) failed: {e}", vector.name));
-        let from_rust_cbor = VerifiablePresentation::parse_bytes(&hex::decode(&vector.rust_cbor_hex).unwrap())
-            .unwrap_or_else(|e| panic!("[{}] VerifiablePresentation::parse_bytes(rustCbor) failed: {e}", vector.name));
+        let from_json = VerifiablePresentation::parse(&vector.json).unwrap_or_else(|e| {
+            panic!(
+                "[{}] VerifiablePresentation::parse(json) failed: {e}",
+                vector.name
+            )
+        });
+        let from_java_cbor =
+            VerifiablePresentation::parse_bytes(&hex::decode(&vector.java_cbor_hex).unwrap())
+                .unwrap_or_else(|e| {
+                    panic!(
+                        "[{}] VerifiablePresentation::parse_bytes(javaCbor) failed: {e}",
+                        vector.name
+                    )
+                });
+        let from_rust_cbor =
+            VerifiablePresentation::parse_bytes(&hex::decode(&vector.rust_cbor_hex).unwrap())
+                .unwrap_or_else(|e| {
+                    panic!(
+                        "[{}] VerifiablePresentation::parse_bytes(rustCbor) failed: {e}",
+                        vector.name
+                    )
+                });
 
-        assert_eq!(from_json, from_java_cbor, "[{}] JSON vs Java CBOR mismatch", vector.name);
-        assert_eq!(from_json, from_rust_cbor, "[{}] JSON vs Rust CBOR mismatch", vector.name);
+        assert_eq!(
+            from_json, from_java_cbor,
+            "[{}] JSON vs Java CBOR mismatch",
+            vector.name
+        );
+        assert_eq!(
+            from_json, from_rust_cbor,
+            "[{}] JSON vs Rust CBOR mismatch",
+            vector.name
+        );
 
         let compact_json = vector
             .compact_json
@@ -400,17 +649,36 @@ fn verifiable_presentation_kat_vectors_match_json_and_cbor() {
             ("javaCbor", &from_java_cbor),
             ("rustCbor", &from_rust_cbor),
         ] {
-            assert!(vp.is_genuine(), "[{}] ({label}) VerifiablePresentation::is_genuine failed", vector.name);
-            assert_eq!(vp.holder().to_base58(), vector.signer_id, "[{}] ({label}) holder mismatch", vector.name);
+            assert!(
+                vp.is_genuine(),
+                "[{}] ({label}) VerifiablePresentation::is_genuine failed",
+                vector.name
+            );
+            assert_eq!(
+                vp.holder().to_base58(),
+                vector.signer_id,
+                "[{}] ({label}) holder mismatch",
+                vector.name
+            );
             let proof = vp.proof().expect("VP must have proof");
-            assert_eq!(proof.proof_value(), expected_sig.as_slice(), "[{}] ({label}) proofValue mismatch", vector.name);
+            assert_eq!(
+                proof.proof_value(),
+                expected_sig.as_slice(),
+                "[{}] ({label}) proofValue mismatch",
+                vector.name
+            );
             assert_eq!(
                 proof.created(),
                 expected_signed_at(vector.signed_at_millis),
                 "[{}] ({label}) created mismatch",
                 vector.name
             );
-            assert_eq!(vp.to_string(), vector.json, "[{}] ({label}) JSON mismatch", vector.name);
+            assert_eq!(
+                vp.to_string(),
+                vector.json,
+                "[{}] ({label}) JSON mismatch",
+                vector.name
+            );
             assert_eq!(
                 hex::encode(vp.to_bytes().expect("encode VerifiablePresentation CBOR")),
                 vector.rust_cbor_hex,
@@ -419,12 +687,25 @@ fn verifiable_presentation_kat_vectors_match_json_and_cbor() {
             );
 
             let vouch = vp.to_vouch();
-            assert!(vouch.is_genuine(), "[{}] ({label}) vp.to_vouch() not genuine", vector.name);
-            assert_eq!(vouch.to_string(), compact_json, "[{}] ({label}) vp.to_vouch() JSON mismatch", vector.name);
+            assert!(
+                vouch.is_genuine(),
+                "[{}] ({label}) vp.to_vouch() not genuine",
+                vector.name
+            );
+            assert_eq!(
+                vouch.to_string(),
+                compact_json,
+                "[{}] ({label}) vp.to_vouch() JSON mismatch",
+                vector.name
+            );
         }
 
         let tampered = VerifiablePresentation::parse(&tamper_signature_in_json(&vector))
             .expect("parse tampered VerifiablePresentation");
-        assert!(!tampered.is_genuine(), "[{}] tampered VP should fail verification", vector.name);
+        assert!(
+            !tampered.is_genuine(),
+            "[{}] tampered VP should fail verification",
+            vector.name
+        );
     }
 }

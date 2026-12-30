@@ -99,7 +99,8 @@ pub(crate) fn put_value(conn: &mut SqliteConnection, v: NewValore) -> Result<boo
     use crate::storage::schema::valores;
     diesel::replace_into(valores::table)
         .values(&v)
-        .execute(conn).map(|num| num > 0)
+        .execute(conn)
+        .map(|num| num > 0)
 }
 
 // SELECT * FROM valores WHERE id = ?
@@ -107,7 +108,8 @@ pub(crate) fn get_value(conn: &mut SqliteConnection, id: &[u8]) -> Result<Option
     valores
         .find(id)
         .select(Valore::as_select())
-        .load(conn).map(|mut v| v.pop())
+        .load(conn)
+        .map(|mut v| v.pop())
 }
 
 // SELECT * FROM valores
@@ -150,13 +152,15 @@ pub(crate) fn update_value_announced_time(
 ) -> Result<bool, Error> {
     diesel::update(valores.find(id))
         .set(val_updated.eq(announced))
-        .execute(conn).map(|num| num > 0)
+        .execute(conn)
+        .map(|num| num > 0)
 }
 
 // DELETE FROM valores WHERE id = ?
 pub(crate) fn remove_value(conn: &mut SqliteConnection, id: &[u8]) -> Result<bool, Error> {
     diesel::delete(valores.filter(val_id.eq(id)))
-        .execute(conn).map(|deleted| deleted > 0)
+        .execute(conn)
+        .map(|deleted| deleted > 0)
 }
 
 pub(crate) fn remove_expired_values(
@@ -168,7 +172,8 @@ pub(crate) fn remove_expired_values(
             .filter(val_persistent.eq(false))
             .filter(val_updated.le(expired_before)),
     )
-    .execute(conn).map(|deleted| deleted > 0)
+    .execute(conn)
+    .map(|deleted| deleted > 0)
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -178,7 +183,8 @@ pub(crate) fn put_peer(conn: &mut SqliteConnection, peer: NewPeer) -> Result<boo
     use crate::storage::schema::peers;
     diesel::replace_into(peers::table)
         .values(&peer)
-        .execute(conn).map(|num| num > 0)
+        .execute(conn)
+        .map(|num| num > 0)
 }
 
 // INSERT OR REPLACE INTO peers(...)
@@ -187,7 +193,8 @@ pub(crate) fn put_peers(conn: &mut SqliteConnection, _peers: Vec<NewPeer>) -> Re
     use crate::storage::schema::peers;
     diesel::replace_into(peers::table)
         .values(&_peers)
-        .execute(conn).map(|num| num > 0)
+        .execute(conn)
+        .map(|num| num > 0)
 }
 
 // SELECT * FROM peers WHERE id = ? AND fingerprint = ?
@@ -200,7 +207,8 @@ pub(crate) fn get_peer(
         .filter(peer_id.eq(id))
         .filter(peer_fingerprint.eq(fingerprint))
         .select(Peer::as_select())
-        .load(conn).map(|mut v| v.pop())
+        .load(conn)
+        .map(|mut v| v.pop())
 }
 
 // SELECT * FROM peers WHERE id = ?
@@ -302,7 +310,8 @@ pub(crate) fn update_peer_announced_time(
             .filter(peer_fingerprint.eq(fingerprint)),
     )
     .set(peer_updated.eq(announced))
-    .execute(conn).map(|num| num > 0)
+    .execute(conn)
+    .map(|num| num > 0)
 }
 
 // DELETE FROM peers WHERE id = ? AND fingerprint = ?
@@ -316,13 +325,15 @@ pub(crate) fn remove_peer(
             .filter(peer_id.eq(id))
             .filter(peer_fingerprint.eq(fingerprint)),
     )
-    .execute(conn).map(|deleted| deleted > 0)
+    .execute(conn)
+    .map(|deleted| deleted > 0)
 }
 
 // DELETE FROM peers WHERE id = ?
 pub(crate) fn remove_peers_by_id(conn: &mut SqliteConnection, id: &[u8]) -> Result<bool, Error> {
     diesel::delete(peers.filter(peer_id.eq(id)))
-        .execute(conn).map(|deleted| deleted > 0)
+        .execute(conn)
+        .map(|deleted| deleted > 0)
 }
 
 pub(crate) fn remove_expired_peers(
@@ -334,5 +345,6 @@ pub(crate) fn remove_expired_peers(
             .filter(peer_persistent.eq(false))
             .filter(peer_updated.le(expired_before)),
     )
-    .execute(conn).map(|deleted| deleted > 0)
+    .execute(conn)
+    .map(|deleted| deleted > 0)
 }

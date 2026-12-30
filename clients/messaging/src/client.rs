@@ -26,34 +26,21 @@ use std::{
     time::SystemTime,
 };
 
-use boson_api::{
-    Id,
-    logger, signature
-};
+use boson_api::{Id, logger, signature};
 
 use crate::{
-    channel::{Channel, Permission,Role},
+    Conversation, Error, FriendRequest, InviteTicket, MessagingClient, Result,
+    channel::{Channel, Permission, Role},
     contact::Contact,
-    InviteTicket,
-    message::{ Message, MessageBuilder},
+    message::{Message, MessageBuilder},
     options::Options,
     session_info::SessionInfo,
-    MessagingClient,
-    FriendRequest,
-    Conversation,
-    Error,
-    Result,
 };
 
 use crate::client_listeners::ClientListeners;
 use crate::internal::{
-    ClientMessageBuilder,
-    verticle::{
-        self,
-        VerticleClient,
-        VerticleOptions,
-    },
-    PhotonContact,
+    ClientMessageBuilder, PhotonContact,
+    verticle::{self, VerticleClient, VerticleOptions},
 };
 
 pub struct Client {
@@ -198,9 +185,10 @@ impl Client {
         if let Err(error) = start_result {
             self.advance_generation();
             if let Some(mut verticle) = self.take_verticle()
-                && let Err(stop_error) = verticle.stop().await {
-                    log::error!("Stopping messaging verticle failed: {stop_error}");
-                }
+                && let Err(stop_error) = verticle.stop().await
+            {
+                log::error!("Stopping messaging verticle failed: {stop_error}");
+            }
             self.reset_state();
             guard.committed = true;
             return Err(error);
@@ -243,26 +231,27 @@ impl Client {
 #[cfg_attr(doc, doc = "Conversations API")]
 impl Client {
     pub async fn conversation(&self, id: &Id) -> Result<Option<Conversation>> {
-        Ok(self.verticle_client()?
+        Ok(self
+            .verticle_client()?
             .get_conversation(*id)
             .await?
             .into_iter()
             .next()
-            .map(Into::into)
-        )
+            .map(Into::into))
     }
 
     pub async fn conversations(&self) -> Result<Vec<Conversation>> {
-        Ok(self.verticle_client()?
+        Ok(self
+            .verticle_client()?
             .get_conversation_list()
             .await?
-            .into_iter().map(Into::into).collect())
+            .into_iter()
+            .map(Into::into)
+            .collect())
     }
 
     pub async fn remove_conversation(&self, id: &Id) -> Result<()> {
-        self.verticle_client()?
-            .remove_conversation(*id)
-            .await
+        self.verticle_client()?.remove_conversation(*id).await
     }
 
     pub async fn remove_conversations(&self, ids: &[Id]) -> Result<()> {
@@ -351,9 +340,7 @@ impl Client {
         if device_id == self.device_id() {
             return Err(Error::invalid_input("Cannot revoke the current session"));
         }
-        self.verticle_client()?
-            .revoke_session(*device_id)
-            .await
+        self.verticle_client()?.revoke_session(*device_id).await
     }
 }
 
@@ -369,7 +356,9 @@ impl Client {
         hello: Option<impl Into<String>>,
     ) -> Result<()> {
         if &user_id == self.user_id() {
-            return Err(Error::invalid_input("Cannot send friend request to yourself"));
+            return Err(Error::invalid_input(
+                "Cannot send friend request to yourself",
+            ));
         }
 
         self.verticle_client()?
@@ -384,9 +373,7 @@ impl Client {
                 "Cannot accept friend request from yourself",
             ));
         }
-        self.verticle_client()?
-            .friend_accept(user_id)
-            .await
+        self.verticle_client()?.friend_accept(user_id).await
     }
 
     /// Looks up a single pending friend request.
@@ -407,9 +394,7 @@ impl Client {
 
     /// Dismisses a pending friend request without accepting it.
     pub async fn remove_friend_request(&self, user_id: Id) -> Result<()> {
-        self.verticle_client()?
-            .remove_friend_request(user_id)
-            .await
+        self.verticle_client()?.remove_friend_request(user_id).await
     }
 
     /// Dismisses several pending friend requests in one round trip.
@@ -424,9 +409,7 @@ impl Client {
 
     /// Dismisses every pending friend request.
     pub async fn clear_friend_requests(&self) -> Result<()> {
-        self.verticle_client()?
-            .clear_friend_requests()
-            .await
+        self.verticle_client()?.clear_friend_requests().await
     }
 
     /// Registers an existing friend together with their session key.
@@ -489,16 +472,12 @@ impl Client {
         if ids.is_empty() {
             return Err(Error::invalid_input("No contact IDs specified"));
         }
-        self.verticle_client()?
-            .remove_contacts(ids.to_vec())
-            .await
+        self.verticle_client()?.remove_contacts(ids.to_vec()).await
     }
 
     /// Removes every contact.
     pub async fn clear_contacts(&self) -> Result<()> {
-        self.verticle_client()?
-            .clear_contacts()
-            .await
+        self.verticle_client()?.clear_contacts().await
     }
 }
 
@@ -857,14 +836,14 @@ impl MessagingClient for Client {
     }
 
     async fn create_invite_ticket(
-        &self, channel_id: &Id, invitee: Option<Id>,
+        &self,
+        channel_id: &Id,
+        invitee: Option<Id>,
     ) -> Result<InviteTicket> {
         self.create_invite_ticket(channel_id, invitee).await
     }
 
-    async fn transfer_channel_ownership(
-        &self, channel_id: &Id, new_owner: Id
-    ) -> Result<()> {
+    async fn transfer_channel_ownership(&self, channel_id: &Id, new_owner: Id) -> Result<()> {
         self.transfer_channel_ownership(channel_id, new_owner).await
     }
 
@@ -877,7 +856,10 @@ impl MessagingClient for Client {
     }
 
     async fn set_channel_members_role(
-        &self, channel_id: &Id, members: &[Id], role: Role,
+        &self,
+        channel_id: &Id,
+        members: &[Id],
+        role: Role,
     ) -> Result<()> {
         self.set_channel_members_role(channel_id, members, role)
             .await
@@ -940,17 +922,12 @@ fn check_role(role: Role) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::{
-        collections::VecDeque,
-        io,
-        sync::Mutex,
-        time::Duration,
-    };
+    use crate::{ConnectionListener, ConnectionRefusal, options::OptionsBuilder};
+    use std::{collections::VecDeque, io, sync::Mutex, time::Duration};
     use tokio::{
         io::{AsyncReadExt, AsyncWriteExt, DuplexStream, duplex},
         sync::oneshot,
     };
-    use crate::{ConnectionListener, ConnectionRefusal, options::OptionsBuilder};
 
     struct TempDir(std::path::PathBuf);
     impl Drop for TempDir {
@@ -972,7 +949,10 @@ mod tests {
         }
 
         fn on_connection_failed(&self, error: &Error) {
-            self.failures.lock().unwrap().push(error.connection_refusal());
+            self.failures
+                .lock()
+                .unwrap()
+                .push(error.connection_refusal());
         }
     }
 
@@ -1003,15 +983,14 @@ mod tests {
         let queue = Arc::new(Mutex::new(VecDeque::from(sockets)));
         Arc::new(move || {
             let socket = queue.lock().unwrap().pop_front();
-            Box::pin(async move {
-                socket.ok_or_else(|| io::Error::other("unexpected connection"))
-            })
+            Box::pin(async move { socket.ok_or_else(|| io::Error::other("unexpected connection")) })
         })
     }
 
     #[tokio::test]
     async fn cancelled_start_does_not_clobber_successful_retry() {
-        let dir = TempDir(std::env::temp_dir().join(format!("boson-client-cancel-{}", Id::random())));
+        let dir =
+            TempDir(std::env::temp_dir().join(format!("boson-client-cancel-{}", Id::random())));
         std::fs::create_dir_all(&dir.0).unwrap();
 
         let (client_sock1, mut broker_sock1) = duplex(2048);
@@ -1097,8 +1076,14 @@ mod tests {
         // Release connection 1 to send NotAuthorized and verify attempt 2 stays healthy.
         let _ = conn1_release_tx.send(());
         tokio::time::sleep(Duration::from_millis(100)).await;
-        assert!(client.is_running(), "cancelled attempt 1 must not clear active retry's is_running()");
-        assert!(client.is_connected(), "cancelled attempt 1 must not clear active retry's is_connected()");
+        assert!(
+            client.is_running(),
+            "cancelled attempt 1 must not clear active retry's is_running()"
+        );
+        assert!(
+            client.is_connected(),
+            "cancelled attempt 1 must not clear active retry's is_connected()"
+        );
         assert_eq!(disconnected.load(Ordering::Acquire), 0);
         assert!(failures.lock().unwrap().is_empty());
 
@@ -1109,7 +1094,8 @@ mod tests {
 
     #[tokio::test]
     async fn initial_terminal_refusal_surfaces_error_and_allows_clean_retry() {
-        let dir = TempDir(std::env::temp_dir().join(format!("boson-client-refusal-{}", Id::random())));
+        let dir =
+            TempDir(std::env::temp_dir().join(format!("boson-client-refusal-{}", Id::random())));
         std::fs::create_dir_all(&dir.0).unwrap();
 
         let (client_sock1, mut broker_sock1) = duplex(2048);
@@ -1120,7 +1106,10 @@ mod tests {
             // Attempt 1: terminal NotAuthorized (0x87).
             let (header, _) = read_packet(&mut broker_sock1).await;
             assert_eq!(header, 0x10);
-            broker_sock1.write_all(&[0x20, 3, 0, 0x87, 0]).await.unwrap();
+            broker_sock1
+                .write_all(&[0x20, 3, 0, 0x87, 0])
+                .await
+                .unwrap();
             drop(broker_sock1);
 
             // Attempt 2: Success.
@@ -1157,7 +1146,10 @@ mod tests {
         client.test_connector = Some(duplex_connector(vec![client_sock1, client_sock2]));
 
         let err = client.start().await.unwrap_err();
-        assert_eq!(err.connection_refusal(), Some(ConnectionRefusal::NotAuthorized));
+        assert_eq!(
+            err.connection_refusal(),
+            Some(ConnectionRefusal::NotAuthorized)
+        );
         assert!(!client.is_running());
         assert!(!client.is_connected());
         assert!(failures.lock().unwrap().is_empty());

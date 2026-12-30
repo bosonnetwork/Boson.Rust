@@ -18,8 +18,8 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
-use crate::{routing::prefix::Prefix};
-use boson_api::{Id};
+use crate::routing::prefix::Prefix;
+use boson_api::Id;
 
 /*
 * APIs for testcases.

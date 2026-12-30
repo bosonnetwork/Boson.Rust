@@ -18,9 +18,9 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
-use std::fmt;
-use serde::{Serialize, Deserialize};
 use crate::Permission;
+use serde::{Deserialize, Serialize};
+use std::fmt;
 
 #[derive(Debug, Default, Clone, Serialize, Deserialize)]
 pub(crate) struct ChannelInfoUpdate {

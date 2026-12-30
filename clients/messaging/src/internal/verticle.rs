@@ -21,27 +21,22 @@
 mod client;
 mod commands;
 mod event;
-mod runtime;
 mod promise;
+mod runtime;
 
-use std::sync::Arc;
 use log::{debug, error};
+use std::sync::Arc;
 use tokio::{
     sync::{mpsc, oneshot},
     task,
 };
 
-use crate::{
-    options::Options,
-    client_listeners::ClientListeners,
-    Error,
-    Result,
-};
+use crate::{Error, Result, client_listeners::ClientListeners, options::Options};
 
 pub(crate) use client::VerticleClient;
-pub(crate) use event::{Event, Body};
-use runtime::Verticle;
+pub(crate) use event::{Body, Event};
 pub(crate) use promise::Promise;
+use runtime::Verticle;
 
 pub(crate) struct VerticleOptions {
     pub(crate) options: Arc<Options>,
@@ -104,7 +99,9 @@ pub(crate) async fn deploy(options: VerticleOptions) -> Result<VerticleClient> {
         Err(_) => {
             error!("Messaging verticle startup channel closed unexpectedly");
             let _ = task::spawn_blocking(move || handle.join()).await;
-            Err(Error::invalid_state("Messaging verticle startup channel closed"))
+            Err(Error::invalid_state(
+                "Messaging verticle startup channel closed",
+            ))
         }
     }
 }

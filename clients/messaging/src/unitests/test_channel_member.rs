@@ -18,22 +18,17 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
-use boson_api::{
-    cbor::{self, Value},
-    Id,
-};
+use crate::ChannelMemberHandler;
 use crate::channel::Role;
 use crate::internal::PhotonChannelMember;
-use crate::ChannelMemberHandler;
+use boson_api::{
+    Id,
+    cbor::{self, Value},
+};
 
 #[test]
 fn test_serde() {
-    let roles = [
-        Role::Owner,
-        Role::Moderator,
-        Role::Member,
-        Role::Banned
-    ];
+    let roles = [Role::Owner, Role::Moderator, Role::Member, Role::Banned];
 
     for role in roles {
         let id = Id::random();

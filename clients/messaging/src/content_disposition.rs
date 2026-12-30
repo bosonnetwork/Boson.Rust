@@ -18,15 +18,9 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
-use std::{
-    fmt,
-    str::FromStr,
-};
-use unicode_normalization::{
-    char::is_combining_mark,
-    UnicodeNormalization,
-};
 use crate::{Error, Result};
+use std::{fmt, str::FromStr};
+use unicode_normalization::{UnicodeNormalization, char::is_combining_mark};
 
 /// How message content should be presented.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -81,7 +75,6 @@ pub struct ContentDisposition {
     filename: Option<String>,
     ascii_filename: Option<String>,
     rfc5987_filename: Option<String>,
-
 }
 
 pub const HEADER_NAME: &str = ContentDisposition::HEADER_NAME;
@@ -111,17 +104,17 @@ impl ContentDisposition {
 
     fn with_filename(disposition_type: ContentDispositionType, filename: String) -> Self {
         match filename.is_empty() {
-            true=> {
+            true => {
                 let mut disposition = Self::inline();
                 disposition.disposition_type = disposition_type;
                 disposition
             }
-            false=> Self {
+            false => Self {
                 disposition_type,
                 ascii_filename: Some(ascii_fallback(&filename)),
                 rfc5987_filename: Some(encode_rfc5987(&filename)),
                 filename: Some(filename),
-            }
+            },
         }
     }
 
@@ -187,14 +180,17 @@ impl ContentDisposition {
     }
 
     pub fn value(&self) -> String {
-        format!("{}{}{}",
+        format!(
+            "{}{}{}",
             self.disposition_type,
-            self.ascii_filename.as_deref().map(
-                |v| format!("; filename=\"{v}\"")
-            ).unwrap_or("".into()),
-            self.rfc5987_filename.as_deref().map(|v|
-                format!("; filename*={v}")
-            ).unwrap_or("".into()),
+            self.ascii_filename
+                .as_deref()
+                .map(|v| format!("; filename=\"{v}\""))
+                .unwrap_or("".into()),
+            self.rfc5987_filename
+                .as_deref()
+                .map(|v| format!("; filename*={v}"))
+                .unwrap_or("".into()),
         )
     }
 }
@@ -216,7 +212,13 @@ fn ascii_fallback(filename: &str) -> String {
     filename
         .nfkd()
         .filter(|ch| !is_combining_mark(*ch))
-        .map(|ch| if ch.is_ascii() && !ch.is_ascii_control() { ch } else { '_' })
+        .map(|ch| {
+            if ch.is_ascii() && !ch.is_ascii_control() {
+                ch
+            } else {
+                '_'
+            }
+        })
         .collect()
 }
 
@@ -235,12 +237,10 @@ fn encode_rfc5987(filename: &str) -> String {
 fn decode_rfc5987(value: &str) -> Result<String> {
     let (charset, encoded) = value
         .split_once('\'')
-        .and_then(|(charset, rest)|
-            rest.strip_prefix('\'').map(|encoded| (charset, encoded))
-        )
-        .ok_or_else(||
+        .and_then(|(charset, rest)| rest.strip_prefix('\'').map(|encoded| (charset, encoded)))
+        .ok_or_else(|| {
             Error::invalid_input(format!("Invalid RFC 5987 content disposition: {value}"))
-        )?;
+        })?;
 
     if !charset.eq_ignore_ascii_case("utf-8") {
         return Err(Error::invalid_input(format!(
@@ -269,7 +269,6 @@ fn decode_rfc5987(value: &str) -> Result<String> {
             pos += 1;
         }
     }
-    String::from_utf8(decoded).map_err(|_| {
-        Error::invalid_input(format!("Invalid RFC 5987 content disposition: {value}"))
-    })
+    String::from_utf8(decoded)
+        .map_err(|_| Error::invalid_input(format!("Invalid RFC 5987 content disposition: {value}")))
 }

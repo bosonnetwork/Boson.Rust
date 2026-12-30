@@ -1,24 +1,28 @@
-use std::collections::HashMap;
 use boson_api::cbor::{self, Value};
+use std::collections::HashMap;
 
-use crate::MessageContentHandler;
 use super::{ContentFormat, PhotonContent};
+use crate::MessageContentHandler;
 
 fn headers() -> HashMap<String, Value> {
     HashMap::from([("X-Test".to_string(), Value::Text("value".to_string()))])
 }
 
-fn content(
-    headers: HashMap<String, Value>,
-    format: ContentFormat,
-    body: Value,
-) -> PhotonContent {
-    PhotonContent { headers, format, body }
+fn content(headers: HashMap<String, Value>, format: ContentFormat, body: Value) -> PhotonContent {
+    PhotonContent {
+        headers,
+        format,
+        body,
+    }
 }
 
 #[test]
 fn content_type_and_disposition_use_headers() {
-    let plain = content(HashMap::new(), ContentFormat::Text, Value::Text("hello".into()));
+    let plain = content(
+        HashMap::new(),
+        ContentFormat::Text,
+        Value::Text("hello".into()),
+    );
     assert_eq!(MessageContentHandler::content_type(&plain), "text/plain");
     assert!(MessageContentHandler::content_disposition(&plain).is_none());
 
@@ -69,12 +73,13 @@ fn headers_and_body_are_available_through_trait() {
 
 #[test]
 fn as_text_and_as_binary_convert_each_format() {
-    let text = content(HashMap::new(), ContentFormat::Text, Value::Text("hello".into()));
-    assert_eq!(MessageContentHandler::as_text(&text).unwrap(), "hello");
-    assert_eq!(
-        MessageContentHandler::as_binary(&text).unwrap(),
-        b"hello"
+    let text = content(
+        HashMap::new(),
+        ContentFormat::Text,
+        Value::Text("hello".into()),
     );
+    assert_eq!(MessageContentHandler::as_text(&text).unwrap(), "hello");
+    assert_eq!(MessageContentHandler::as_binary(&text).unwrap(), b"hello");
 
     let binary = content(
         HashMap::new(),
@@ -85,7 +90,10 @@ fn as_text_and_as_binary_convert_each_format() {
         MessageContentHandler::as_binary(&binary).unwrap(),
         vec![0, 1, 2, 0xff]
     );
-    assert_eq!(MessageContentHandler::as_text(&binary).unwrap(), "\0\u{1}\u{2}\u{fffd}");
+    assert_eq!(
+        MessageContentHandler::as_text(&binary).unwrap(),
+        "\0\u{1}\u{2}\u{fffd}"
+    );
 
     let object = content(
         HashMap::new(),
@@ -93,7 +101,11 @@ fn as_text_and_as_binary_convert_each_format() {
         cbor::to_value(&vec![1, 2, 3]).unwrap(),
     );
     assert_eq!(MessageContentHandler::as_text(&object).unwrap(), "[1,2,3]");
-    assert!(!MessageContentHandler::as_binary(&object).unwrap().is_empty());
+    assert!(
+        !MessageContentHandler::as_binary(&object)
+            .unwrap()
+            .is_empty()
+    );
 }
 
 #[test]
@@ -112,7 +124,11 @@ fn object_accessors_require_object_content() {
         vec![1, 2, 3]
     );
 
-    let text = content(HashMap::new(), ContentFormat::Text, Value::Text("value".into()));
+    let text = content(
+        HashMap::new(),
+        ContentFormat::Text,
+        Value::Text("value".into()),
+    );
     assert!(MessageContentHandler::as_object::<String>(&text).is_err());
     assert!(MessageContentHandler::as_list::<i32>(&text).is_err());
     assert!(MessageContentHandler::as_map::<String, i32>(&text).is_err());

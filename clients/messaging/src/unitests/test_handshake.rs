@@ -31,8 +31,7 @@ fn test_friend_request() {
     assert!(hs.from.is_none());
 
     let encoded = hs.serialize();
-    let decoded = Handshake::parse(&encoded)
-            .expect("friend request should deserialize");
+    let decoded = Handshake::parse(&encoded).expect("friend request should deserialize");
 
     assert_eq!(decoded.timestamp, tm);
     assert_eq!(decoded.body, Body::FriendRequest(Some(hello.to_string())));
@@ -50,8 +49,7 @@ fn test_friend_request_accept() {
     assert!(hs.from.is_none());
 
     let encoded = hs.serialize();
-    let decoded = Handshake::parse(&encoded)
-            .expect("friend request accept should deserialize");
+    let decoded = Handshake::parse(&encoded).expect("friend request accept should deserialize");
 
     assert_eq!(decoded.timestamp, tm);
     assert_eq!(decoded.body, Body::FriendRequestAccept(session_key));

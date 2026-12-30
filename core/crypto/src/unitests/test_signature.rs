@@ -23,8 +23,8 @@
 use std::{collections::HashSet, str::FromStr};
 
 use crate::{
-    signature::{self, KeyPair, PrivateKey, PublicKey, Signature},
     Error,
+    signature::{self, KeyPair, PrivateKey, PublicKey, Signature},
 };
 
 #[test]
@@ -49,7 +49,10 @@ fn private_key_is_seed_then_public_key() {
     // libsodium private keys carry the public key in the trailing 32 bytes.
     assert_eq!(&sk[32..], kp.public_key().as_bytes());
     assert_eq!(&sk[..32], kp.private_key().seed());
-    assert_eq!(PublicKey::from_private_key(kp.private_key()), *kp.public_key());
+    assert_eq!(
+        PublicKey::from_private_key(kp.private_key()),
+        *kp.public_key()
+    );
 }
 
 #[test]
@@ -67,7 +70,10 @@ fn keypair_from_private_key_recovers_public() {
     let kp = KeyPair::random();
     let kp2 = KeyPair::try_from(kp.private_key().as_bytes()).unwrap();
     assert_eq!(kp.public_key(), kp2.public_key());
-    assert_eq!(KeyPair::from(kp.private_key()).public_key(), kp.public_key());
+    assert_eq!(
+        KeyPair::from(kp.private_key()).public_key(),
+        kp.public_key()
+    );
 }
 
 #[test]
@@ -116,7 +122,10 @@ fn display_and_from_str_roundtrip() {
     );
 
     let sk_hex = kp.private_key().to_hexstr();
-    assert_eq!(PrivateKey::try_from_hexstr(&sk_hex).unwrap(), *kp.private_key());
+    assert_eq!(
+        PrivateKey::try_from_hexstr(&sk_hex).unwrap(),
+        *kp.private_key()
+    );
     assert_eq!(
         PrivateKey::try_from_hexstr(&sk_hex[2..]).unwrap(),
         *kp.private_key()
@@ -144,10 +153,16 @@ fn hex_parsing_accepts_uppercase_prefix() {
     let kp = KeyPair::random();
     let pk_upper = format!("0X{}", &kp.public_key().to_hexstr()[2..]);
     assert_eq!(PublicKey::from_str(&pk_upper).unwrap(), *kp.public_key());
-    assert_eq!(PublicKey::try_from(pk_upper.as_str()).unwrap(), *kp.public_key());
+    assert_eq!(
+        PublicKey::try_from(pk_upper.as_str()).unwrap(),
+        *kp.public_key()
+    );
 
     let sk_upper = format!("0X{}", &kp.private_key().to_hexstr()[2..]);
-    assert_eq!(PrivateKey::try_from_hexstr(&sk_upper).unwrap(), *kp.private_key());
+    assert_eq!(
+        PrivateKey::try_from_hexstr(&sk_upper).unwrap(),
+        *kp.private_key()
+    );
 }
 
 #[test]
@@ -167,7 +182,10 @@ fn mismatched_private_key_halves_are_rejected() {
         PrivateKey::try_from_base58(&bs58::encode(&bad).into_string()).unwrap_err(),
         Error::KeyMismatch
     );
-    assert_eq!(KeyPair::try_from(bad.as_slice()).unwrap_err(), Error::KeyMismatch);
+    assert_eq!(
+        KeyPair::try_from(bad.as_slice()).unwrap_err(),
+        Error::KeyMismatch
+    );
 }
 
 #[test]

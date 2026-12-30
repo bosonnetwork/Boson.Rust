@@ -20,7 +20,6 @@
 
 use serde_json::{Map, Value};
 
-
 #[derive(Clone, Debug, Default)]
 pub struct BlacklistUpdate {
     fields: Map<String, Value>,

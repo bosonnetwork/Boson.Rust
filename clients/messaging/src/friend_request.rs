@@ -18,11 +18,8 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
-use std::{
-    any::Any,
-    time::SystemTime,
-};
 use boson_api::Id;
+use std::{any::Any, time::SystemTime};
 
 // Represents a friend request in the messaging system.
 // A friend request captures the negotiation between two users to establish

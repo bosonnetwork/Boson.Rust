@@ -18,9 +18,9 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
-use sha2::{Digest, Sha256};
-use boson_api::Id;
 use crate::{Error, Result};
+use boson_api::Id;
+use sha2::{Digest, Sha256};
 
 pub trait MessageOriginated {
     fn id(&self) -> &Id;
@@ -39,7 +39,6 @@ pub trait MessageOriginated {
         sha.update(device_id.as_bytes());
         sha.update(timestamp.to_be_bytes());
         let bytes = sha.finalize();
-        Id::try_from_bytes(bytes.as_slice())
-            .map_err(|error| Error::encoding(error.to_string()))
+        Id::try_from_bytes(bytes.as_slice()).map_err(|error| Error::encoding(error.to_string()))
     }
 }

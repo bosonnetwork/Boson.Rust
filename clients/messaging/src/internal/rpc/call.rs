@@ -18,25 +18,21 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
+use log::debug;
 use std::{
     cell::RefCell,
     collections::HashMap,
     future::Future,
     pin::Pin,
-    task::{Context,Poll}
+    task::{Context, Poll},
 };
-use log::debug;
 
-use boson_api::{
-    Id,
-    Promise,
-    PromiseFuture,
-};
-use crate::{Error, Result};
 use super::{
     method::Method,
-    response::{Value, RpcResponse},
+    response::{RpcResponse, Value},
 };
+use crate::{Error, Result};
+use boson_api::{Id, Promise, PromiseFuture};
 
 struct PendingCall {
     method: Method,
@@ -82,7 +78,11 @@ impl Calls {
         let (promise, future) = Promise::pair();
         self.pending.borrow_mut().insert(
             id,
-            PendingCall { method, recipient, promise },
+            PendingCall {
+                method,
+                recipient,
+                promise,
+            },
         );
         Ok(CallFuture {
             calls: self,
@@ -97,7 +97,10 @@ impl Calls {
 
         let call = self.pending.borrow_mut().remove(&response_id);
         let Some(call) = call else {
-            debug!("Ignoring RPC response {} without a pending call",response_id);
+            debug!(
+                "Ignoring RPC response {} without a pending call",
+                response_id
+            );
             return Ok(());
         };
         if &call.recipient != from {
@@ -109,7 +112,7 @@ impl Calls {
             return Err(Error::invalid_state(format!(
                 "RPC response method '{:?}' does not match '{:?}'",
                 method, call.method
-            )))
+            )));
         }
         call.promise.complete(response.result());
         Ok(())
@@ -117,9 +120,8 @@ impl Calls {
 
     pub(crate) fn clear(&self, reason: &str) {
         for (_, call) in self.pending.take() {
-            call.promise.complete(
-                Err(Error::invalid_state(reason.to_string()))
-            );
+            call.promise
+                .complete(Err(Error::invalid_state(reason.to_string())));
         }
     }
 }

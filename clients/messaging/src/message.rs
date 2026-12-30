@@ -19,18 +19,12 @@
 // SOFTWARE.
 
 use std::{
-    any::Any,
-    collections::HashMap,
-    fmt,
-    future::Future,
-    pin::Pin,
-    hash::Hash,
-    time::SystemTime,
+    any::Any, collections::HashMap, fmt, future::Future, hash::Hash, pin::Pin, time::SystemTime,
 };
 
-use serde::de::DeserializeOwned;
+use crate::{Error, Result, content_disposition::ContentDisposition};
 use boson_api::Id;
-use crate::{content_disposition::ContentDisposition, Error, Result};
+use serde::de::DeserializeOwned;
 
 // ---------------------------------------------------------------------------
 // MessageType
@@ -66,8 +60,8 @@ impl TryFrom<i32> for MessageType {
     type Error = Error;
 
     fn try_from(value: i32) -> Result<Self> {
-        Self::from_i32(value).ok_or_else(||
-            Error::invalid_input(format!("invalid message type: {}", value)))
+        Self::from_i32(value)
+            .ok_or_else(|| Error::invalid_input(format!("invalid message type: {}", value)))
     }
 }
 
@@ -170,7 +164,10 @@ pub trait MessageBuilderHandler: Send + Sync {
     fn with_content_type(self: Box<Self>, ct: &str) -> Box<dyn MessageBuilderHandler>;
 
     /// Set the content disposition.
-    fn with_content_disposition(self: Box<Self>, cd: ContentDisposition) -> Box<dyn MessageBuilderHandler>;
+    fn with_content_disposition(
+        self: Box<Self>,
+        cd: ContentDisposition,
+    ) -> Box<dyn MessageBuilderHandler>;
 
     /// Set a UTF-8 text body.
     fn with_content_text(self: Box<Self>, text: &str) -> Box<dyn MessageBuilderHandler>;
@@ -179,7 +176,10 @@ pub trait MessageBuilderHandler: Send + Sync {
     fn with_content_binary(self: Box<Self>, data: Vec<u8>) -> Box<dyn MessageBuilderHandler>;
 
     /// Set a JSON/CBOR object body.
-    fn with_content_object(self: Box<Self>, object: serde_json::Value) -> Box<dyn MessageBuilderHandler>;
+    fn with_content_object(
+        self: Box<Self>,
+        object: serde_json::Value,
+    ) -> Box<dyn MessageBuilderHandler>;
 
     /// Builds and sends the message.
     fn send(self: Box<Self>) -> Pin<Box<dyn Future<Output = Result<Message>> + Send>>;

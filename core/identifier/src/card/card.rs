@@ -26,12 +26,12 @@ use std::{
     time::SystemTime,
 };
 
-use serde::{de::DeserializeOwned, Deserialize, Serialize};
+use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use serde_json::{Map, Value};
 
-use boson_api::{signature, utils, CryptoIdentity, Id};
+use boson_api::{CryptoIdentity, Id, signature, utils};
 
-use crate::{date::date_opt, w3c::DIDDocument, CardBuilder, Credential, Error, Result};
+use crate::{CardBuilder, Credential, Error, Result, date::date_opt, w3c::DIDDocument};
 
 const DEFAULT_PROFILE_CREDENTIAL_ID: &str = "profile";
 const DEFAULT_PROFILE_CREDENTIAL_TYPE: &str = "BosonProfile";
@@ -62,16 +62,10 @@ pub struct Card {
     #[serde(rename = "id")]
     id: Id,
 
-    #[serde(
-        rename = "c",
-        skip_serializing_if = "utils::is_default"
-    )]
+    #[serde(rename = "c", skip_serializing_if = "utils::is_default")]
     credentials: Option<Vec<Credential>>,
 
-    #[serde(
-        rename = "s",
-        skip_serializing_if = "utils::is_default"
-    )]
+    #[serde(rename = "s", skip_serializing_if = "utils::is_default")]
     services: Option<Vec<Service>>,
 
     #[serde(
@@ -152,14 +146,11 @@ impl Card {
     }
 
     pub fn credential_with_type(&self, id: &str, credential_type: &str) -> Option<&Credential> {
-        self.credentials
-            .as_ref()
-            .and_then(|credentials| {
-                credentials.iter().find(|credential| {
-                    credential.id() == id
-                        && credential.types().contains(&credential_type)
-                })
+        self.credentials.as_ref().and_then(|credentials| {
+            credentials.iter().find(|credential| {
+                credential.id() == id && credential.types().contains(&credential_type)
             })
+        })
     }
 
     pub fn credentials_by_id(&self, id: &str) -> Vec<&Credential> {

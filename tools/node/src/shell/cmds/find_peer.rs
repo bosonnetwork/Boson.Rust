@@ -18,8 +18,8 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
-use boson::{dht::KadNode, Node};
-use clap::{arg, value_parser, ArgMatches, Command};
+use boson::{Node, dht::KadNode};
+use clap::{ArgMatches, Command, arg, value_parser};
 
 pub(crate) fn command() -> Command {
     Command::new("peer")

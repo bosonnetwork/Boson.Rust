@@ -20,11 +20,7 @@
 
 use super::*;
 use log::{debug, error, info, warn};
-use std::{
-    sync::Mutex as StdMutex,
-    sync::Arc,
-    path::PathBuf,
-};
+use std::{path::PathBuf, sync::Arc, sync::Mutex as StdMutex};
 
 fn record_line(logger: &Logger, level: Level, target: &str, msg: &str) {
     use log::Log;
@@ -130,7 +126,10 @@ fn test_console_handler() {
 
     let lines = lines.lock().unwrap();
     assert_eq!(lines.len(), 2);
-    assert_eq!(lines[0], format!("{COLOR_INFO}[foo     ] [INFO] hi{COLOR_RESET}"));
+    assert_eq!(
+        lines[0],
+        format!("{COLOR_INFO}[foo     ] [INFO] hi{COLOR_RESET}")
+    );
     assert!(lines[1].starts_with(COLOR_ERR));
 }
 

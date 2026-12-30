@@ -18,8 +18,8 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
+use serde::{Deserialize, Serialize};
 use std::{error::Error, fmt};
-use serde::{Serialize, Deserialize};
 
 /// Wire-level RPC error codes shared with the service and the Java client.
 #[allow(dead_code)]

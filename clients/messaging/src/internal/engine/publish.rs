@@ -18,48 +18,24 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
+use boson_api::{CryptoContext, CryptoIdentity, Id, Identity, cbor::Value};
+use log::warn;
+use rumqttc::{AsyncClient, PublishOptions};
 use std::{
     cell::RefCell,
     rc::Rc,
     sync::atomic::Ordering,
-    time::{SystemTime, Duration},
-};
-use log::warn;
-use rumqttc::{
-    AsyncClient,
-    PublishOptions,
-};
-use boson_api::{
-    cbor::Value,
-    CryptoContext,
-    CryptoIdentity,
-    Id,
-    Identity,
+    time::{Duration, SystemTime},
 };
 
-use crate::{
-    ContactHandler,
-    Error,
-    MessageType,
-    MessageOriginated,
-    Result,
-};
+use crate::internal::rpc::{error::RPCError, request::RPCRequest, response};
 use crate::internal::{
-    PhotonChannel,
-    PhotonContact,
-    PhotonConversation,
-    PhotonFriendRequest,
-    PhotonMessage,
-    Topic,
+    PhotonChannel, PhotonContact, PhotonConversation, PhotonFriendRequest, PhotonMessage, Topic,
 };
-use crate::internal::rpc::{
-    error::RPCError,
-    response,
-    request::RPCRequest,
-};
+use crate::{ContactHandler, Error, MessageOriginated, MessageType, Result};
 
 use super::ClientEngine;
-use super::mqtt::{MAX_MESSAGE_SIZE};
+use super::mqtt::MAX_MESSAGE_SIZE;
 
 const RPC_TIMEOUT: Duration = Duration::from_secs(15);
 const PUBLISH_TIMEOUT: Duration = Duration::from_secs(15);
@@ -103,7 +79,9 @@ impl ClientEngine {
         self.repository
             .borrow_mut()
             .put_contact(revision, contact, contact.session_key())?;
-        self.repository.borrow_mut().refresh_conversation(contact.id());
+        self.repository
+            .borrow_mut()
+            .refresh_conversation(contact.id());
         Ok(())
     }
 
@@ -113,25 +91,38 @@ impl ClientEngine {
 
     pub(crate) fn put_channel(&self, channel: &PhotonChannel) -> Result<()> {
         let revision = self.contacts_revision.get();
-        self.repository.borrow_mut().put_channel(revision, channel)?;
-        self.repository.borrow_mut().refresh_conversation(channel.id());
+        self.repository
+            .borrow_mut()
+            .put_channel(revision, channel)?;
+        self.repository
+            .borrow_mut()
+            .refresh_conversation(channel.id());
         Ok(())
     }
 
     pub(crate) async fn remove_contact(&self, contact_id: &Id) {
         let revision = self.contacts_revision.get();
-        if let Err(error) = self.repository
+        if let Err(error) = self
+            .repository
             .borrow_mut()
             .remove_contact(revision, contact_id)
         {
             warn!("Failed to remove contact {contact_id}: {error}");
         }
-        self.repository.borrow_mut().remove_channel_locally(contact_id).ok();
-        self.repository.borrow_mut().remove_conversation_cache(contact_id);
+        self.repository
+            .borrow_mut()
+            .remove_channel_locally(contact_id)
+            .ok();
+        self.repository
+            .borrow_mut()
+            .remove_conversation_cache(contact_id);
         self.blocked_contacts.borrow_mut().remove(contact_id);
     }
 
-    pub(crate) async fn conversation_or_create(&self, id: &Id) -> Result<Rc<RefCell<PhotonConversation>>> {
+    pub(crate) async fn conversation_or_create(
+        &self,
+        id: &Id,
+    ) -> Result<Rc<RefCell<PhotonConversation>>> {
         if let Ok(Some(conversation)) = self.repository.borrow_mut().load_conversation(id) {
             return Ok(conversation);
         };
@@ -140,9 +131,7 @@ impl ClientEngine {
             .get_contact(id)
             .await
             .ok_or_else(|| Error::invalid_state(format!("No contact found for {id}")))?;
-        let conversation = Rc::new(RefCell::new(
-            PhotonConversation::new(contact)
-        ));
+        let conversation = Rc::new(RefCell::new(PhotonConversation::new(contact)));
         self.repository
             .borrow_mut()
             .cache_conversation(conversation.clone());
@@ -158,9 +147,7 @@ impl ClientEngine {
     }
 
     pub(crate) fn put_friend_request(&self, request: &PhotonFriendRequest) -> Result<()> {
-        self.repository
-            .borrow_mut()
-            .put_friend_request(request)
+        self.repository.borrow_mut().put_friend_request(request)
     }
 }
 
@@ -179,9 +166,7 @@ pub(super) fn seal_for(
     let body = match inner {
         Some(peer) => user_identity
             .encrypt(peer, &body)
-            .map_err(|error| {
-                Error::authentication(format!("Encrypting {what} failed: {error}"))
-            })?,
+            .map_err(|error| Error::authentication(format!("Encrypting {what} failed: {error}")))?,
         None => body,
     };
     if timestamp < 0 {
@@ -198,15 +183,14 @@ pub(super) fn seal_for(
     let payload = service_context
         .borrow_mut()
         .encrypt(&encoded)
-        .map_err(|error| {
-            Error::authentication(format!("Encrypting {what} failed: {error}"))
-        })?;
+        .map_err(|error| Error::authentication(format!("Encrypting {what} failed: {error}")))?;
     Ok((message, payload))
 }
 
 fn check_outbox_size(payload_len: usize) -> Result<()> {
     // Topic length and bytes, QoS 1 packet identifier, and zero MQTT 5 properties.
-    let remaining = payload_len.checked_add(2 + Topic::DeviceOutbox.as_str().len() + 2 + 1)
+    let remaining = payload_len
+        .checked_add(2 + Topic::DeviceOutbox.as_str().len() + 2 + 1)
         .ok_or_else(|| Error::invalid_input("MQTT packet size is out of range"))?;
     let mut value = remaining;
     let mut header = 1;
@@ -218,7 +202,9 @@ fn check_outbox_size(payload_len: usize) -> Result<()> {
         value /= 128;
     }
     if remaining > MAX_MESSAGE_SIZE.saturating_sub(header) {
-        return Err(Error::invalid_input("Message exceeds the MQTT packet size limit"));
+        return Err(Error::invalid_input(
+            "Message exceeds the MQTT packet size limit",
+        ));
     }
     Ok(())
 }
@@ -241,7 +227,11 @@ fn enqueue_outbox(
         .map_err(|error| Error::invalid_state(format!("Publishing {what} failed: {error}")))
 }
 
-async fn publish_outbox_confirmed(client: &AsyncClient, payload: Vec<u8>, what: &str) -> Result<()> {
+async fn publish_outbox_confirmed(
+    client: &AsyncClient,
+    payload: Vec<u8>,
+    what: &str,
+) -> Result<()> {
     let notice = enqueue_outbox(client, payload, what)?;
     notice.wait_completion_async().await.map_err(|error| {
         Error::invalid_state(format!("MQTT publish of {what} was not confirmed: {error}"))
@@ -249,13 +239,21 @@ async fn publish_outbox_confirmed(client: &AsyncClient, payload: Vec<u8>, what: 
 }
 
 /// Publishes a sealed outbox message and waits for the broker's PUBACK.
-pub(crate) async fn publish_outbox(client: &AsyncClient, payload: Vec<u8>, what: &str) -> Result<()> {
+pub(crate) async fn publish_outbox(
+    client: &AsyncClient,
+    payload: Vec<u8>,
+    what: &str,
+) -> Result<()> {
     tokio::time::timeout(
         PUBLISH_TIMEOUT,
         publish_outbox_confirmed(client, payload, what),
     )
     .await
-    .map_err(|_| Error::invalid_state(format!("Timed out waiting for MQTT acknowledgement of {what}")))?
+    .map_err(|_| {
+        Error::invalid_state(format!(
+            "Timed out waiting for MQTT acknowledgement of {what}"
+        ))
+    })?
 }
 
 impl ClientEngine {
@@ -299,9 +297,7 @@ impl ClientEngine {
                     .user_identity
                     .encrypt(message.recipient(), payload)
                     .map_err(|error| {
-                        Error::encoding(format!(
-                            "Encrypting message payload failed: {error}"
-                        ))
+                        Error::encoding(format!("Encrypting message payload failed: {error}"))
                     })?,
             }
         };
@@ -311,9 +307,7 @@ impl ClientEngine {
         self.service_context
             .borrow_mut()
             .encrypt(&encoded)
-            .map_err(|error| {
-                Error::authentication(format!("Encrypting message failed: {error}"))
-            })
+            .map_err(|error| Error::authentication(format!("Encrypting message failed: {error}")))
     }
 
     /// Encrypts `message` for its recipient, publishes it to the device outbox,
@@ -336,9 +330,7 @@ impl ClientEngine {
         let method = request.method();
         let request = request.with_id(timestamp);
         let payload = request.serialize()?;
-        let mut call = self
-            .pending_calls
-            .register(timestamp, method, *recipient)?;
+        let mut call = self.pending_calls.register(timestamp, method, *recipient)?;
 
         let message_id = PhotonMessage::message_id(self.device_identity.id(), timestamp)?;
         let message = PhotonMessage::bytes(
@@ -373,7 +365,10 @@ impl ClientEngine {
         })
         .await
         .map_err(|_| {
-            warn!("RPC '{method:?}' to {} timed out after {:?}", recipient, RPC_TIMEOUT);
+            warn!(
+                "RPC '{method:?}' to {} timed out after {:?}",
+                recipient, RPC_TIMEOUT
+            );
             RPCError::timeout()
         })?
     }
@@ -382,6 +377,10 @@ impl ClientEngine {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::{
+        FriendRequestHandler, MessageHandler, client_listeners::ClientListeners,
+        internal::verticle::VerticleOptions, options::OptionsBuilder,
+    };
     use boson_api::cbor;
     use rumqttc::{MqttOptions, SessionMode};
     use std::{
@@ -390,13 +389,6 @@ mod tests {
         sync::{Arc, Mutex, atomic::AtomicBool},
     };
     use tokio::io::{AsyncReadExt, AsyncWriteExt, DuplexStream, duplex};
-    use crate::{
-        FriendRequestHandler,
-        MessageHandler,
-        client_listeners::ClientListeners,
-        internal::verticle::VerticleOptions,
-        options::OptionsBuilder,
-    };
 
     async fn read_packet(stream: &mut DuplexStream, header: u8) -> Vec<u8> {
         assert_eq!(stream.read_u8().await.unwrap(), header);
@@ -439,8 +431,10 @@ mod tests {
         (engine, dir)
     }
 
-    fn test_engine_with_service_identity() -> (Rc<ClientEngine>, boson_api::CryptoIdentity, TempDir) {
-        let dir = TempDir(std::env::temp_dir().join(format!("boson-publish-test-{}", Id::random())));
+    fn test_engine_with_service_identity() -> (Rc<ClientEngine>, boson_api::CryptoIdentity, TempDir)
+    {
+        let dir =
+            TempDir(std::env::temp_dir().join(format!("boson-publish-test-{}", Id::random())));
         std::fs::create_dir_all(&dir.0).unwrap();
         let service_key = boson_api::signature::KeyPair::random();
         let service_id = Id::from(service_key.public_key());
@@ -473,7 +467,11 @@ mod tests {
             test_connector: None,
         })
         .unwrap();
-        engine.repository.borrow_mut().open(engine.options.database_path()).unwrap();
+        engine
+            .repository
+            .borrow_mut()
+            .open(engine.options.database_path())
+            .unwrap();
         (engine, service_identity, dir)
     }
 
@@ -542,7 +540,14 @@ mod tests {
             assert!(first.ends_with(b"rejected"));
             // PUBACK NotAuthorized (0x87), zero properties.
             broker
-                .write_all(&[0x40, 4, first[packet_id_offset], first[packet_id_offset + 1], 0x87, 0x00])
+                .write_all(&[
+                    0x40,
+                    4,
+                    first[packet_id_offset],
+                    first[packet_id_offset + 1],
+                    0x87,
+                    0x00,
+                ])
                 .await
                 .unwrap();
 
@@ -550,7 +555,14 @@ mod tests {
             assert!(second.ends_with(b"accepted"));
             // PUBACK NoMatchingSubscribers (0x10), zero properties.
             broker
-                .write_all(&[0x40, 4, second[packet_id_offset], second[packet_id_offset + 1], 0x10, 0x00])
+                .write_all(&[
+                    0x40,
+                    4,
+                    second[packet_id_offset],
+                    second[packet_id_offset + 1],
+                    0x10,
+                    0x00,
+                ])
                 .await
                 .unwrap();
         };
@@ -657,7 +669,10 @@ mod tests {
             .send_friend_request(&target, Some("hi".to_owned()))
             .await
             .unwrap_err();
-        assert!(disconnected_err.to_string().contains("Not connected"), "{disconnected_err}");
+        assert!(
+            disconnected_err.to_string().contains("Not connected"),
+            "{disconnected_err}"
+        );
         assert!(engine.friend_request(&target).is_none());
 
         let broker_task = async move {
@@ -667,14 +682,28 @@ mod tests {
             // 1. Friend request rejected with NotAuthorized.
             let body = read_packet(&mut broker, 0x32).await;
             broker
-                .write_all(&[0x40, 4, body[packet_id_offset], body[packet_id_offset + 1], 0x87, 0x00])
+                .write_all(&[
+                    0x40,
+                    4,
+                    body[packet_id_offset],
+                    body[packet_id_offset + 1],
+                    0x87,
+                    0x00,
+                ])
                 .await
                 .unwrap();
 
             // 2. RPC request rejected with NotAuthorized (fails fast, does not hit 15s RPC_TIMEOUT).
             let body = read_packet(&mut broker, 0x32).await;
             broker
-                .write_all(&[0x40, 4, body[packet_id_offset], body[packet_id_offset + 1], 0x87, 0x00])
+                .write_all(&[
+                    0x40,
+                    4,
+                    body[packet_id_offset],
+                    body[packet_id_offset + 1],
+                    0x87,
+                    0x00,
+                ])
                 .await
                 .unwrap();
 
@@ -724,8 +753,8 @@ mod tests {
 
     #[tokio::test]
     async fn rpc_reply_settles_call_even_if_puback_is_lost_and_connection_drops() {
-        use futures::stream::{FuturesUnordered, StreamExt};
         use crate::internal::PhotonMessage;
+        use futures::stream::{FuturesUnordered, StreamExt};
 
         let (engine, service_identity, _dir) = test_engine_with_service_identity();
         let service_id = *service_identity.id();
@@ -754,8 +783,7 @@ mod tests {
             let (encrypted_envelope, _pkid) = extract_qos1_publish_payload(&body);
             let envelope_bytes = server_ctx.decrypt(encrypted_envelope).unwrap();
             let req_msg: PhotonMessage = cbor::from_slice(&envelope_bytes).unwrap();
-            let req_cbor: Value =
-                cbor::from_slice(req_msg.payload_as_bytes()).unwrap();
+            let req_cbor: Value = cbor::from_slice(req_msg.payload_as_bytes()).unwrap();
             let req_id = match req_cbor {
                 Value::Map(map) => match map
                     .iter()
@@ -797,11 +825,15 @@ mod tests {
 
                 // Complete initial CONNACK.
                 let event = engine.poll_event().await.unwrap();
-                assert!(matches!(event, rumqttc::Event::Incoming(rumqttc::Incoming::ConnAck(_))));
+                assert!(matches!(
+                    event,
+                    rumqttc::Event::Incoming(rumqttc::Incoming::ConnAck(_))
+                ));
                 engine.connected.set(true);
 
                 let rpc_engine = engine.clone();
-                let rpc_task = tokio::task::spawn_local(async move { rpc_engine.get_sessions().await });
+                let rpc_task =
+                    tokio::task::spawn_local(async move { rpc_engine.get_sessions().await });
                 tokio::task::yield_now().await;
 
                 // Drive transport events until the reply arrives and the socket closes.
@@ -852,11 +884,17 @@ mod tests {
             let body = read_packet(&mut second_broker, 0x32).await;
             let (payload, pkid) = extract_qos1_publish_payload(&body);
             assert_eq!(payload, b"after-reconnect");
-            second_broker.write_all(&[0x40, 2, pkid[0], pkid[1]]).await.unwrap();
+            second_broker
+                .write_all(&[0x40, 2, pkid[0], pkid[1]])
+                .await
+                .unwrap();
         });
 
         let event = eventloop.poll().await.unwrap();
-        assert!(matches!(event, rumqttc::Event::Incoming(rumqttc::Incoming::ConnAck(_))));
+        assert!(matches!(
+            event,
+            rumqttc::Event::Incoming(rumqttc::Incoming::ConnAck(_))
+        ));
 
         // Fill the 1-slot bounded queue without polling eventloop.
         let queued_notice = enqueue_outbox(&client, b"queued".to_vec(), "queued").unwrap();
@@ -870,7 +908,12 @@ mod tests {
         .await
         .expect("full queue must fail immediately rather than block")
         .unwrap_err();
-        assert!(overflow_err.to_string().contains("Publishing overflow failed"), "{overflow_err}");
+        assert!(
+            overflow_err
+                .to_string()
+                .contains("Publishing overflow failed"),
+            "{overflow_err}"
+        );
 
         // Simulate disconnect + prepare_reconnect cleanup (clean + reset_session_state).
         eventloop.clean();
@@ -882,7 +925,10 @@ mod tests {
 
         // Reconnect and send a fresh publish; neither "queued" nor "overflow" may be sent.
         let event = eventloop.poll().await.unwrap();
-        assert!(matches!(event, rumqttc::Event::Incoming(rumqttc::Incoming::ConnAck(_))));
+        assert!(matches!(
+            event,
+            rumqttc::Event::Incoming(rumqttc::Incoming::ConnAck(_))
+        ));
         let fresh = enqueue_outbox(&client, b"after-reconnect".to_vec(), "fresh").unwrap();
         loop {
             if matches!(
@@ -898,21 +944,24 @@ mod tests {
 
     #[tokio::test]
     async fn accept_friend_request_reuses_deterministic_session_key_on_retry() {
-        use futures::stream::{FuturesUnordered, StreamExt};
         use crate::internal::{
-            PhotonFriendRequest,
-            PhotonMessage,
-            handshake::{Body as HandshakeBody, Handshake},
+            PhotonFriendRequest, PhotonMessage,
             engine::operations::derive_friend_session_key_from_seed,
+            handshake::{Body as HandshakeBody, Handshake},
         };
+        use futures::stream::{FuturesUnordered, StreamExt};
 
         // Pure derivation properties & cross-language stability check.
         let fixed_seed = [0x11u8; 32];
         let fixed_peer = Id::try_from([0x22u8; 32].as_slice()).unwrap();
         let fixed_created_at = 1_700_000_000_000i64;
-        let k1 = derive_friend_session_key_from_seed(&fixed_seed, &fixed_peer, fixed_created_at).unwrap();
-        let k2 = derive_friend_session_key_from_seed(&fixed_seed, &fixed_peer, fixed_created_at).unwrap();
-        let k_other_time = derive_friend_session_key_from_seed(&fixed_seed, &fixed_peer, fixed_created_at + 1).unwrap();
+        let k1 = derive_friend_session_key_from_seed(&fixed_seed, &fixed_peer, fixed_created_at)
+            .unwrap();
+        let k2 = derive_friend_session_key_from_seed(&fixed_seed, &fixed_peer, fixed_created_at)
+            .unwrap();
+        let k_other_time =
+            derive_friend_session_key_from_seed(&fixed_seed, &fixed_peer, fixed_created_at + 1)
+                .unwrap();
         let k_other_peer = derive_friend_session_key_from_seed(
             &fixed_seed,
             &Id::try_from([0x33u8; 32].as_slice()).unwrap(),
@@ -923,14 +972,19 @@ mod tests {
         assert_eq!(
             k1.private_key().seed(),
             [
-                0x42, 0xe6, 0x03, 0x09, 0xc9, 0xfc, 0x14, 0x09,
-                0x69, 0xe1, 0xf8, 0xbc, 0x93, 0x0f, 0xb7, 0xca,
-                0x34, 0xcc, 0xf2, 0x15, 0x3f, 0x9e, 0x11, 0xfe,
-                0x36, 0xf4, 0x62, 0x70, 0xa7, 0xb2, 0x56, 0xd9,
+                0x42, 0xe6, 0x03, 0x09, 0xc9, 0xfc, 0x14, 0x09, 0x69, 0xe1, 0xf8, 0xbc, 0x93, 0x0f,
+                0xb7, 0xca, 0x34, 0xcc, 0xf2, 0x15, 0x3f, 0x9e, 0x11, 0xfe, 0x36, 0xf4, 0x62, 0x70,
+                0xa7, 0xb2, 0x56, 0xd9,
             ]
         );
-        assert_ne!(k1.private_key().as_bytes(), k_other_time.private_key().as_bytes());
-        assert_ne!(k1.private_key().as_bytes(), k_other_peer.private_key().as_bytes());
+        assert_ne!(
+            k1.private_key().as_bytes(),
+            k_other_time.private_key().as_bytes()
+        );
+        assert_ne!(
+            k1.private_key().as_bytes(),
+            k_other_peer.private_key().as_bytes()
+        );
 
         // End-to-end accept retry after rejected PUBACK must send the exact same session key.
         let (engine, service_identity, _dir) = test_engine_with_service_identity();
@@ -944,8 +998,13 @@ mod tests {
         let peer_identity = boson_api::CryptoIdentity::from(peer_key);
 
         let created_at = boson_api::as_ms!(std::time::SystemTime::now()) as i64;
-        let request = PhotonFriendRequest::new(peer_id, peer_id, Some("hi"), created_at, Some(created_at));
-        engine.repository.borrow_mut().put_friend_request(&request).unwrap();
+        let request =
+            PhotonFriendRequest::new(peer_id, peer_id, Some("hi"), created_at, Some(created_at));
+        engine
+            .repository
+            .borrow_mut()
+            .put_friend_request(&request)
+            .unwrap();
 
         let (socket, mut broker) = duplex(8192);
         let sockets = Mutex::new(VecDeque::from([socket]));
@@ -963,17 +1022,20 @@ mod tests {
         let broker_task = tokio::spawn(async move {
             accept_connection(&mut broker).await;
 
-            let extract_accept_key = |body: &[u8], server_ctx: &mut boson_api::CryptoContext| -> (Vec<u8>, [u8; 2]) {
-                let (encrypted_envelope, pkid) = extract_qos1_publish_payload(body);
-                let envelope_bytes = server_ctx.decrypt(encrypted_envelope).unwrap();
-                let msg: PhotonMessage = cbor::from_slice(&envelope_bytes).unwrap();
-                let decrypted = peer_identity.decrypt(&user_id, msg.payload_as_bytes()).unwrap();
-                let handshake = Handshake::parse(&decrypted).unwrap();
-                match handshake.body() {
-                    HandshakeBody::FriendRequestAccept(key) => (key.clone(), pkid),
-                    other => panic!("expected FriendRequestAccept, got {other:?}"),
-                }
-            };
+            let extract_accept_key =
+                |body: &[u8], server_ctx: &mut boson_api::CryptoContext| -> (Vec<u8>, [u8; 2]) {
+                    let (encrypted_envelope, pkid) = extract_qos1_publish_payload(body);
+                    let envelope_bytes = server_ctx.decrypt(encrypted_envelope).unwrap();
+                    let msg: PhotonMessage = cbor::from_slice(&envelope_bytes).unwrap();
+                    let decrypted = peer_identity
+                        .decrypt(&user_id, msg.payload_as_bytes())
+                        .unwrap();
+                    let handshake = Handshake::parse(&decrypted).unwrap();
+                    match handshake.body() {
+                        HandshakeBody::FriendRequestAccept(key) => (key.clone(), pkid),
+                        other => panic!("expected FriendRequestAccept, got {other:?}"),
+                    }
+                };
 
             // 1st attempt: broker receives the acceptance but rejects PUBACK (NotAuthorized 0x87).
             let body1 = read_packet(&mut broker, 0x32).await;
@@ -1037,7 +1099,10 @@ mod tests {
             .run_until(async move {
                 let mut pending = FuturesUnordered::new();
                 let event = engine.poll_event().await.unwrap();
-                assert!(matches!(event, rumqttc::Event::Incoming(rumqttc::Incoming::ConnAck(_))));
+                assert!(matches!(
+                    event,
+                    rumqttc::Event::Incoming(rumqttc::Incoming::ConnAck(_))
+                ));
                 engine.connected.set(true);
 
                 // Attempt 1 fails on negative PUBACK, leaving request unaccepted.

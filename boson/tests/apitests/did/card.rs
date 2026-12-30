@@ -19,11 +19,12 @@
 // SOFTWARE.
 
 use boson::{
+    CryptoIdentity, Id, Identity,
     did::{Card, Credential},
-    signature, CryptoIdentity, Id, Identity,
+    signature,
 };
 use serde::{Deserialize, Serialize};
-use serde_json::{json, Value};
+use serde_json::{Value, json};
 use std::collections::HashMap;
 use std::time::{Duration, SystemTime};
 
@@ -299,14 +300,16 @@ mod tests {
     #[test]
     fn test_card_rejects_reserved_service_properties() {
         let mut builder = Card::builder(CryptoIdentity::new());
-        assert!(builder
-            .with_service(
-                "service",
-                "type",
-                "endpoint",
-                HashMap::from([("id", "invalid")])
-            )
-            .is_err());
+        assert!(
+            builder
+                .with_service(
+                    "service",
+                    "type",
+                    "endpoint",
+                    HashMap::from([("id", "invalid")])
+                )
+                .is_err()
+        );
     }
 
     #[test]
@@ -407,7 +410,8 @@ mod tests {
         assert!(from_json.is_genuine());
         assert_card_values(&from_json);
 
-        let from_cbor: Card = boson::cbor::from_slice(&boson::cbor::to_vec(&card).unwrap()).unwrap();
+        let from_cbor: Card =
+            boson::cbor::from_slice(&boson::cbor::to_vec(&card).unwrap()).unwrap();
         assert_eq!(card, from_cbor);
         assert!(from_cbor.is_genuine());
         assert_card_values(&from_cbor);
@@ -417,23 +421,50 @@ mod tests {
     fn test_unsupported_claim_and_service_property_values_rejected() {
         let identity = CryptoIdentity::new();
 
-        assert!(Card::builder(identity.clone())
-            .with_credential_by_claims("c", "T", HashMap::from([("ratio", 1.5f64)]))
-            .is_err());
-        assert!(Card::builder(identity.clone())
-            .with_credential_by_claims("c", "T", HashMap::from([("null", Value::Null)]))
-            .is_err());
-        assert!(Card::builder(identity.clone())
-            .with_credential_by_claims("c", "T", HashMap::from([("big", u64::MAX)]))
-            .is_err());
-        assert!(Card::builder(identity.clone())
-            .with_service("s", "T", "https://example.com", HashMap::from([("ratio", 1.5f64)]))
-            .is_err());
-        assert!(Card::builder(identity.clone())
-            .with_service("s", "T", "https://example.com", HashMap::from([("null", Value::Null)]))
-            .is_err());
-        assert!(Card::builder(identity)
-            .with_service("s", "T", "https://example.com", HashMap::from([("big", u64::MAX)]))
-            .is_err());
+        assert!(
+            Card::builder(identity.clone())
+                .with_credential_by_claims("c", "T", HashMap::from([("ratio", 1.5f64)]))
+                .is_err()
+        );
+        assert!(
+            Card::builder(identity.clone())
+                .with_credential_by_claims("c", "T", HashMap::from([("null", Value::Null)]))
+                .is_err()
+        );
+        assert!(
+            Card::builder(identity.clone())
+                .with_credential_by_claims("c", "T", HashMap::from([("big", u64::MAX)]))
+                .is_err()
+        );
+        assert!(
+            Card::builder(identity.clone())
+                .with_service(
+                    "s",
+                    "T",
+                    "https://example.com",
+                    HashMap::from([("ratio", 1.5f64)])
+                )
+                .is_err()
+        );
+        assert!(
+            Card::builder(identity.clone())
+                .with_service(
+                    "s",
+                    "T",
+                    "https://example.com",
+                    HashMap::from([("null", Value::Null)])
+                )
+                .is_err()
+        );
+        assert!(
+            Card::builder(identity)
+                .with_service(
+                    "s",
+                    "T",
+                    "https://example.com",
+                    HashMap::from([("big", u64::MAX)])
+                )
+                .is_err()
+        );
     }
 }

@@ -18,40 +18,27 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
-use std::{
-    collections::HashMap,
-    fmt,
-    hash::Hash,
-    str::FromStr,
-    time::SystemTime,
-};
+use std::{collections::HashMap, fmt, hash::Hash, str::FromStr, time::SystemTime};
 
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use serde_json::{Map, Value};
 
-use boson_api::{signature, utils, CryptoIdentity, Id};
+use boson_api::{CryptoIdentity, Id, signature, utils};
 
-use crate::{
-    date::date_opt,
-    w3c::VerifiableCredential as VC,
-    CredentialBuilder, Error, Result,
-};
+use crate::{CredentialBuilder, Error, Result, date::date_opt, w3c::VerifiableCredential as VC};
 
 #[derive(Debug, Clone, Eq, Serialize)]
 pub struct Credential {
     #[serde(rename = "id")]
     id: String,
 
-    #[serde(rename = "t",
-        default, skip_serializing_if = "utils::is_default")]
+    #[serde(rename = "t", default, skip_serializing_if = "utils::is_default")]
     types: Option<Vec<String>>,
 
-    #[serde(rename = "n",
-        default, skip_serializing_if = "utils::is_default")]
+    #[serde(rename = "n", default, skip_serializing_if = "utils::is_default")]
     name: Option<String>,
 
-    #[serde(rename = "d",
-        default, skip_serializing_if = "utils::is_default")]
+    #[serde(rename = "d", default, skip_serializing_if = "utils::is_default")]
     description: Option<String>,
 
     #[serde(rename = "i")]
@@ -61,7 +48,7 @@ pub struct Credential {
         rename = "v",
         default,
         with = "date_opt",
-        skip_serializing_if = "Option::is_none",
+        skip_serializing_if = "Option::is_none"
     )]
     valid_from: Option<SystemTime>,
 
@@ -69,7 +56,7 @@ pub struct Credential {
         rename = "e",
         default,
         with = "date_opt",
-        skip_serializing_if = "Option::is_none",
+        skip_serializing_if = "Option::is_none"
     )]
     valid_until: Option<SystemTime>,
 
@@ -80,7 +67,7 @@ pub struct Credential {
         rename = "sat",
         default,
         with = "date_opt",
-        skip_serializing_if = "Option::is_none",
+        skip_serializing_if = "Option::is_none"
     )]
     signed_at: Option<SystemTime>,
 
@@ -117,9 +104,8 @@ impl Credential {
             issuer: issuer.unwrap_or(subject),
             valid_from,
             valid_until,
-            subject: Subject::new(subject, claims).implicit_for_issuer(
-                issuer.as_ref().unwrap_or(&subject),
-            ),
+            subject: Subject::new(subject, claims)
+                .implicit_for_issuer(issuer.as_ref().unwrap_or(&subject)),
             signed_at: None,
             signature: vec![],
             vc,
@@ -232,7 +218,9 @@ impl Credential {
         if self.is_genuine() {
             Ok(())
         } else {
-            Err(Error::invalid_signature("Credential signature is not valid"))
+            Err(Error::invalid_signature(
+                "Credential signature is not valid",
+            ))
         }
     }
 
@@ -319,25 +307,13 @@ impl fmt::Display for Credential {
 struct CredentialData {
     #[serde(rename = "id")]
     id: String,
-    #[serde(
-        rename = "t",
-        default,
-        skip_serializing_if = "utils::is_default"
-    )]
+    #[serde(rename = "t", default, skip_serializing_if = "utils::is_default")]
     types: Option<Vec<String>>,
 
-    #[serde(
-        rename = "n",
-        default,
-        skip_serializing_if = "utils::is_default"
-    )]
+    #[serde(rename = "n", default, skip_serializing_if = "utils::is_default")]
     name: Option<String>,
 
-    #[serde(
-        rename = "d",
-        default,
-        skip_serializing_if = "utils::is_default"
-    )]
+    #[serde(rename = "d", default, skip_serializing_if = "utils::is_default")]
     description: Option<String>,
 
     #[serde(rename = "i")]

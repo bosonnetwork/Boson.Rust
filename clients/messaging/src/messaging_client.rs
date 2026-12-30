@@ -18,27 +18,14 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
-use std::{
-    path::Path,
-    future::Future,
-    time::SystemTime,
-};
+use std::{future::Future, path::Path, time::SystemTime};
 
-use boson_api::{
-    Id,
-    signature,
-};
 use crate::{
-    channel::{Channel, Permission, Role},
-    Contact,
+    Contact, Conversation, FriendRequest, InviteTicket, Message, MessageBuilder, Result,
     SessionInfo,
-    FriendRequest,
-    InviteTicket,
-    Message,
-    MessageBuilder,
-    Conversation,
-    Result,
+    channel::{Channel, Permission, Role},
 };
+use boson_api::{Id, signature};
 
 /// Default maximum number of messages returned by a range query.
 pub const DEFAULT_MESSAGES_LIMIT: usize = 100;
@@ -84,10 +71,7 @@ pub trait MessagingClient {
     // -----------------------------------------------------------------
 
     /// Creates a message builder addressed to `recipient` (or broadcast if `None`).
-    fn message(
-        &self,
-        recipient: Option<Id>
-    ) -> MessageBuilder;
+    fn message(&self, recipient: Option<Id>) -> MessageBuilder;
 
     /// Retrieves a specific conversation by its identifier.
     fn conversation(&self, id: &Id) -> impl Future<Output = Result<Option<Conversation>>>;
@@ -119,21 +103,15 @@ pub trait MessagingClient {
     ) -> impl Future<Output = Result<Vec<Message>>>;
 
     /// Removes a specific message by its internal identifier.
-    fn remove_message(
-        &self,
-        message_id: i64
-    ) -> impl Future<Output = Result<()>>;
+    fn remove_message(&self, message_id: i64) -> impl Future<Output = Result<()>>;
 
     /// Removes multiple messages by their internal identifiers.
-    fn remove_messages(
-        &self,
-        message_ids: &[i64]
-    ) -> impl Future<Output = Result<()>>;
+    fn remove_messages(&self, message_ids: &[i64]) -> impl Future<Output = Result<()>>;
 
     /// Deletes all messages within a conversation.
     fn remove_messages_by_conversation(
         &self,
-        conversation_id: &Id
+        conversation_id: &Id,
     ) -> impl Future<Output = Result<()>>;
 
     // -----------------------------------------------------------------
@@ -154,14 +132,11 @@ pub trait MessagingClient {
     fn friend_request(
         &self,
         user_id: &Id,
-        hello: Option<String>
+        hello: Option<String>,
     ) -> impl Future<Output = Result<()>>;
 
     /// Accepts an incoming friend request from `user_id`.
-    fn accept_friend_request(
-        &self,
-        user_id: &Id
-    ) -> impl Future<Output = Result<()>>;
+    fn accept_friend_request(&self, user_id: &Id) -> impl Future<Output = Result<()>>;
 
     /// Retrieves a specific friend request by the initiator's `Id`.
     fn get_friend_request(
@@ -170,26 +145,16 @@ pub trait MessagingClient {
     ) -> impl Future<Output = Result<Option<FriendRequest>>>;
 
     /// Retrieves all pending / received friend requests.
-    fn get_friend_requests(
-        &self
-    ) -> impl Future<Output = Result<Vec<FriendRequest>>>;
+    fn get_friend_requests(&self) -> impl Future<Output = Result<Vec<FriendRequest>>>;
 
     /// Removes a friend request by user `Id`.
-    fn remove_friend_request(
-        &self,
-        user_id: &Id
-    ) -> impl Future<Output = Result<()>>;
+    fn remove_friend_request(&self, user_id: &Id) -> impl Future<Output = Result<()>>;
 
     /// Removes multiple friend requests.
-    fn remove_friend_requests(
-        &self,
-        user_ids: &[Id]
-    ) -> impl Future<Output = Result<()>>;
+    fn remove_friend_requests(&self, user_ids: &[Id]) -> impl Future<Output = Result<()>>;
 
     /// Clears all friend requests.
-    fn clear_friend_requests(
-        &self
-    ) -> impl Future<Output = Result<()>>;
+    fn clear_friend_requests(&self) -> impl Future<Output = Result<()>>;
 
     /// Adds a contact as a friend once a shared session key has been established.
     fn add_friend(
@@ -199,10 +164,7 @@ pub trait MessagingClient {
         remark: Option<String>,
     ) -> impl Future<Output = Result<()>>;
 
-    fn block_user(
-        &self,
-        user_id: &Id
-    ) -> impl Future<Output = Result<Contact>>;
+    fn block_user(&self, user_id: &Id) -> impl Future<Output = Result<Contact>>;
 
     // -----------------------------------------------------------------
     // Channels
@@ -218,22 +180,13 @@ pub trait MessagingClient {
     ) -> impl Future<Output = Result<Channel>>;
 
     /// Removes a channel (owner only).
-    fn remove_channel(
-        &self,
-        channel_id: &Id
-    ) -> impl Future<Output = Result<()>>;
+    fn remove_channel(&self, channel_id: &Id) -> impl Future<Output = Result<()>>;
 
     /// Joins a channel using an invite ticket.
-    fn join_channel(
-        &self,
-        ticket: InviteTicket
-    ) -> impl Future<Output = Result<Channel>>;
+    fn join_channel(&self, ticket: InviteTicket) -> impl Future<Output = Result<Channel>>;
 
     /// Leaves a channel.
-    fn leave_channel(
-        &self,
-        channel_id: &Id
-    ) -> impl Future<Output = Result<()>>;
+    fn leave_channel(&self, channel_id: &Id) -> impl Future<Output = Result<()>>;
 
     /// Creates an invite ticket for a channel.
     fn create_invite_ticket(
@@ -250,16 +203,10 @@ pub trait MessagingClient {
     ) -> impl Future<Output = Result<()>>;
 
     /// Rotates the channel session key.
-    fn rotate_channel_session_key(
-        &self,
-        channel_id: &Id
-    ) -> impl Future<Output = Result<()>>;
+    fn rotate_channel_session_key(&self, channel_id: &Id) -> impl Future<Output = Result<()>>;
 
     /// Updates channel metadata.
-    fn update_channel_info(
-        &self,
-        channel: &Channel
-    ) -> impl Future<Output = Result<()>>;
+    fn update_channel_info(&self, channel: &Channel) -> impl Future<Output = Result<()>>;
 
     /// Updates the roles of a set of channel members.
     fn set_channel_members_role(
@@ -273,21 +220,21 @@ pub trait MessagingClient {
     fn ban_channel_members(
         &self,
         channel_id: &Id,
-        members: &[Id]
+        members: &[Id],
     ) -> impl Future<Output = Result<()>>;
 
     /// Unbans a set of channel members.
     fn unban_channel_members(
         &self,
         channel_id: &Id,
-        members: &[Id]
+        members: &[Id],
     ) -> impl Future<Output = Result<()>>;
 
     /// Removes a set of channel members.
     fn remove_channel_members(
         &self,
         channel_id: &Id,
-        members: &[Id]
+        members: &[Id],
     ) -> impl Future<Output = Result<()>>;
 
     // -----------------------------------------------------------------
@@ -295,36 +242,20 @@ pub trait MessagingClient {
     // -----------------------------------------------------------------
 
     /// Looks up a contact by `Id`.
-    fn contact(
-        &self,
-        id: &Id
-    ) -> impl Future<Output = Result<Option<Contact>>>;
+    fn contact(&self, id: &Id) -> impl Future<Output = Result<Option<Contact>>>;
 
     /// Retrieves all contacts.
-    fn contacts(
-        &self
-    ) -> impl Future<Output = Result<Vec<Contact>>>;
+    fn contacts(&self) -> impl Future<Output = Result<Vec<Contact>>>;
 
     /// Persists contact updates (remark, tags, muted, blocked …).
-    fn update_contact(
-        &self,
-        contact: Contact
-    ) -> impl Future<Output = Result<()>>;
+    fn update_contact(&self, contact: Contact) -> impl Future<Output = Result<()>>;
 
     /// Removes a contact by `Id`.
-    fn remove_contact(
-        &self,
-        id: &Id
-    ) -> impl Future<Output = Result<()>>;
+    fn remove_contact(&self, id: &Id) -> impl Future<Output = Result<()>>;
 
     /// Removes multiple contacts.
-    fn remove_contacts(
-        &self,
-        ids: &[Id]
-    ) -> impl Future<Output = Result<()>>;
+    fn remove_contacts(&self, ids: &[Id]) -> impl Future<Output = Result<()>>;
 
     /// Clears all contacts.
-    fn clear_contacts(
-        &self,
-    ) -> impl Future<Output = Result<()>>;
+    fn clear_contacts(&self) -> impl Future<Output = Result<()>>;
 }

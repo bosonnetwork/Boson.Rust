@@ -22,7 +22,7 @@
 //! submit the fields with the registration request.
 
 use super::proof_of_work;
-use crate::{signature::KeyPair, Error, Result};
+use crate::{Error, Result, signature::KeyPair};
 
 /// The solved and signed fields a client attaches to its registration request.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -56,8 +56,8 @@ pub fn solve(
 ) -> Result<Proof> {
     let pubkey = signer.public_key().as_bytes();
     let seed = proof_of_work::seed(super_node_id, pubkey, challenge_nonce)?;
-    let solution = proof_of_work::solve(&seed, n, k, effort, max_pow_nonces)?
-        .ok_or(Error::NoSolution)?;
+    let solution =
+        proof_of_work::solve(&seed, n, k, effort, max_pow_nonces)?.ok_or(Error::NoSolution)?;
     let pow_nonce = proof_of_work::encode_nonce(solution.pow_nonce);
     let signature = sign(super_node_id, signer, challenge_nonce, &pow_nonce, effort)?;
     Ok(Proof {

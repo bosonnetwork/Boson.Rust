@@ -19,11 +19,11 @@
 // SOFTWARE.
 
 use crate::{
+    Promise,
     dht::DHT,
     dht_verticle::VerticleOptions,
     storage::{data_storage::DataStorage, sqlite_storage::SqliteStorage},
     token_manager::TokenManager,
-    Promise,
 };
 use boson_api::{
     ConnectionStatusListener, CryptoIdentity, Identity, LocalBoxTimerClient, LocalBoxTimerCmd,
@@ -58,7 +58,14 @@ pub(super) fn make_dht(
         developer_mode: false,
     };
 
-    let dht = DHT::new(options, network, host.to_string(), 39001, None, timer_client);
+    let dht = DHT::new(
+        options,
+        network,
+        host.to_string(),
+        39001,
+        None,
+        timer_client,
+    );
     (dht, rx)
 }
 

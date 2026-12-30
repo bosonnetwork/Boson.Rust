@@ -18,7 +18,7 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
-use boson::{cryptobox, id, signature, Id};
+use boson::{Id, cryptobox, id, signature};
 
 use crate::{create_random_bytes, randomize_bytes};
 

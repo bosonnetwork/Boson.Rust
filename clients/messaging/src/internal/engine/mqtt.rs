@@ -18,43 +18,21 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
+use futures::{FutureExt, stream::FuturesUnordered};
+use log::{debug, error, info, trace, warn};
+use rumqttc::{
+    AsyncClient, ConnectReturnCode, ConnectionError, Event, Incoming, MqttOptions, Outgoing, QoS,
+    SessionMode, StateError, SubscribeFilter, TlsConfiguration, Transport,
+};
 use std::{
-    cell::RefCell,
-    future::Future,
-    pin::Pin,
-    rc::Rc,
-    result::Result as StdResult,
-    sync::Arc,
+    cell::RefCell, future::Future, pin::Pin, rc::Rc, result::Result as StdResult, sync::Arc,
     time::Duration,
 };
-use futures::{
-    stream::FuturesUnordered,
-    FutureExt,
-};
-use log::{debug, error, info, trace, warn};
 use tokio::time::Instant;
-use rumqttc::{
-    AsyncClient,
-    ConnectReturnCode,
-    ConnectionError,
-    Event,
-    Incoming,
-    MqttOptions,
-    Outgoing,
-    QoS,
-    SessionMode,
-    StateError,
-    SubscribeFilter,
-    TlsConfiguration,
-    Transport,
-};
 
-use boson_api::{Id, Identity};
+use crate::internal::{engine::ClientEngine, topic::Topic};
 use crate::{ConnectionRefusal, Error, Result, options::SCHEME_MQTTS};
-use crate::internal::{
-    topic::Topic,
-    engine::ClientEngine
-};
+use boson_api::{Id, Identity};
 
 pub(crate) type Client = AsyncClient;
 pub(crate) type ClientHandle = RefCell<Option<AsyncClient>>;
@@ -75,7 +53,10 @@ fn connect_properties(contacts_revision: i32) -> Vec<(String, String)> {
     } else {
         contacts_revision
     };
-    vec![("contactsRevision".to_owned(), advertised_revision.to_string())]
+    vec![(
+        "contactsRevision".to_owned(),
+        advertised_revision.to_string(),
+    )]
 }
 
 fn terminal_connect_refusal(code: ConnectReturnCode) -> Option<ConnectionRefusal> {
@@ -132,9 +113,7 @@ fn uses_tls(endpoint: &url::Url) -> bool {
     endpoint.scheme() == SCHEME_MQTTS
 }
 
-fn mqtt_tls_config(
-    peer_id: &Id,
-) -> Result<Arc<rumqttc::tokio_rustls::rustls::ClientConfig>> {
+fn mqtt_tls_config(peer_id: &Id) -> Result<Arc<rumqttc::tokio_rustls::rustls::ClientConfig>> {
     let client_config = boson_tls::client_config(peer_id)
         .map_err(|error| Error::invalid_state(format!("MQTT TLS setup failed: {error}")))?;
     Ok(Arc::new(client_config))
@@ -159,14 +138,17 @@ impl ClientEngine {
     pub(super) fn connected_client(&self) -> Result<AsyncClient> {
         let client = self.client()?;
         if !self.connected.get() {
-            return Err(Error::invalid_state("Not connected to the messaging service"));
+            return Err(Error::invalid_state(
+                "Not connected to the messaging service",
+            ));
         }
         Ok(client)
     }
 
     pub(super) fn password(&self) -> Result<String> {
         let nonce = boson_api::random_bytes(16);
-        let signature = self.device_identity
+        let signature = self
+            .device_identity
             .sign(&nonce)
             .map_err(|error| Error::authentication(error.to_string()))?;
 
@@ -191,7 +173,7 @@ impl ClientEngine {
         on_connecting();
 
         let client_id = self.device_identity.id().to_string();
-        let user_id   = self.user_identity.id().to_string();
+        let user_id = self.user_identity.id().to_string();
 
         let mut opts = build_mqtt_options(
             &client_id,
@@ -240,11 +222,12 @@ impl ClientEngine {
         };
 
         info!("Disconnecting from messaging server");
-        client.disconnect().await
-            .map_err(|error| {
-                error!("Failed to disconnect from messaging server: {error}");
-                Error::invalid_state(format!("Disconnecting from messaging server error: {error}"))
-            })
+        client.disconnect().await.map_err(|error| {
+            error!("Failed to disconnect from messaging server: {error}");
+            Error::invalid_state(format!(
+                "Disconnecting from messaging server error: {error}"
+            ))
+        })
     }
 
     /// Drops the client without a disconnect handshake.
@@ -285,7 +268,9 @@ impl ClientEngine {
     fn prepare_reconnect(&self, password: String) {
         debug!("Refreshing MQTT credentials");
         let username = self.user_identity.id().to_string();
-        let mut transport = self.mqtt_eventloop.try_lock()
+        let mut transport = self
+            .mqtt_eventloop
+            .try_lock()
             .expect("MQTT polling must finish before dispatch");
         if let Some(eventloop) = transport.as_mut() {
             // Drain any requests queued since the socket dropped (including
@@ -295,7 +280,9 @@ impl ClientEngine {
             eventloop.clean();
             eventloop.reset_session_state();
             eventloop.options.set_credentials(username, password);
-            eventloop.options.set_user_properties(connect_properties(self.contacts_revision.get()));
+            eventloop
+                .options
+                .set_user_properties(connect_properties(self.contacts_revision.get()));
             debug!("MQTT credentials refreshed successfully");
         }
     }
@@ -336,8 +323,7 @@ impl ClientEngine {
             Ok(Event::Incoming(Incoming::ConnAck(connack))) => {
                 debug!(
                     "Received ConnAck from messaging server with code {:?} and session present {}",
-                    connack.code,
-                    connack.session_present
+                    connack.code, connack.session_present
                 );
                 if connack.code == ConnectReturnCode::Success {
                     self.ready.set(false);
@@ -374,7 +360,10 @@ impl ClientEngine {
                     self.repository.borrow_mut().close();
                     Err(terminal)
                 } else {
-                    warn!("Messaging MQTT connection was rejected with code {:?}", connack.code);
+                    warn!(
+                        "Messaging MQTT connection was rejected with code {:?}",
+                        connack.code
+                    );
                     self.schedule_initial_reconnect()
                 }
             }
@@ -467,17 +456,22 @@ impl ClientEngine {
     ) {
         debug!(
             "Received ConnAck from messaging server with code {:?} and session present {}",
-            conack.code,
-            conack.session_present
+            conack.code, conack.session_present
         );
 
         if conack.code != rumqttc::ConnectReturnCode::Success {
             if let Some(terminal) = connect_refusal_error(conack.code) {
-                error!("Messaging MQTT connection refused ({:?}); stopping reconnect loop", conack.code);
+                error!(
+                    "Messaging MQTT connection refused ({:?}); stopping reconnect loop",
+                    conack.code
+                );
                 self.close_transport();
                 self.listeners.on_connection_failed(terminal);
             } else {
-                warn!("Messaging MQTT connection was rejected with code {:?}", conack.code);
+                warn!(
+                    "Messaging MQTT connection was rejected with code {:?}",
+                    conack.code
+                );
             }
             return;
         }
@@ -515,17 +509,16 @@ impl ClientEngine {
         );
     }
 
-    fn on_subscription_ack(
-        self: &Rc<Self>,
-        suback: rumqttc::SubAck
-    ) {
+    fn on_subscription_ack(self: &Rc<Self>, suback: rumqttc::SubAck) {
         debug!(
             "Received SubAck for packet {:?}, return codes: {:?}",
             suback.pkid, suback.return_codes
         );
 
         let accepted = suback.return_codes.len() == 3
-            && suback.return_codes.iter()
+            && suback
+                .return_codes
+                .iter()
                 .all(|code| matches!(code, rumqttc::SubscribeReasonCode::Success(_)));
 
         if !accepted {
@@ -567,9 +560,9 @@ impl ClientEngine {
                 reason_code,
                 reason_string,
             }) => match reason_string {
-                Some(reason_string) => warn!(
-                    "Messaging server sent DISCONNECT: {reason_code:?} ({reason_string})"
-                ),
+                Some(reason_string) => {
+                    warn!("Messaging server sent DISCONNECT: {reason_code:?} ({reason_string})")
+                }
                 None => warn!("Messaging server sent DISCONNECT: {reason_code:?}"),
             },
             _ => {
@@ -595,18 +588,19 @@ impl ClientEngine {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::{
+        ConnectionListener, client_listeners::ClientListeners, internal::verticle::VerticleOptions,
+        options::OptionsBuilder,
+    };
     use std::{
         collections::VecDeque,
         io,
-        sync::{Mutex, atomic::{AtomicBool, Ordering}},
+        sync::{
+            Mutex,
+            atomic::{AtomicBool, Ordering},
+        },
     };
     use tokio::io::{AsyncReadExt, AsyncWriteExt, DuplexStream, duplex};
-    use crate::{
-        ConnectionListener,
-        client_listeners::ClientListeners,
-        internal::verticle::VerticleOptions,
-        options::OptionsBuilder,
-    };
 
     struct TempDir(std::path::PathBuf);
     impl Drop for TempDir {
@@ -623,7 +617,10 @@ mod tests {
         fn on_ready(&self) {}
 
         fn on_connection_failed(&self, error: &Error) {
-            self.failures.lock().unwrap().push(error.connection_refusal());
+            self.failures
+                .lock()
+                .unwrap()
+                .push(error.connection_refusal());
         }
     }
 
@@ -679,7 +676,11 @@ mod tests {
             test_connector: None,
         })
         .unwrap();
-        engine.repository.borrow_mut().open(engine.options.database_path()).unwrap();
+        engine
+            .repository
+            .borrow_mut()
+            .open(engine.options.database_path())
+            .unwrap();
         (engine, running, failures, dir)
     }
 
@@ -702,10 +703,18 @@ mod tests {
 
     #[test]
     fn uses_tls_depends_only_on_mqtts_scheme() {
-        assert!(uses_tls(&url::Url::parse("mqtts://example.test:9083").unwrap()));
-        assert!(uses_tls(&url::Url::parse("mqtts://example.test:8883").unwrap()));
-        assert!(!uses_tls(&url::Url::parse("mqtt://example.test:9083").unwrap()));
-        assert!(!uses_tls(&url::Url::parse("mqtt://example.test:1883").unwrap()));
+        assert!(uses_tls(
+            &url::Url::parse("mqtts://example.test:9083").unwrap()
+        ));
+        assert!(uses_tls(
+            &url::Url::parse("mqtts://example.test:8883").unwrap()
+        ));
+        assert!(!uses_tls(
+            &url::Url::parse("mqtt://example.test:9083").unwrap()
+        ));
+        assert!(!uses_tls(
+            &url::Url::parse("mqtt://example.test:1883").unwrap()
+        ));
     }
 
     #[test]
@@ -731,7 +740,10 @@ mod tests {
         );
         assert!(!opts.clean_start());
         assert_eq!(opts.session_expiry_interval(), Some(u32::MAX));
-        assert_eq!(opts.max_packet_size(), Some(MAX_INCOMING_PACKET_SIZE as u32));
+        assert_eq!(
+            opts.max_packet_size(),
+            Some(MAX_INCOMING_PACKET_SIZE as u32)
+        );
         assert_eq!(
             opts.user_properties(),
             vec![("contactsRevision".to_owned(), "17".to_owned())]
@@ -758,9 +770,17 @@ mod tests {
             let props_len = usize::from(body[10]);
             let props = &body[11..11 + props_len];
             // Session Expiry Interval (0x11) = 0xFFFF_FFFF.
-            assert!(props.windows(5).any(|w| w == [0x11, 0xFF, 0xFF, 0xFF, 0xFF]));
+            assert!(
+                props
+                    .windows(5)
+                    .any(|w| w == [0x11, 0xFF, 0xFF, 0xFF, 0xFF])
+            );
             // User property "contactsRevision" = "17".
-            assert!(props.windows(b"contactsRevision".len()).any(|w| w == b"contactsRevision"));
+            assert!(
+                props
+                    .windows(b"contactsRevision".len())
+                    .any(|w| w == b"contactsRevision")
+            );
             assert!(props.windows(2).any(|w| w == b"17"));
             broker.write_all(&[0x20, 3, 0, 0, 0]).await.unwrap();
         };
@@ -802,7 +822,10 @@ mod tests {
 
             engine.poll_event_error(ConnectionError::ConnectionRefused(code));
             tokio::task::yield_now().await;
-            assert!(!engine.is_running(), "expected terminal refusal for {code:?}");
+            assert!(
+                !engine.is_running(),
+                "expected terminal refusal for {code:?}"
+            );
             assert!(!running.load(Ordering::Acquire));
             assert!(!engine.is_open());
             assert!(engine.mqtt_eventloop.try_lock().unwrap().is_none());
@@ -856,7 +879,10 @@ mod tests {
             let broker_task = tokio::spawn(async move {
                 let (header, _) = read_packet(&mut broker).await;
                 assert_eq!(header, 0x10);
-                broker.write_all(&[0x20, 3, 0, reason_byte, 0]).await.unwrap();
+                broker
+                    .write_all(&[0x20, 3, 0, reason_byte, 0])
+                    .await
+                    .unwrap();
             });
 
             let err = engine.complete_initial_connect().await.unwrap_err();
@@ -940,7 +966,9 @@ mod tests {
 
         // Drive poll_event until SUBACK arrives so SUBSCRIBE is verified on the wire.
         let suback = loop {
-            if let Event::Incoming(Incoming::SubAck(suback)) = engine.poll_event().await.unwrap() { break suback }
+            if let Event::Incoming(Incoming::SubAck(suback)) = engine.poll_event().await.unwrap() {
+                break suback;
+            }
         };
         assert_eq!(suback.return_codes.len(), 3);
         assert!(failures.lock().unwrap().is_empty());
@@ -1002,13 +1030,11 @@ mod tests {
             .unwrap();
 
         engine.poll_event_error(err);
-        let stale_err = tokio::time::timeout(
-            Duration::from_secs(1),
-            stale_notice.wait_completion_async(),
-        )
-        .await
-        .expect("prepare_reconnect must drain and fail unpolled requests immediately")
-        .unwrap_err();
+        let stale_err =
+            tokio::time::timeout(Duration::from_secs(1), stale_notice.wait_completion_async())
+                .await
+                .expect("prepare_reconnect must drain and fail unpolled requests immediately")
+                .unwrap_err();
         assert_eq!(stale_err, rumqttc::PublishNoticeError::SessionReset);
 
         // Skip the 2s backoff and reconnect on second_socket.
@@ -1091,10 +1117,11 @@ mod tests {
         ));
 
         engine.poll_event_error(err);
-        let publish_err = tokio::time::timeout(Duration::from_secs(1), notice.wait_completion_async())
-            .await
-            .expect("disconnect should fail pending publish immediately")
-            .unwrap_err();
+        let publish_err =
+            tokio::time::timeout(Duration::from_secs(1), notice.wait_completion_async())
+                .await
+                .expect("disconnect should fail pending publish immediately")
+                .unwrap_err();
         assert_eq!(publish_err, rumqttc::PublishNoticeError::SessionReset);
         assert!(engine.is_running());
         assert!(!engine.connected.get());
@@ -1146,12 +1173,16 @@ mod tests {
                 active_generation.clone(),
             ));
             let engine = ClientEngine::new(VerticleOptions {
-            options,
-            listeners,
-            test_connector: None,
-        })
-        .unwrap();
-            engine.repository.borrow_mut().open(engine.options.database_path()).unwrap();
+                options,
+                listeners,
+                test_connector: None,
+            })
+            .unwrap();
+            engine
+                .repository
+                .borrow_mut()
+                .open(engine.options.database_path())
+                .unwrap();
             engine
         };
 
@@ -1176,7 +1207,8 @@ mod tests {
             let socket = active_sockets.lock().unwrap().pop_front();
             async move { socket.ok_or_else(|| io::Error::other("unexpected connection")) }
         });
-        let (active_client, active_eventloop) = AsyncClient::builder(active_opts).try_build().unwrap();
+        let (active_client, active_eventloop) =
+            AsyncClient::builder(active_opts).try_build().unwrap();
         *active_engine.mqtt_client.borrow_mut() = Some(active_client);
         *active_engine.mqtt_eventloop.try_lock().unwrap() = Some(active_eventloop);
 
@@ -1200,16 +1232,31 @@ mod tests {
         let stale_broker_task = tokio::spawn(async move {
             let (header, _) = read_packet(&mut stale_broker).await;
             assert_eq!(header, 0x10);
-            stale_broker.write_all(&[0x20, 3, 0, 0x87, 0]).await.unwrap();
+            stale_broker
+                .write_all(&[0x20, 3, 0, 0x87, 0])
+                .await
+                .unwrap();
         });
         let stale_err = stale_engine.complete_initial_connect().await.unwrap_err();
         stale_broker_task.await.unwrap();
-        assert_eq!(stale_err.connection_refusal(), Some(ConnectionRefusal::NotAuthorized));
+        assert_eq!(
+            stale_err.connection_refusal(),
+            Some(ConnectionRefusal::NotAuthorized)
+        );
         stale_engine.stop().await.unwrap();
         tokio::task::yield_now().await;
 
-        assert!(running.load(Ordering::Acquire), "stale generation must not clear active running flag");
-        assert!(connected.load(Ordering::Acquire), "stale generation must not clear active connected flag");
-        assert!(failures.lock().unwrap().is_empty(), "stale generation must not emit listener failures");
+        assert!(
+            running.load(Ordering::Acquire),
+            "stale generation must not clear active running flag"
+        );
+        assert!(
+            connected.load(Ordering::Acquire),
+            "stale generation must not clear active connected flag"
+        );
+        assert!(
+            failures.lock().unwrap().is_empty(),
+            "stale generation must not emit listener failures"
+        );
     }
 }

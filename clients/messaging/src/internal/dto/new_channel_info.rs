@@ -18,14 +18,11 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
-use std::fmt;
 use serde::Serialize;
+use std::fmt;
 
-use boson_api::{utils, Id};
-use crate::{
-    Permission,
-    internal::serde_utils::permission
-};
+use crate::{Permission, internal::serde_utils::permission};
+use boson_api::{Id, utils};
 
 /// Channel creation request sent to the service.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize)]
@@ -36,23 +33,11 @@ pub(crate) struct NewChannelInfo {
     session_key: Vec<u8>,
     #[serde(rename = "p", with = "permission")]
     permission: i32,
-    #[serde(
-        rename = "n",
-        default,
-        skip_serializing_if = "utils::is_default"
-    )]
+    #[serde(rename = "n", default, skip_serializing_if = "utils::is_default")]
     name: Option<String>,
-    #[serde(
-        rename = "nt",
-        default,
-        skip_serializing_if = "utils::is_default"
-    )]
+    #[serde(rename = "nt", default, skip_serializing_if = "utils::is_default")]
     notice: Option<String>,
-    #[serde(
-        rename = "a",
-        default,
-        skip_serializing_if = "utils::is_default"
-    )]
+    #[serde(rename = "a", default, skip_serializing_if = "utils::is_default")]
     announce: bool,
 }
 
@@ -88,7 +73,9 @@ impl NewChannelInfo {
 
 impl fmt::Display for NewChannelInfo {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "NewChannelInfo = {{ session_id: {}, session_key_len: {}, permission: {}, name: {:?}, notice: {:?}, announce: {} }}",
+        write!(
+            f,
+            "NewChannelInfo = {{ session_id: {}, session_key_len: {}, permission: {}, name: {:?}, notice: {:?}, announce: {} }}",
             self.session_id,
             self.session_key.len(),
             self.permission,

@@ -18,18 +18,12 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
-use std::{
-    env, fmt, fs,
-    future::Future,
-    path::Path,
-    pin::Pin,
-    sync::Arc
+use boson_api::{
+    Id, PeerInfo,
+    signature::{KeyPair, PrivateKey},
 };
 use serde::Deserialize;
-use boson_api::{
-    signature::{KeyPair, PrivateKey},
-    Id, PeerInfo,
-};
+use std::{env, fmt, fs, future::Future, path::Path, pin::Pin, sync::Arc};
 
 use crate::{Error, Result};
 

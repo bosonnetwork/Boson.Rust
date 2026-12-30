@@ -18,10 +18,7 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
-use std::{
-    fmt,
-    str::FromStr
-};
+use std::{fmt, str::FromStr};
 
 use crate::{Error, Result};
 
@@ -59,7 +56,7 @@ impl FromStr for Topic {
             "u/o" => Ok(Self::UserOutbox),
             "d/i" => Ok(Self::DeviceInbox),
             "d/o" => Ok(Self::DeviceOutbox),
-            _ => Err(Error::invalid_input(format!("Invalid topic {}", value)))
+            _ => Err(Error::invalid_input(format!("Invalid topic {}", value))),
         }
     }
 }

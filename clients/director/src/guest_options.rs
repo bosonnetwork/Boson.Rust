@@ -24,7 +24,7 @@ use url::Url;
 
 use boson_api::Id;
 
-use crate::{options::DirectorOptions, Error, Result};
+use crate::{Error, Result, options::DirectorOptions};
 
 /// Options for constructing a [`GuestClient`](crate::GuestClient).
 ///

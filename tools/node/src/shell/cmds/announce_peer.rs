@@ -18,12 +18,12 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
-use clap::{arg, ArgMatches, Command};
 use boson::{
+    Node, PeerInfo,
     dht::KadNode,
     signature::{KeyPair, PrivateKey},
-    Node, PeerInfo,
 };
+use clap::{ArgMatches, Command, arg};
 
 pub(crate) const DEFAULT_ENDPOINT: &str = "www.example.com";
 
@@ -48,22 +48,20 @@ pub(crate) async fn run(matches: &ArgMatches, node: &KadNode, node_key: &Private
         .map(String::as_str)
         .unwrap_or(DEFAULT_ENDPOINT);
 
-    let Ok(sk) = matches.get_one::<String>("key")
+    let Ok(sk) = matches
+        .get_one::<String>("key")
         .map(|s| PrivateKey::try_from(s.as_str()))
-        .transpose() else {
-            red_print!("Invalid private key");
-            return;
+        .transpose()
+    else {
+        red_print!("Invalid private key");
+        return;
     };
 
     let kp = KeyPair::from(sk.unwrap_or(node_key.clone()));
     announce(node, endpoint, kp).await;
 }
 
-pub(crate) async fn announce(
-    node: &KadNode,
-    endpoint: &str,
-    keypair: KeyPair,
-) {
+pub(crate) async fn announce(node: &KadNode, endpoint: &str, keypair: KeyPair) {
     let peer = match PeerInfo::builder(endpoint).with_key(keypair).build() {
         Ok(p) => p,
         Err(e) => {
@@ -80,10 +78,6 @@ pub(crate) async fn announce(
 
     match node.announce_peer(&peer, -1, false).await {
         Ok(result) => super::store_value::report_announce(&format!("Peer {}", peer.id()), &result),
-        Err(e) => red_print!(
-            "Failed to announce peer {}: {}",
-            peer.id(),
-            e
-        ),
+        Err(e) => red_print!("Failed to announce peer {}: {}", peer.id(), e),
     }
 }

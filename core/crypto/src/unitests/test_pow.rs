@@ -21,10 +21,10 @@
 // Ported from the Java SDK's EquihashTests, ProofOfWorkTests and RegistrationPowClientTests.
 
 use crate::{
+    Error,
     pow::{equihash, proof_of_work, registration},
     random::secure_bytes,
     signature::KeyPair,
-    Error,
 };
 
 // Small but valid parameters that keep solving fast: L = 48 / 4 = 12, index space 2^13.
@@ -61,7 +61,10 @@ fn solve_produces_verifiable_solutions() {
     let (input, solutions) = solvable_puzzle();
     for solution in &solutions {
         assert_eq!(solution.len(), equihash::solution_length(K));
-        assert!(equihash::verify(&input, N, K, solution), "solver output must verify");
+        assert!(
+            equihash::verify(&input, N, K, solution),
+            "solver output must verify"
+        );
     }
 }
 
@@ -73,7 +76,12 @@ fn tampered_solution_fails_verification() {
     solution[0] ^= 1;
     assert!(!equihash::verify(&input, N, K, &solution));
     // Wrong length.
-    assert!(!equihash::verify(&input, N, K, &solutions[0][..solutions[0].len() - 1]));
+    assert!(!equihash::verify(
+        &input,
+        N,
+        K,
+        &solutions[0][..solutions[0].len() - 1]
+    ));
     // Duplicated index.
     let mut dup = solutions[0].clone();
     let last = dup.len() - 1;
@@ -85,7 +93,10 @@ fn tampered_solution_fails_verification() {
 fn solution_bound_to_input() {
     let (mut input, solutions) = solvable_puzzle();
     input[0] ^= 0x01;
-    assert!(!equihash::verify(&input, N, K, &solutions[0]), "a solution must not verify against a different input");
+    assert!(
+        !equihash::verify(&input, N, K, &solutions[0]),
+        "a solution must not verify against a different input"
+    );
 }
 
 #[test]
@@ -118,18 +129,45 @@ fn seed_layout() {
 #[test]
 fn solve_and_verify_roundtrip() {
     let seed = random_seed();
-    let solution = proof_of_work::solve(&seed, N, K, 0, 512).unwrap().expect("should find a solution at effort 0");
-    assert!(proof_of_work::verify(&seed, N, K, 0, solution.pow_nonce, &solution.indices));
+    let solution = proof_of_work::solve(&seed, N, K, 0, 512)
+        .unwrap()
+        .expect("should find a solution at effort 0");
+    assert!(proof_of_work::verify(
+        &seed,
+        N,
+        K,
+        0,
+        solution.pow_nonce,
+        &solution.indices
+    ));
 }
 
 #[test]
 fn verify_enforces_effort() {
     let seed = random_seed();
     let solution = proof_of_work::solve(&seed, N, K, 0, 512).unwrap().unwrap();
-    let actual = proof_of_work::leading_zero_bits(&proof_of_work::effort_hash(&seed, solution.pow_nonce, &solution.indices));
+    let actual = proof_of_work::leading_zero_bits(&proof_of_work::effort_hash(
+        &seed,
+        solution.pow_nonce,
+        &solution.indices,
+    ));
     // The found solution satisfies effort = actual but not effort = actual + 1.
-    assert!(proof_of_work::verify(&seed, N, K, actual, solution.pow_nonce, &solution.indices));
-    assert!(!proof_of_work::verify(&seed, N, K, actual + 1, solution.pow_nonce, &solution.indices));
+    assert!(proof_of_work::verify(
+        &seed,
+        N,
+        K,
+        actual,
+        solution.pow_nonce,
+        &solution.indices
+    ));
+    assert!(!proof_of_work::verify(
+        &seed,
+        N,
+        K,
+        actual + 1,
+        solution.pow_nonce,
+        &solution.indices
+    ));
 }
 
 #[test]
@@ -137,19 +175,38 @@ fn verify_rejects_tampering() {
     let seed = random_seed();
     let solution = proof_of_work::solve(&seed, N, K, 0, 512).unwrap().unwrap();
     // Wrong nonce.
-    assert!(!proof_of_work::verify(&seed, N, K, 0, solution.pow_nonce + 1, &solution.indices));
+    assert!(!proof_of_work::verify(
+        &seed,
+        N,
+        K,
+        0,
+        solution.pow_nonce + 1,
+        &solution.indices
+    ));
     // Wrong seed.
     let mut other = seed;
     other[0] ^= 0x01;
-    assert!(!proof_of_work::verify(&other, N, K, 0, solution.pow_nonce, &solution.indices));
+    assert!(!proof_of_work::verify(
+        &other,
+        N,
+        K,
+        0,
+        solution.pow_nonce,
+        &solution.indices
+    ));
 }
 
 #[test]
 fn solve_honours_effort_target() {
     let seed = random_seed();
     let effort = 5;
-    let solution = proof_of_work::solve(&seed, N, K, effort, 4096).unwrap().expect("should meet a small effort target");
-    assert!(proof_of_work::meets_effort(&proof_of_work::effort_hash(&seed, solution.pow_nonce, &solution.indices), effort));
+    let solution = proof_of_work::solve(&seed, N, K, effort, 4096)
+        .unwrap()
+        .expect("should meet a small effort target");
+    assert!(proof_of_work::meets_effort(
+        &proof_of_work::effort_hash(&seed, solution.pow_nonce, &solution.indices),
+        effort
+    ));
 }
 
 #[test]
@@ -158,13 +215,40 @@ fn registration_produces_server_verifiable_fields() {
     let user_key = KeyPair::random();
     let challenge_nonce = secure_bytes(32);
     let effort = 0;
-    let proof = registration::solve(&super_node_id, &user_key, N, K, effort, &challenge_nonce, 512).unwrap();
+    let proof = registration::solve(
+        &super_node_id,
+        &user_key,
+        N,
+        K,
+        effort,
+        &challenge_nonce,
+        512,
+    )
+    .unwrap();
 
     // Server side: the proof of work verifies.
-    let seed = proof_of_work::seed(&super_node_id, user_key.public_key().as_bytes(), &challenge_nonce).unwrap();
-    assert!(proof_of_work::verify(&seed, N, K, effort, u64::from_be_bytes(proof.pow_nonce), &proof.solution));
+    let seed = proof_of_work::seed(
+        &super_node_id,
+        user_key.public_key().as_bytes(),
+        &challenge_nonce,
+    )
+    .unwrap();
+    assert!(proof_of_work::verify(
+        &seed,
+        N,
+        K,
+        effort,
+        u64::from_be_bytes(proof.pow_nonce),
+        &proof.solution
+    ));
     // Server side: the identity's signature over the registration message verifies.
-    let message = proof_of_work::signing_message(&super_node_id, user_key.public_key().as_bytes(), &challenge_nonce, &proof.pow_nonce, effort);
+    let message = proof_of_work::signing_message(
+        &super_node_id,
+        user_key.public_key().as_bytes(),
+        &challenge_nonce,
+        &proof.pow_nonce,
+        effort,
+    );
     assert!(user_key.public_key().verify(&message, &proof.signature));
 }
 
@@ -173,10 +257,24 @@ fn additional_device_signature_verifies() {
     let super_node_id = KeyPair::random().public_key().as_bytes().to_vec();
     let (user_key, device_key) = (KeyPair::random(), KeyPair::random());
     let challenge_nonce = secure_bytes(32);
-    let proof = registration::solve(&super_node_id, &user_key, N, K, 0, &challenge_nonce, 512).unwrap();
-    let device_sig = registration::sign(&super_node_id, &device_key, &challenge_nonce, &proof.pow_nonce, 0).unwrap();
+    let proof =
+        registration::solve(&super_node_id, &user_key, N, K, 0, &challenge_nonce, 512).unwrap();
+    let device_sig = registration::sign(
+        &super_node_id,
+        &device_key,
+        &challenge_nonce,
+        &proof.pow_nonce,
+        0,
+    )
+    .unwrap();
     // The device key signs a message bound to its own identity, verified against the device key.
-    let message = proof_of_work::signing_message(&super_node_id, device_key.public_key().as_bytes(), &challenge_nonce, &proof.pow_nonce, 0);
+    let message = proof_of_work::signing_message(
+        &super_node_id,
+        device_key.public_key().as_bytes(),
+        &challenge_nonce,
+        &proof.pow_nonce,
+        0,
+    );
     assert!(device_key.public_key().verify(&message, &device_sig));
 }
 
@@ -184,7 +282,15 @@ fn additional_device_signature_verifies() {
 fn no_proof_within_the_budget_is_an_error() {
     let super_node_id = secure_bytes(32);
     assert_eq!(
-        registration::solve(&super_node_id, &KeyPair::random(), N, K, 255, &secure_bytes(32), 2),
+        registration::solve(
+            &super_node_id,
+            &KeyPair::random(),
+            N,
+            K,
+            255,
+            &secure_bytes(32),
+            2
+        ),
         Err(Error::NoSolution)
     );
 }

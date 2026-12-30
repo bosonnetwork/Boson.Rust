@@ -19,8 +19,8 @@
 // SOFTWARE.
 
 use std::sync::{
-    atomic::{AtomicU64, Ordering},
     Arc,
+    atomic::{AtomicU64, Ordering},
 };
 use tokio::sync::{mpsc, oneshot};
 
@@ -62,12 +62,7 @@ impl<H> TimerClient<H> {
         self.next_id.fetch_add(1, Ordering::Relaxed)
     }
 
-    pub fn add_timer(
-        &self,
-        delay: u64,
-        interval: Option<u64>,
-        callback: H,
-    ) -> ApiResult<TimerId> {
+    pub fn add_timer(&self, delay: u64, interval: Option<u64>, callback: H) -> ApiResult<TimerId> {
         let timer_id = self.next_timer_id();
         self.sender
             .send(TimerCmd::Add {

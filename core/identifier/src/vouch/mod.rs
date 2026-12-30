@@ -20,9 +20,9 @@
 
 //! Boson compact vouch presentations and their builder.
 
+pub(crate) mod builder;
 #[allow(clippy::module_inception)]
 mod vouch;
-pub(crate) mod builder;
 
-pub use vouch::Vouch;
 pub use builder::VouchBuilder;
+pub use vouch::Vouch;

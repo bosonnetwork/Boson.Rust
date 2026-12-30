@@ -24,7 +24,7 @@ use tokio::sync::mpsc;
 use crate::{
     msg::{msg, msg::Method},
     routing::KBucketEntry,
-    rpc::{rpccall::State, Listener, RpcCall, TargetInfo},
+    rpc::{Listener, RpcCall, TargetInfo, rpccall::State},
 };
 use boson_api::{Id, LocalBoxTimerClient, LocalBoxTimerCmd, NodeInfo};
 

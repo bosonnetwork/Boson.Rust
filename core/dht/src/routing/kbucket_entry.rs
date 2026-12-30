@@ -18,7 +18,7 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
-use crate::{version, rpc::TargetInfo};
+use crate::{rpc::TargetInfo, version};
 use boson_api::{Id, NodeInfo};
 use serde::{Deserialize, Serialize};
 use std::{
