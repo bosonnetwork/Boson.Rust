@@ -82,12 +82,6 @@ impl SqliteStorage {
     }
 }
 
-impl Drop for SqliteStorage {
-    fn drop(&mut self) {
-        self.close();
-    }
-}
-
 fn valore_to_value(v: Valore) -> Value {
     Value::packed(
         v.publicKey
@@ -130,7 +124,7 @@ impl DataStorage for SqliteStorage {
         if !create_tbs(&mut conn) {
             return Err(Error::storage("Failed to create db tables"));
         }
-        *self.connection.lock().unwrap() = Some(conn);
+        self.connection = Mutex::new(Some(conn));
         Ok(())
     }
 
@@ -141,7 +135,7 @@ impl DataStorage for SqliteStorage {
     }
 
     fn close(&mut self) {
-        *self.connection.lock().unwrap() = None;
+        self.connection = Mutex::new(None);
     }
 
     fn purge(&mut self) {

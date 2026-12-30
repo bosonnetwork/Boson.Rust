@@ -490,4 +490,37 @@ mod tests {
 
         remove_db(&path);
     }
+
+    #[test]
+    #[serial]
+    fn test_drop_after_panic_on_closed_storage_does_not_abort() {
+        let path = new_db_path();
+        let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            let mut s = open_storage(&path);
+            s.close();
+            // Accessing a closed storage panics while holding the mutex,
+            // poisoning it; dropping `s` during unwind must not double-panic.
+            let _ = s.get_values();
+        }));
+        assert!(result.is_err());
+        remove_db(&path);
+    }
+
+    #[test]
+    #[serial]
+    fn test_reopen_after_panic_clears_poison() {
+        let path = new_db_path();
+        let mut s = open_storage(&path);
+        s.close();
+
+        let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            let _ = s.get_values();
+        }));
+        assert!(result.is_err());
+
+        s.open(&path).unwrap();
+        assert!(s.get_values().unwrap().is_empty());
+
+        remove_db(&path);
+    }
 }
